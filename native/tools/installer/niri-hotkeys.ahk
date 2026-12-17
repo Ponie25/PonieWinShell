@@ -1,0 +1,970 @@
+#Requires AutoHotkey v2.0
+#SingleInstance Force
+#UseHook True
+
+CoordMode "Mouse", "Screen"
+movementDuration := 326
+
+if !ProcessExist("komorebi.exe") {
+    EnvSet "PATH", A_ScriptDir "\bin;" EnvGet("PATH")
+    ; Prefer the patched build of the same nightly. Keep the stock binary in
+    ; place for komorebic and retry it only if the patched process exits.
+    for wmBinary in [A_ScriptDir "\bin\ponie\komorebi.exe", A_ScriptDir "\bin\komorebi.exe"] {
+        if ProcessExist("komorebi.exe")
+            break
+        if !FileExist(wmBinary)
+            continue
+        try Run('"' wmBinary '" --config="' A_ScriptDir '\komorebi.json"', A_ScriptDir, "Hide")
+        wmStartTick := A_TickCount
+        while ProcessExist("komorebi.exe") && A_TickCount - wmStartTick < 3000 {
+            wmStartReply := ReadKomorebi('{"type":"State"}')
+            if wmStartReply && wmStartReply.Text != "" {
+                wmStartReply := 0
+                break
+            }
+            Sleep 50
+        }
+        ; A hidden launch at logon can exit before the IPC socket is ready.
+        ; komorebic start resolves komorebi.exe by name. Retry this build
+        ; through the existing launcher before falling back to stock.
+        if !ProcessExist("komorebi.exe") && wmBinary = A_ScriptDir "\bin\ponie\komorebi.exe" {
+            wmPath := EnvGet("PATH")
+            EnvSet "PATH", A_ScriptDir "\bin\ponie;" wmPath
+            try Komorebi('start --config "' A_ScriptDir '\komorebi.json"')
+            finally EnvSet "PATH", wmPath
+        }
+    }
+    if !ProcessExist("komorebi.exe")
+        Komorebi('start --config "' A_ScriptDir '\komorebi.json"')
+    if ProcessExist("komorebi.exe") {
+        ; The live-pan release uses the global movement duration.
+        Komorebi("animation-duration " movementDuration)
+        Komorebi("animation-duration 291 --animation-type workspace")
+    }
+}
+
+A_IconTip := "Komorebi Nightly"
+A_TrayMenu.Add("Stop Komorebi for this session", StopKomorebi)
+panBridge := 0
+draggingWindow := false
+resizeAnimationsPaused := false
+columnFocusQueue := []
+columnFocusSocket := -1
+columnFocusDeadline := 0
+OnExit ClosePanBridge
+OnExit ResumeResizeAnimations
+try PanInput()
+
+CanAdvanceWorkspace(workspaces) {
+    ; Match the Rust backend. Visiting the spare alone never allocates another.
+    spaces := workspaces["elements"]
+    current := workspaces["focused"] + 1
+    if current >= spaces.Length
+        return false
+    Loop spaces.Length - current + 1 {
+        ws := spaces[spaces.Length - A_Index + 1]
+        floats := ws["floating_windows"]
+        if ws["containers"]["elements"].Length || ws["monocle_container"] || ws["maximized_window"]
+            || (floats is Array ? floats.Length : floats["elements"].Length)
+            return true
+    }
+    return false
+}
+
+Komorebi(command, *) {
+    if command = "cycle-workspace next" || command = "cycle-move-to-workspace next" {
+        try {
+            reply := ReadKomorebi('{"type":"State"}')
+            offset := 1
+            monitors := ReadStateValue(reply.Text, &offset)["monitors"]
+            monitor := monitors["elements"][monitors["focused"] + 1]
+            if !CanAdvanceWorkspace(monitor["workspaces"])
+                return 0
+        } catch {
+            ; Keep the original dispatch if Komorebi is reconnecting.
+        }
+    }
+    ; Same SocketMessage values as komorebic. Wait for EOF to preserve ordering.
+    static direct := Map(
+        "focus up", '{"type":"FocusWindow","content":"Up"}',
+        "focus down", '{"type":"FocusWindow","content":"Down"}',
+        "move up", '{"type":"MoveWindow","content":"Up"}',
+        "move down", '{"type":"MoveWindow","content":"Down"}',
+        "move left", '{"type":"MoveWindow","content":"Left"}',
+        "move right", '{"type":"MoveWindow","content":"Right"}',
+        "consume left", '{"type":"Consume","content":"Left"}',
+        "consume right", '{"type":"Consume","content":"Right"}',
+        "cycle-workspace next", '{"type":"CycleFocusWorkspace","content":"Next"}',
+        "cycle-workspace previous", '{"type":"CycleFocusWorkspace","content":"Previous"}',
+        "cycle-move-to-workspace next", '{"type":"CycleMoveContainerToWorkspace","content":"Next"}',
+        "cycle-move-to-workspace previous", '{"type":"CycleMoveContainerToWorkspace","content":"Previous"}',
+        "focus-workspace 0", '{"type":"FocusWorkspaceNumber","content":0}',
+        "focus-workspace 1", '{"type":"FocusWorkspaceNumber","content":1}',
+        "focus-workspace 2", '{"type":"FocusWorkspaceNumber","content":2}',
+        "focus-workspace 3", '{"type":"FocusWorkspaceNumber","content":3}',
+        "toggle-monocle", '{"type":"ToggleMonocle"}',
+        "expel", '{"type":"Expel"}',
+        "scrolling-layout-full-width", '{"type":"ScrollingLayoutFullWidth"}',
+        "center-focus", '{"type":"CenterFocus"}',
+        "toggle-column-stack", '{"type":"ToggleColumnStack"}',
+        "toggle-workspace-layer", '{"type":"ToggleWorkspaceLayer"}',
+        "resize-axis horizontal increase", '{"type":"ResizeWindowAxis","content":["Horizontal","Increase"]}',
+        "resize-axis horizontal decrease", '{"type":"ResizeWindowAxis","content":["Horizontal","Decrease"]}',
+        "resize-axis vertical increase", '{"type":"ResizeWindowAxis","content":["Vertical","Increase"]}',
+        "resize-axis vertical decrease", '{"type":"ResizeWindowAxis","content":["Vertical","Decrease"]}'
+    )
+    if direct.Has(command) {
+        sent := false
+        reply := ReadKomorebi(direct[command], 180, &sent)
+        ; A timeout after writing is ambiguous. Never repeat a move or toggle.
+        if sent
+            return reply ? 0 : 1
+    }
+    return RunWait('"' A_ScriptDir '\bin\komorebic.exe" ' command, A_ScriptDir, "Hide")
+}
+
+OpenKomorebiSocket() {
+    static ready := DllCall("Ws2_32\WSAStartup", "UShort", 0x202, "Ptr", Buffer(512), "Int") = 0
+    path := EnvGet("LOCALAPPDATA") "\komorebi\komorebi.sock"
+    if !ready || StrPut(path, "UTF-8") > 108
+        return -1
+
+    address := Buffer(110, 0)
+    NumPut("UShort", 1, address) ; AF_UNIX
+    StrPut(path, address.Ptr + 2, 108, "UTF-8")
+    socket := DllCall("Ws2_32\socket", "Int", 1, "Int", 1, "Int", 0, "Ptr")
+    if socket = -1
+        return -1
+    if DllCall("Ws2_32\connect", "Ptr", socket, "Ptr", address, "Int", address.Size, "Int") != 0 {
+        DllCall("Ws2_32\closesocket", "Ptr", socket, "Int")
+        return -1
+    }
+    return socket
+}
+
+WriteKomorebi(socket, message) {
+    message .= "`n"
+    packet := Buffer(StrPut(message, "UTF-8"))
+    StrPut(message, packet, "UTF-8")
+    sent := 0
+    while sent < packet.Size - 1 {
+        bytes := DllCall("Ws2_32\send", "Ptr", socket, "Ptr", packet.Ptr + sent,
+            "Int", packet.Size - 1 - sent, "Int", 0, "Int")
+        if bytes <= 0
+            return false
+        sent += bytes
+    }
+    return true
+}
+
+SendKomorebi(message) {
+    socket := OpenKomorebiSocket()
+    if socket = -1
+        return false
+    try return WriteKomorebi(socket, message)
+    finally DllCall("Ws2_32\closesocket", "Ptr", socket, "Int")
+}
+
+ReadKomorebi(message, timeout := 180, &sent := false) {
+    sent := false
+    socket := OpenKomorebiSocket()
+    if socket = -1
+        return 0
+    try {
+        if !WriteKomorebi(socket, message)
+            return 0
+        sent := true
+        DllCall("Ws2_32\shutdown", "Ptr", socket, "Int", 1, "Int")
+        DllCall("Ws2_32\setsockopt", "Ptr", socket, "Int", 0xFFFF, "Int", 0x1006,
+            "Int*", &timeout, "Int", 4, "Int") ; SO_RCVTIMEO
+        data := Buffer(65536, 0)
+        used := 0
+        Loop {
+            if used = data.Size {
+                if data.Size >= 1048576
+                    return 0
+                data.Size *= 2
+            }
+            count := DllCall("Ws2_32\recv", "Ptr", socket, "Ptr", data.Ptr + used,
+                "Int", data.Size - used, "Int", 0, "Int")
+            if count < 0
+                return 0
+            if !count
+                return {Text: used ? StrGet(data, used, "UTF-8") : ""}
+            used += count
+        }
+    } finally {
+        DllCall("Ws2_32\closesocket", "Ptr", socket, "Int")
+    }
+}
+
+FocusColumn(direction) {
+    global columnFocusQueue, columnFocusSocket
+    Critical "On"
+    columnFocusQueue.Push(direction)
+    if columnFocusSocket = -1
+        DispatchColumnFocus()
+}
+
+DispatchColumnFocus() {
+    global columnFocusQueue, columnFocusSocket, columnFocusDeadline, draggingWindow
+    static origin := 0
+    Critical "On"
+    if columnFocusSocket != -1 {
+        reply := Buffer(1)
+        received := DllCall("Ws2_32\recv", "Ptr", columnFocusSocket, "Ptr", reply, "Int", 1, "Int", 0, "Int")
+        if received > 0 || (received = -1 && DllCall("Ws2_32\WSAGetLastError", "Int") = 10035
+            && DllCall("GetTickCount64", "UInt64") < columnFocusDeadline)
+            return
+        DllCall("Ws2_32\closesocket", "Ptr", columnFocusSocket, "Int")
+        columnFocusSocket := -1
+    }
+    if !columnFocusQueue.Length {
+        SetTimer DispatchColumnFocus, 0
+        ; Windows can reject a foreground change even after IPC completed.
+        ; Recheck once at the end of the burst, when the transition has settled.
+        SetTimer SyncColumnFocus, -movementDuration
+        Critical "Off"
+        SyncColumnFocus(0, false, origin)
+        return
+    }
+    if draggingWindow {
+        SetTimer DispatchColumnFocus, 8
+        return
+    }
+    direction := columnFocusQueue.RemoveAt(1)
+    origin := DllCall("GetForegroundWindow", "Ptr")
+    socket := OpenKomorebiSocket()
+    commandSent := socket != -1 && WriteKomorebi(socket, '{"type":"FocusWindow","content":"' direction '"}')
+    if commandSent {
+        ; EOF acknowledges the command even if focus is already at the edge of the strip.
+        DllCall("Ws2_32\shutdown", "Ptr", socket, "Int", 1, "Int") ; SD_SEND
+        nonBlocking := 1
+        if DllCall("Ws2_32\ioctlsocket", "Ptr", socket, "UInt", 0x8004667E, "UInt*", &nonBlocking, "Int") = 0 {
+            columnFocusSocket := socket
+            columnFocusDeadline := DllCall("GetTickCount64", "UInt64") + 1500
+        }
+    }
+    if socket != -1 && columnFocusSocket = -1
+        DllCall("Ws2_32\closesocket", "Ptr", socket, "Int")
+    if !commandSent
+        Komorebi("focus " StrLower(direction))
+    SetTimer DispatchColumnFocus, 8
+}
+
+SyncColumnFocus(panOrigin := 0, settled := true, origin := 0) {
+    global columnFocusQueue, columnFocusSocket, draggingWindow
+    static atAck := 0
+    if !settled
+        atAck := 0
+    ; FocusStackWindow targets the pointer's monitor. Never redirect across screens.
+    if MonitorGetCount() != 1 || draggingWindow || GetKeyState("MButton", "P")
+        return
+    active := DllCall("GetForegroundWindow", "Ptr")
+    if !active || (panOrigin && panOrigin != active)
+        return
+    try {
+        ; A visible but unchanged foreground can mean Windows refused focus.
+        ; Skip the round trip when activation has already succeeded.
+        if !settled {
+            atAck := active
+            WinGetPos &left, , &width, , active
+            if active != origin && left + width / 2 >= 0 && left + width / 2 < A_ScreenWidth
+                return
+        } else if !panOrigin && (active != atAck || columnFocusQueue.Length || columnFocusSocket != -1) {
+            return
+        }
+        result := ReadKomorebi('{"type":"State"}')
+        if !result || !result.Text
+            return
+        offset := 1
+        monitors := ReadStateValue(result.Text, &offset)["monitors"]
+        monitor := monitors["elements"][monitors["focused"] + 1]
+        workspaces := monitor["workspaces"]
+        ws := workspaces["elements"][workspaces["focused"] + 1]
+        if ws["layer"] != "Tiling" || ws["monocle_container"] || ws["maximized_window"]
+            || ws["layout"]["Default"] != "Scrolling"
+            return
+        containers := ws["containers"]
+        idx := containers["focused"] + 1
+        windows := containers["elements"][idx]["windows"]
+        target := windows["elements"][windows["focused"] + 1]["hwnd"]
+        if panOrigin || (active != target && (settled || active = origin)) {
+            ; A pan can move Komorebi focus while Windows still points at the parked tile.
+            if active = target
+                return
+            idx := 0
+            for i, container in containers["elements"] {
+                group := container["windows"]
+                if group["elements"][group["focused"] + 1]["hwnd"] = active {
+                    idx := i
+                    break
+                }
+            }
+            if !idx
+                return
+            if !panOrigin {
+                ; Repair only a failed switch between two live tiles on this
+                ; workspace. Leave clicks, typing, popups and newer commands alone.
+                hidden := 0
+                if !columnFocusQueue.Length && columnFocusSocket = -1 && !draggingWindow
+                    && active = atAck && WinActive(active)
+                    && (settled ? A_TimeIdlePhysical >= movementDuration // 2 : active = origin)
+                    && !GetKeyState("LButton", "P") && !GetKeyState("RButton", "P")
+                    && DllCall("IsWindowVisible", "Ptr", target) && !DllCall("IsIconic", "Ptr", target)
+                    && !DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", target, "UInt", 14, "Int*", &hidden, "UInt", 4)
+                    && !hidden
+                    WinActivate target
+                return
+            }
+        } else if active != target
+            return
+        ; FocusWindow selects a container before FocusChange lays out Scrolling.
+        ; If the active window is parked, re-focus the same member via Komorebi.
+        tile := ws["latest_layout"][idx]
+        area := monitor["work_area_size"]
+        center := tile["left"] + tile["right"] / 2
+        if center >= area["left"] && center < area["left"] + area["right"]
+            return
+        if !columnFocusQueue.Length && columnFocusSocket = -1 && !draggingWindow
+            && !GetKeyState("MButton", "P") && DllCall("GetForegroundWindow", "Ptr") = active && DllCall("IsWindow", "Ptr", target)
+            SendKomorebi('{"type":"FocusStackWindow","content":' windows["focused"] '}')
+    }
+}
+
+ToggleFloating() {
+    global draggingWindow
+    if draggingWindow
+        return
+    ; Make the float-to-tile transition land before a resize can take hold of its old rectangle.
+    commands := '{"type":"Animation","content":[false,null]}`n'
+        . '{"type":"ToggleFloat"}`n'
+        . '{"type":"Animation","content":[true,null]}'
+    if !SendKomorebi(commands) {
+        Komorebi("animation disable")
+        try Komorebi("toggle-float")
+        finally Komorebi("animation enable")
+    }
+}
+
+StopKomorebi(*) {
+    if Komorebi("stop") = 0
+        ExitApp()
+}
+
+WheelWorkspace(direction, moveWindow := false, wheel := true) {
+    static lastTick := -150, lastPreview := -50
+    tick := DllCall("GetTickCount64", "UInt64")
+    ; Keep the desktop still until Overview.qml commits its selection.
+    ; Target the visible Qt window even if the bar has just taken focus.
+    overview := moveWindow ? 0 : WinExist("PonieShell Overview ahk_exe pythonw.exe")
+    if !moveWindow && !overview
+        overview := WinExist("PonieShell Overview ahk_exe PonieShell.exe")
+    if !moveWindow && !overview
+        overview := WinExist("PonieShell Overview ahk_exe python.exe")
+    if overview {
+        if wheel {
+            if tick - lastPreview < 50
+                return
+            lastPreview := tick
+        }
+        key := direction = "next" ? 0x28 : 0x26
+        scan := direction = "next" ? 0x01500001 : 0x01480001
+        ; WM_KEYDOWN / WM_KEYUP. Never fall through if it closes during dispatch.
+        try {
+            PostMessage 0x100, key, scan,, "ahk_id " overview
+            PostMessage 0x101, key, scan | 0xC0000000,, "ahk_id " overview
+        }
+        return
+    }
+    if wheel {
+        if tick - lastTick < 150
+            return
+        lastTick := tick
+    }
+    Komorebi((moveWindow ? "cycle-move-to-workspace " : "cycle-workspace ") direction)
+}
+
+PanInput() {
+    global panBridge
+    if !panBridge || panBridge.Status {
+        shell := ComObject("WScript.Shell")
+        panBridge := shell.Exec('"' A_ScriptDir '\bin\komorebic-no-console.exe" pan --stream')
+    }
+    return panBridge.StdIn
+}
+
+ClosePanBridge(*) {
+    global panBridge
+    if panBridge
+        try panBridge.StdIn.Close()
+    panBridge := 0
+}
+
+DragView() {
+    MouseGetPos &startX, &startY
+    axis := ""
+    stream := 0
+    lastX := startX
+    y := startY
+    monitorWidth := A_ScreenWidth
+    Loop MonitorGetCount() {
+        MonitorGet A_Index, &left, &top, &right, &bottom
+        if startX >= left && startX < right && startY >= top && startY < bottom {
+            monitorWidth := right - left
+            break
+        }
+    }
+
+    try {
+        while GetKeyState("MButton", "P") && !GetKeyState("Escape", "P") {
+            MouseGetPos &x, &y
+            if axis = "" && (x - startX)**2 + (y - startY)**2 >= 64 {
+                axis := Abs(x - startX) > Abs(y - startY) ? "horizontal" : "vertical"
+                if axis = "horizontal" {
+                    origin := DllCall("GetForegroundWindow", "Ptr")
+                    frequency := 0
+                    DllCall("QueryPerformanceFrequency", "Int64*", &frequency)
+                    stamp := 0
+                    stream := PanInput()
+                    stream.WriteLine("begin")
+                }
+            }
+            if stream && x != lastX {
+                ; Komorebi maps 10 cm of gesture travel to one screen width.
+                travel := (x - lastX) * 10.0 / monitorWidth
+                DllCall("QueryPerformanceCounter", "Int64*", &stamp)
+                stream.WriteLine("move dx=" Format("{:.6f}", travel) " t=" Format("{:.3f}", stamp * 1000 / frequency))
+                lastX := x
+            }
+            ; Match the compositor's presentation cadence only during a horizontal drag.
+            if !stream || DllCall("dwmapi\DwmFlush", "Int") != 0
+                Sleep 8
+        }
+        if stream {
+            if GetKeyState("Escape", "P")
+                stream.WriteLine("cancel")
+            else {
+                ; Sample release too: SwipeTracker measures the last 150 ms of input.
+                MouseGetPos &x
+                travel := (x - lastX) * 10.0 / monitorWidth
+                DllCall("QueryPerformanceCounter", "Int64*", &stamp)
+                stream.WriteLine("move dx=" Format("{:.6f}", travel) " t=" Format("{:.3f}", stamp * 1000 / frequency))
+                stream.WriteLine("end")
+                if origin
+                    SetTimer SyncColumnFocus.Bind(origin), -movementDuration
+            }
+        } else if axis = "vertical" && Abs(y - startY) >= 100 && !GetKeyState("Escape", "P")
+            Komorebi("cycle-workspace " (y < startY ? "next" : "previous"))
+    } catch OSError {
+        ClosePanBridge()
+    }
+}
+
+DragWindow() {
+    global draggingWindow
+    if draggingWindow
+        return
+    MouseGetPos &startX, &startY, &hwnd
+    if !hwnd || WinGetClass(hwnd) ~= "^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd)$" || WinGetMinMax(hwnd)
+        return
+    draggingWindow := true
+    started := false
+    try {
+        SetWinDelay 0
+        WinActivate hwnd
+        WinGetPos &left, &top, , , hwnd
+        lastDx := lastDy := 0
+
+        while GetKeyState("LButton", "P") && WinExist(hwnd) {
+            MouseGetPos &x, &y
+            dx := x - startX
+            dy := y - startY
+            if dx = lastDx && dy = lastDy {
+                if DllCall("dwmapi\DwmFlush", "Int") != 0
+                    Sleep 8
+                continue
+            }
+            lastDx := dx
+            lastDy := dy
+            if !started {
+                if dx**2 + dy**2 < 64 {
+                    if DllCall("dwmapi\DwmFlush", "Int") != 0
+                        Sleep 8
+                    continue
+                }
+                DllCall("NotifyWinEvent", "UInt", 0x000A, "Ptr", hwnd, "Int", 0, "Int", 0)
+                started := true
+                Sleep 25
+            }
+            WinMove left + dx, top + dy, , , hwnd
+            if DllCall("dwmapi\DwmFlush", "Int") != 0
+                Sleep 8
+        }
+    } catch TargetError {
+        ; The window can close while a button is held.
+    } finally {
+        if started && WinExist(hwnd)
+            DllCall("NotifyWinEvent", "UInt", 0x000B, "Ptr", hwnd, "Int", 0, "Int", 0)
+        draggingWindow := false
+    }
+}
+
+ResizeTarget(hwnd, x, y) {
+    if !hwnd
+        return 0
+    class := WinGetClass(hwnd)
+    if class ~= "^(Shell_TrayWnd|Shell_SecondaryTrayWnd)$"
+        return 0
+    if WinGetProcessName(hwnd) != "komorebi.exe" && !(class ~= "^(Progman|WorkerW)$")
+        return hwnd
+
+    ; Resolve an overlay or a click just outside the frame to the nearest eligible window.
+    nearest := 0
+    nearestDistance := 13
+    for candidate in WinGetList() {
+        try {
+            if WinGetProcessName(candidate) = "komorebi.exe" || WinGetClass(candidate) ~= "^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd)$"
+                continue
+            if WinGetMinMax(candidate) = -1
+                continue
+            cloaked := 0
+            DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", candidate, "UInt", 14, "UInt*", &cloaked, "UInt", 4)
+            if cloaked
+                continue
+            WinGetPos &left, &top, &width, &height, candidate
+            distance := Max(left - x, x - (left + width), top - y, y - (top + height), 0)
+            if distance = 0
+                return candidate
+            if distance < nearestDistance {
+                nearest := candidate
+                nearestDistance := distance
+            }
+        } catch TargetError {
+            continue
+        }
+    }
+    return nearest
+}
+
+ResizeBounds(left, top, width, height, edgeX, edgeY, dx, dy) {
+    newWidth := Max(100, width + edgeX * dx)
+    newHeight := Max(100, height + edgeY * dy)
+    newLeft := edgeX = -1 ? left + width - newWidth : left
+    newTop := edgeY = -1 ? top + height - newHeight : top
+    return [newLeft, newTop, newWidth, newHeight]
+}
+
+ResizeEdgesAt(x, y, bounds) {
+    ; Niri selects the edges once, using the outer thirds of the tile.
+    relativeX := 3 * (x - bounds[1])
+    relativeY := 3 * (y - bounds[2])
+    sideX := relativeX < bounds[3] ? -1 : (relativeX > 2 * bounds[3] ? 1 : 0)
+    sideY := relativeY < bounds[4] ? -1 : (relativeY > 2 * bounds[4] ? 1 : 0)
+    return [sideX, sideY]
+}
+
+RequestResize(hwnd, bounds) {
+    ; SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER
+    return DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", 0, "Int", bounds[1], "Int", bounds[2],
+        "Int", bounds[3], "Int", bounds[4], "UInt", 0x4014, "Int")
+}
+
+ResizeWindowBounds(hwnd) {
+    rect := Buffer(16)
+    if !DllCall("GetWindowRect", "Ptr", hwnd, "Ptr", rect, "Int")
+        return 0
+    left := NumGet(rect, 0, "Int")
+    top := NumGet(rect, 4, "Int")
+    return [left, top, NumGet(rect, 8, "Int") - left, NumGet(rect, 12, "Int") - top]
+}
+
+ReadStateToken(json, &offset) {
+    static pattern := '\G\s*("(?:[^"\\]|\\.)*"|[\[\]{},:]|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)'
+    if !RegExMatch(json, pattern, &match, offset)
+        throw ValueError("Invalid Komorebi state",, offset)
+    offset += StrLen(match[0])
+    return match[1]
+}
+
+ReadStateValue(json, &offset, token := "") {
+    if token = ""
+        token := ReadStateToken(json, &offset)
+    if token = "{" {
+        fields := Map()
+        key := ReadStateToken(json, &offset)
+        while key != "}" {
+            ReadStateToken(json, &offset) ; Colon
+            fields[SubStr(key, 2, -1)] := ReadStateValue(json, &offset)
+            separator := ReadStateToken(json, &offset)
+            key := separator = "," ? ReadStateToken(json, &offset) : separator
+        }
+        return fields
+    }
+    if token = "[" {
+        entries := []
+        item := ReadStateToken(json, &offset)
+        while item != "]" {
+            entries.Push(ReadStateValue(json, &offset, item))
+            separator := ReadStateToken(json, &offset)
+            item := separator = "," ? ReadStateToken(json, &offset) : separator
+        }
+        return entries
+    }
+    if SubStr(token, 1, 1) = '"'
+        return SubStr(token, 2, -1)
+    if token = "true"
+        return true
+    return IsNumber(token) ? Number(token) : 0
+}
+
+FindResizeTile(json, hwnd) {
+    offset := 1
+    state := ReadStateValue(json, &offset)
+    monitors := state["monitors"]
+    workspaces := monitors["elements"][monitors["focused"] + 1]["workspaces"]
+    workspace := workspaces["elements"][workspaces["focused"] + 1]
+    containers := workspace["containers"]
+    tiles := workspace["latest_layout"]
+    resizeDelta := state["resize_delta"]
+    for index, container in containers["elements"] {
+        members := Map()
+        for window in container["windows"]["elements"]
+            members[window["hwnd"]] := true
+        if !members.Has(hwnd)
+            continue
+        if !tiles.Has(index)
+            return {Tiled: true, Focused: false, Width: 0, Height: 0, Delta: resizeDelta}
+        tile := tiles[index]
+        topmost := true
+        for other in tiles {
+            if other["left"] = tile["left"] && other["top"] < tile["top"] {
+                topmost := false
+                break
+            }
+        }
+        return {Tiled: true, Focused: workspace["layer"] = "Tiling" && containers["focused"] = index - 1,
+            Scrolling: workspace["layout"].Has("Default") && workspace["layout"]["Default"] = "Scrolling",
+            Width: tile["right"], Height: tile["bottom"], Topmost: topmost, Delta: resizeDelta, Members: members}
+    }
+    return {Tiled: false, Delta: 100}
+}
+
+ResizeWindowMode(hwnd) {
+    reply := ReadKomorebi('{"type":"State"}')
+    return reply ? FindResizeTile(reply.Text, hwnd) : {Tiled: false, Delta: 100}
+}
+
+ResizeTileFrame(hwnd, desiredWidth, desiredHeight, edgeX, edgeY, &mode, held := false) {
+    if !mode.Tiled
+        return false
+    if mode.HasOwnProp("Socket") {
+        ; The socket acknowledges layout, not delivery of an async SetWindowPos.
+        ; Keep sampling the pointer, but skip stale sizes while the app catches up.
+        if !WinActive(hwnd)
+            return false
+        if held {
+            now := 0
+            DllCall("QueryPerformanceCounter", "Int64*", &now)
+            age := (now - mode.SentAt) * 1000 / mode.Frequency
+            if mode.SentAt && age < 8
+                return false
+            if !DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 9,
+                    "Ptr", mode.Frame, "UInt", 16, "Int") {
+                w := NumGet(mode.Frame, 8, "Int") - NumGet(mode.Frame, 0, "Int")
+                h := NumGet(mode.Frame, 12, "Int") - NumGet(mode.Frame, 4, "Int")
+                ; A minimum size or a full-height column can limit the requested
+                ; dimensions. Accept progress on either axis, or retry after
+                ; Komorebi live_resize's IN_FLIGHT interval. Never defer release.
+                if mode.SentAt && age < 100 && w = mode.ShownW && h = mode.ShownH
+                    && ((edgeX && Abs(w - mode.RequestW) > 1) || (edgeY && Abs(h - mode.RequestH) > 1))
+                    return false
+                mode.ShownW := w
+                mode.ShownH := h
+            }
+        }
+        if mode.Socket = -1 {
+            mode.Socket := OpenKomorebiSocket()
+            if mode.Socket = -1
+                return false
+            timeout := 180
+            if DllCall("Ws2_32\setsockopt", "Ptr", mode.Socket, "Int", 0xFFFF, "Int", 0x1006,
+                    "Int*", &timeout, "Int", 4, "Int") {
+                DllCall("Ws2_32\closesocket", "Ptr", mode.Socket, "Int")
+                mode.Socket := -1
+                return false
+            }
+        }
+        message := '{"type":"ResizeWindowEdges","content":[' hwnd ',' edgeX ',' edgeY ','
+            . desiredWidth ',' desiredHeight ']}'
+        if WriteKomorebi(mode.Socket, message)
+            && DllCall("Ws2_32\recv", "Ptr", mode.Socket, "Ptr", mode.Ack, "Int", 1, "Int", 0, "Int") = 1 {
+            if NumGet(mode.Ack, 0, "UChar") != 49
+                return false
+            if held {
+                mode.SentAt := now
+                mode.RequestW := desiredWidth
+                mode.RequestH := desiredHeight
+            }
+            return true
+        }
+        ; An idle socket can expire during a long hold. Reconnect on the next
+        ; sample instead of replaying an obsolete movement.
+        DllCall("Ws2_32\closesocket", "Ptr", mode.Socket, "Int")
+        mode.Socket := -1
+        return false
+    }
+    if !mode.Focused || !mode.Members.Has(WinExist("A")) {
+        current := ResizeWindowMode(hwnd)
+        if !current.Tiled || !current.Focused
+            return false
+        mode := current
+    }
+    commands := ""
+    for axis in [1, 2] {
+        edge := axis = 1 ? edgeX : edgeY
+        amount := axis = 1 ? desiredWidth - mode.Width : desiredHeight - mode.Height
+        if !edge || Abs(amount) < 2
+            continue
+        direction := axis = 1 ? (edge < 0 ? "Left" : "Right") : (edge < 0 ? "Up" : "Down")
+        sizing := amount > 0 ? "Increase" : "Decrease"
+        commands .= '{"type":"ResizeDelta","content":' Abs(amount) * 2 '}`n'
+            . '{"type":"ResizeWindowEdge","content":["' direction '","' sizing '"]}`n'
+    }
+    if commands = ""
+        return true
+    commands .= '{"type":"ResizeDelta","content":' mode.Delta '}`n'
+        . '{"type":"State"}'
+    reply := ReadKomorebi(commands)
+    if !reply || reply.Text = "" {
+        ; A timed-out step may still have landed. Read the actual tile before retrying.
+        mode.Focused := false
+        return false
+    }
+    mode := FindResizeTile(reply.Text, hwnd)
+    return mode.Tiled
+}
+
+PauseResizeAnimations() {
+    global resizeAnimationsPaused
+    resizeAnimationsPaused := true
+    ReadKomorebi('{"type":"Animation","content":[false,null]}')
+}
+
+ResumeResizeAnimations(*) {
+    global resizeAnimationsPaused
+    if resizeAnimationsPaused {
+        resizeAnimationsPaused := false
+        SendKomorebi('{"type":"Animation","content":[true,null]}')
+    }
+}
+
+WaitForResize(hwnd, bounds, timeout) {
+    ; Let the last posted size land before Komorebi reads the rectangle at drag end.
+    deadline := DllCall("GetTickCount64", "UInt64") + timeout
+    while current := ResizeWindowBounds(hwnd) {
+        if Abs(current[1] - bounds[1]) <= 2 && Abs(current[2] - bounds[2]) <= 2
+            && Abs(current[3] - bounds[3]) <= 2 && Abs(current[4] - bounds[4]) <= 2
+            return true
+        if DllCall("GetTickCount64", "UInt64") >= deadline
+            break
+        Sleep 6
+    }
+    return false
+}
+
+FinishResize(hwnd, bounds) {
+    if !WaitForResize(hwnd, bounds, 32) && DllCall("IsWindow", "Ptr", hwnd, "Int") && RequestResize(hwnd, bounds)
+        WaitForResize(hwnd, bounds, 100)
+}
+
+ResizeWindow() {
+    global draggingWindow
+    if draggingWindow
+        return
+    MouseGetPos &startX, &startY, &underPointer
+    started := false
+    lastBounds := 0
+    mode := 0
+    draggingWindow := true
+    try {
+        hwnd := ResizeTarget(underPointer, startX, startY)
+        if !hwnd || WinGetMinMax(hwnd) = -1
+            return
+        initialBounds := ResizeWindowBounds(hwnd)
+        if !initialBounds
+            return
+        edges := ResizeEdgesAt(startX, startY, initialBounds)
+        edgeX := edges[1], edgeY := edges[2]
+        SetWinDelay 0
+        if !edgeX && !edgeY {
+            if !WinActive(hwnd)
+                WinActivate hwnd
+            return
+        }
+        Loop {
+            if !DllCall("IsWindow", "Ptr", hwnd, "Int")
+                break
+            held := GetKeyState("RButton", "P")
+            MouseGetPos &x, &y
+            dx := x - startX
+            dy := y - startY
+            if !started {
+                if !(edgeX && dx) && !(edgeY && dy) {
+                    if !held
+                        break
+                    if DllCall("dwmapi\DwmFlush", "Int") != 0
+                        Sleep 8
+                    continue
+                }
+                if WinGetMinMax(hwnd) = 1
+                    WinRestore hwnd
+                if !WinActive(hwnd) {
+                    WinActivate hwnd
+                    Sleep 24
+                }
+                mode := ResizeWindowMode(hwnd)
+                if mode.Tiled {
+                    if !mode.Width {
+                        if !held
+                            break
+                        if DllCall("dwmapi\DwmFlush", "Int") != 0
+                            Sleep 8
+                        continue
+                    }
+                    tileWidth := mode.Width
+                    tileHeight := mode.Height
+                    ; Niri ignores the top edge of the topmost tile.
+                    if edgeY = -1 && mode.Topmost
+                        edgeY := 0
+                    if !edgeX && !edgeY
+                        return
+                    ; The patched Scrolling command already uses live_resize::InPlace.
+                    ; Retain the stock command sequence for other layouts and binaries.
+                    native := false
+                    if mode.Scrolling {
+                        try native := ProcessGetPath("komorebi.exe") = A_ScriptDir "\bin\ponie\komorebi.exe"
+                    }
+                    if native {
+                        mode.Socket := -1
+                        mode.Ack := Buffer(1)
+                        frequency := 0
+                        DllCall("QueryPerformanceFrequency", "Int64*", &frequency)
+                        mode.Frequency := frequency
+                        mode.Frame := Buffer(16)
+                        mode.SentAt := 0
+                        mode.ShownW := mode.ShownH := -1
+                    } else
+                        PauseResizeAnimations()
+                }
+                origin := ResizeWindowBounds(hwnd)
+                if !origin
+                    break
+                left := origin[1], top := origin[2], width := origin[3], height := origin[4]
+                started := true
+            }
+
+            bounds := ResizeBounds(left, top, width, height, edgeX, edgeY, dx, dy)
+            if !lastBounds || bounds[1] != lastBounds[1] || bounds[2] != lastBounds[2]
+                || bounds[3] != lastBounds[3] || bounds[4] != lastBounds[4] {
+                if mode.Tiled {
+                    desiredWidth := Max(80, tileWidth + edgeX * dx)
+                    desiredHeight := Max(100, tileHeight + edgeY * dy)
+                    applied := ResizeTileFrame(hwnd, desiredWidth, desiredHeight, edgeX, edgeY, &mode, held)
+                    if !applied && !held && mode.Tiled
+                        applied := ResizeTileFrame(hwnd, desiredWidth, desiredHeight, edgeX, edgeY, &mode)
+                } else {
+                    applied := RequestResize(hwnd, bounds)
+                }
+                if applied
+                    lastBounds := bounds
+            }
+            if !held
+                break
+            if DllCall("dwmapi\DwmFlush", "Int") != 0
+                Sleep 8
+        }
+        if lastBounds && !mode.Tiled
+            FinishResize(hwnd, lastBounds)
+    } catch TargetError {
+        ; A window can disappear during the gesture.
+    } finally {
+        if IsObject(mode) && mode.HasOwnProp("Socket") && mode.Socket != -1
+            DllCall("Ws2_32\closesocket", "Ptr", mode.Socket, "Int")
+        ResumeResizeAnimations()
+        draggingWindow := false
+    }
+}
+
+; Win+L is reserved by Windows. The arrow and Alt+L both focus right.
+#h::FocusColumn("Left")
+#j::Komorebi("focus down")
+#k::Komorebi("focus up")
+!l::FocusColumn("Right")
+#Left::FocusColumn("Left")
+#Down::WheelWorkspace("next", false, false)
+#Up::WheelWorkspace("previous", false, false)
+#Right::FocusColumn("Right")
+
+#^h::Komorebi("move left")
+#^j::Komorebi("move down")
+#^k::Komorebi("move up")
+#^l::Komorebi("move right")
+#^Left::Komorebi("move left")
+#^Down::Komorebi("move down")
+#^Up::Komorebi("move up")
+#^Right::Komorebi("move right")
+
+#u::Komorebi("cycle-workspace next")
+#i::Komorebi("cycle-workspace previous")
+#PgDn::Komorebi("cycle-workspace next")
+#PgUp::Komorebi("cycle-workspace previous")
+#^u::Komorebi("cycle-move-to-workspace next")
+#^i::Komorebi("cycle-move-to-workspace previous")
+#^PgDn::Komorebi("cycle-move-to-workspace next")
+#^PgUp::Komorebi("cycle-move-to-workspace previous")
+
+Loop 4 {
+    workspace := A_Index - 1
+    Hotkey("#^" A_Index, Komorebi.Bind("move-to-workspace " workspace))
+}
+
+#WheelUp::WheelWorkspace("previous")
+#WheelDown::WheelWorkspace("next")
+#^WheelUp::WheelWorkspace("previous", true)
+#^WheelDown::WheelWorkspace("next", true)
+#WheelLeft::FocusColumn("Left")
+#WheelRight::FocusColumn("Right")
+#+WheelUp::FocusColumn("Left")
+#+WheelDown::FocusColumn("Right")
+#^WheelLeft::Komorebi("move left")
+#^WheelRight::Komorebi("move right")
+#^+WheelUp::Komorebi("move left")
+#^+WheelDown::Komorebi("move right")
+#MButton::DragView()
+#LButton::DragWindow()
+#RButton::ResizeWindow()
+
+#sc01a::Komorebi("consume left")
+#sc01b::Komorebi("consume right")
+#+sc01b::Komorebi("expel")
+#w::Komorebi("toggle-column-stack")
+#c::Komorebi("center-focus")
+#m::Komorebi("scrolling-layout-full-width")
+#f::Komorebi("scrolling-layout-full-width")
+#+f::Komorebi("toggle-monocle")
+#sc00c::Komorebi("resize-axis horizontal decrease")
+#sc00d::Komorebi("resize-axis horizontal increase")
+#+sc00c::Komorebi("resize-axis vertical decrease")
+#+sc00d::Komorebi("resize-axis vertical increase")
+#+v::Komorebi("toggle-workspace-layer")
+#+Pause::StopKomorebi()
+
+#UseHook False
+!q::Komorebi("close")
+!m::Komorebi("minimize")
+!t::ToggleFloating()
+!1::Komorebi("focus-workspace 0")
+!2::Komorebi("focus-workspace 1")
+!3::Komorebi("focus-workspace 2")
+!4::Komorebi("focus-workspace 3")

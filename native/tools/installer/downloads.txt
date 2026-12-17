@@ -1,0 +1,10 @@
+cargo https://static.rust-lang.org/dist/2026-11-27/cargo-1.100.1-x86_64-pc-windows-gnu.tar.xz bd14749fe374b07fec634468ca97030abe0fbe881ac5bbee4b526ece1a17d09c
+rustc https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-x86_64-pc-windows-gnu.tar.xz d22d212fae56034ed225dc690816add8c5c66e79ef9b1bf2099487abec7a7e35
+rust-std https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-x86_64-pc-windows-gnu.tar.xz 3a0f58898d137dd68c8cfc3533989914420d7f4135cde62fbefec2d9a83058d6
+rust-mingw https://static.rust-lang.org/dist/2026-11-27/rust-mingw-1.100.1-x86_64-pc-windows-gnu.tar.xz 57952de9d26e918229a67875aac81729e18932592af6c21a2de1224594da63a6
+ahk https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.34/AutoHotkey_2.0.34.zip a7e5459aff855adb13a82243921c3d19ac773f2b531ce0bcb0eeacd82e20ee41
+msys https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-binutils-2.47-5-any.pkg.tar.zst 5A7D1127DF76C2A06E37659CEE57B18A3E4A59B2714E71469AA90049831A667D
+msys https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-gettext-runtime-1.0-1-any.pkg.tar.zst BA693DDA4AC375AF76CE481FF3A6E7481286546CC7DC6D56C7021DAE34084157
+msys https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libiconv-1.19.1-1-any.pkg.tar.zst 8A45DC317A285A036BDDD79E01505D67B79E44FF49FC3F6E7177A5EA98D098CF
+msys https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-zlib-1.4-3-any.pkg.tar.zst 6FDF77245CF360CB487E5494178092FC6108FDC6271F8C058AF84CF679BE9356
+msys https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-zstd-1.6.0-1-any.pkg.tar.zst D3595D9EA9F2F8DC40C497C7386A4A666479833D9B46CC3A4EA8B70CF524E0E5

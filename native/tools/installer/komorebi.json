@@ -1,0 +1,114 @@
+{
+  "$schema": "https://raw.githubusercontent.com/LGUG2Z/komorebi/72aa4c97ade72b802a008bdba4bf59cca04df665/schema.json",
+  "app_specific_configuration_path": "applications.json",
+  "default_workspace_padding": 16,
+  "default_container_padding": 8,
+  "mouse_follows_focus": false,
+  "window_container_behaviour": "Create",
+  "layout_defaults": {
+    "Scrolling": {
+      "layout_options": {
+        "scrolling": {
+          "columns": 2,
+          "center_focused_column": "Never"
+        }
+      }
+    }
+  },
+  "animation": {
+    "enabled": true,
+    "ghost_movement": true,
+    "duration": {
+      "movement": 326,
+      "workspace": 291
+    },
+    "style": [
+      0.3266,
+      0.6876,
+      0.1136,
+      1
+    ],
+    "fps": 240
+  },
+  "border": true,
+  "border_implementation": "Komorebi",
+  "border_style": "Rounded",
+  "border_width": 4,
+  "border_offset": 0,
+  "border_colours": {
+    "stack": "#7fc8ff",
+    "single": "#7fc8ff",
+    "monocle": "#7fc8ff",
+    "floating": "#ffc87f"
+  },
+  "stackbar": {
+    "label": "Title",
+    "mode": "OnStack"
+  },
+  "resize_delta": 100,
+  "monitors": [
+    {
+      "workspaces": [
+        {
+          "name": "1",
+          "layout": "Scrolling",
+          "layout_options": {
+            "scrolling": {
+              "columns": 2,
+              "center_focused_column": "Never"
+            }
+          },
+          "initial_window_placement_rules": "AfterFocused"
+        },
+        {
+          "name": "2",
+          "layout": "Scrolling",
+          "layout_options": {
+            "scrolling": {
+              "columns": 2,
+              "center_focused_column": "Never"
+            }
+          },
+          "initial_window_placement_rules": "AfterFocused"
+        },
+        {
+          "name": "3",
+          "layout": "Scrolling",
+          "layout_options": {
+            "scrolling": {
+              "columns": 2,
+              "center_focused_column": "Never"
+            }
+          },
+          "initial_window_placement_rules": "AfterFocused"
+        },
+        {
+          "name": "4",
+          "layout": "Scrolling",
+          "layout_options": {
+            "scrolling": {
+              "columns": 2,
+              "center_focused_column": "Never"
+            }
+          },
+          "initial_window_placement_rules": "AfterFocused"
+        }
+      ]
+    }
+  ],
+  "window_handling_behaviour": "Async",
+  "manage_rules": [
+    {
+      "kind": "Exe",
+      "id": "GenshinImpact.exe",
+      "matching_strategy": "Equals"
+    }
+  ],
+  "floating_applications": [
+    {
+      "kind": "Exe",
+      "id": "GenshinImpact.exe",
+      "matching_strategy": "Equals"
+    }
+  ]
+}
