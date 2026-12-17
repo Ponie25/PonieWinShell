@@ -1,0 +1,133 @@
+{
+  "widgets": [
+    "weather",
+    "media",
+    "resources",
+    "usercard",
+    "calendar",
+    "visualizer",
+    "battery",
+    "todo",
+    "focus",
+    "notes",
+    "gauge",
+    "date",
+    "sky",
+    "nowring",
+    "player",
+    "playpill",
+    "lyrics",
+    "storage",
+    "trio",
+    "forecast",
+    "music",
+    "datepill",
+    "wpills",
+    "progress"
+  ],
+  "geom": [
+    "x",
+    "y",
+    "scale",
+    "w",
+    "h",
+    "opacity",
+    "bg",
+    "style",
+    "flip",
+    "color",
+    "font",
+    "focus",
+    "metric",
+    "bars",
+    "shape",
+    "gap",
+    "gain"
+  ],
+  "viz": {
+    "bars": [
+      "16",
+      "32",
+      "48",
+      "64"
+    ],
+    "shape": [
+      "square",
+      "rounded",
+      "pill"
+    ],
+    "gap": [
+      "thin",
+      "normal",
+      "wide"
+    ],
+    "gain": [
+      "1",
+      "1.4",
+      "2",
+      "2.8"
+    ]
+  },
+  "styles": {
+    "visualizer": [
+      "bars",
+      "mirror",
+      "wave",
+      "dots",
+      "liquid",
+      "orb"
+    ],
+    "clock": [
+      "expressive",
+      "stacked",
+      "shape",
+      "analog",
+      "digital",
+      "line",
+      "cookie",
+      "pixel"
+    ],
+    "gauge": [
+      "water",
+      "pentagon",
+      "cookie",
+      "flower",
+      "clover",
+      "hexagon",
+      "sun",
+      "circle"
+    ],
+    "date": [
+      "flower",
+      "cookie",
+      "clover",
+      "sun",
+      "square",
+      "circle"
+    ]
+  },
+  "fonts": {
+    "default": "",
+    "bebas": "Bebas Neue",
+    "orbitron": "Orbitron",
+    "outfit": "Outfit",
+    "grotesk": "Space Grotesk",
+    "unbounded": "Unbounded",
+    "shoulders": "Big Shoulders Display"
+  },
+  "colors": {
+    "visualizer": [
+      "accent",
+      "gradient",
+      "rainbow",
+      "mono"
+    ]
+  },
+  "metrics": [
+    "cpu",
+    "ram",
+    "gpu",
+    "temp",
+    "battery"
+  ]
+}

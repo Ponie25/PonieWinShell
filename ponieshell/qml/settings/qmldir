@@ -1,0 +1,6 @@
+singleton Fonts 1.0 Fonts.qml
+singleton I18n 1.0 I18n.qml
+singleton I18nData 1.0 I18nData.qml
+singleton M3 1.0 M3.qml
+singleton Prefs 1.0 Prefs.qml
+singleton Sfx 1.0 Sfx.qml

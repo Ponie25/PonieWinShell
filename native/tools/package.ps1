@@ -1,0 +1,47 @@
+# Run from a VS x64 developer environment with the Qt MSVC runtime on PATH.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Destination,
+    [Parameter(Mandatory)][string]$CrtDirectory
+)
+$ErrorActionPreference='Stop'
+$root=(Resolve-Path "$PSScriptRoot\..\..").Path
+$dist=[IO.Path]::GetFullPath($Destination)
+$crt=(Resolve-Path -LiteralPath $CrtDirectory).Path
+if ((Test-Path -LiteralPath $dist) -or (Test-Path -LiteralPath "$dist.zip")) {
+    throw "Use a fresh output directory."
+}
+if (!(Test-Path -LiteralPath "$crt\vcruntime140.dll")) {throw 'Supply x64 Microsoft.VC143.CRT.'}
+Push-Location $root
+try {
+    $target=(cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).target_directory
+    if ($LASTEXITCODE) {throw 'Cargo metadata failed'}
+    cargo build --locked --release --bin PonieShell --no-default-features
+    if ($LASTEXITCODE) {throw 'Production build failed'}
+    New-Item -ItemType Directory -Path $dist | Out-Null
+    Copy-Item -LiteralPath "$target\release\PonieShell.exe" -Destination $dist
+    Copy-Item -LiteralPath "$root\PonieBar\LICENSE-PonieShadowShell.txt" -Destination $dist
+    Copy-Item -LiteralPath "$PSScriptRoot\licenses" -Destination "$dist\licenses" -Recurse
+    New-Item -ItemType Directory -Path "$dist\ponieshell" | Out-Null
+    Copy-Item -LiteralPath "$root\ponieshell\qml" -Destination "$dist\ponieshell" -Recurse
+    $qtBin=if ($env:QMAKE) {Split-Path -Parent $env:QMAKE} else {Split-Path -Parent (Get-Command qmake.exe).Source}
+    & "$qtBin\windeployqt.exe" --release --qmldir "$root\ponieshell\qml" --qml-deploy-dir "$dist\imports" --no-translations --no-opengl-sw --no-compiler-runtime --skip-plugin-types qmltooling --include-plugins qoffscreen,qjpeg,qsvg "$dist\PonieShell.exe"
+    if ($LASTEXITCODE) {throw 'Qt deployment failed'}
+    @('[Paths]','Prefix=.','Plugins=.','QmlImports=imports') | Set-Content -LiteralPath "$dist\qt.conf" -Encoding ascii
+    Get-ChildItem -LiteralPath $crt -Filter '*.dll' -File | Copy-Item -Destination $dist
+    foreach ($file in 'Qt6Core.dll','Qt6Quick.dll','platforms\qwindows.dll','ponieshell\qml\Shell.qml','ponieshell\qml\settings\Settings.qml','imports\QtQuick\qmldir','vcruntime140.dll') {
+        if (!(Test-Path -LiteralPath "$dist\$file")) {throw "Missing $file"}
+    }
+    if (Get-ChildItem -LiteralPath $dist -Recurse -File | Where-Object Name -Match 'python|pyqt|\.py[wc]?$') {
+        throw 'Unexpected Python files'
+    }
+    New-Item -ItemType Directory -Path "$dist\tools" | Out-Null
+    Copy-Item -LiteralPath "$PSScriptRoot\prepare-hotkeys.ps1" -Destination "$dist\tools"
+    Copy-Item -LiteralPath "$PSScriptRoot\apply-update.ps1" -Destination "$dist\tools"
+    $version=(cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+    [IO.File]::WriteAllText("$dist\VERSION",$version)
+    [IO.Compression.ZipFile]::CreateFromDirectory($dist,"$dist.zip",[IO.Compression.CompressionLevel]::Optimal,$true)
+    Get-FileHash -LiteralPath "$dist\PonieShell.exe","$dist.zip" | Format-List
+} finally {
+    Pop-Location
+}

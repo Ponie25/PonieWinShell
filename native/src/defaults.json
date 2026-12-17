@@ -1,0 +1,827 @@
+{
+  "seeds": {
+    "bar": {
+      "enabled": true,
+      "style": "dynamic",
+      "position": "top",
+      "height": 32,
+      "workspaces": 4,
+      "seconds": false,
+      "opacity": 0.7,
+      "ws_style": "rings",
+      "logo": "blackhole",
+      "autohide": false,
+      "shadow": false,
+      "island_dynamic": true,
+      "island_hover": true,
+      "island_volume": true,
+      "island_ws": true,
+      "island_notifs": true,
+      "tray_size": 18,
+      "island_date": true,
+      "island_weather": false,
+      "island_charge": true,
+      "island_off": false,
+      "island_tab": "today",
+      "island_close": 4,
+      "logo_color": "default",
+      "title_icon": "left",
+      "edge_frame": true,
+      "logo_move": true,
+      "ws_anim": "bouncy",
+      "frame_width": 8,
+      "window_gap": 0,
+      "music_added": true,
+      "layout": {
+        "left": [
+          "launcher",
+          "workspaces",
+          "title"
+        ],
+        "center": [
+          "island"
+        ],
+        "right": [
+          "media",
+          "music",
+          "tray",
+          "battery",
+          "notifications",
+          "power"
+        ],
+        "available": [
+          "volume",
+          "network",
+          "bluetooth",
+          "visualizer",
+          "weather",
+          "sysmon",
+          "focus"
+        ],
+        "groups": {
+          "left": [
+            [
+              "launcher"
+            ],
+            [
+              "workspaces"
+            ],
+            [
+              "title"
+            ]
+          ],
+          "center": [
+            [
+              "island"
+            ]
+          ],
+          "right": [
+            [
+              "media",
+              "music"
+            ],
+            [
+              "tray"
+            ],
+            [
+              "battery"
+            ],
+            [
+              "notifications",
+              "power"
+            ]
+          ]
+        }
+      },
+      "v": 2
+    },
+    "palette": {
+      "surface": "#131313",
+      "surface_low": "#1b1b1b",
+      "surface_container": "#1f1f1f",
+      "surface_high": "#2a2a2a",
+      "surface_highest": "#353535",
+      "on_surface": "#e2e2e2",
+      "on_surface_variant": "#c6c6c6",
+      "outline": "#919191",
+      "outline_variant": "#474747",
+      "primary": "#ffffff",
+      "on_primary": "#1b1b1b",
+      "primary_container": "#d4d4d4",
+      "on_primary_container": "#000000",
+      "secondary": "#c6c6c6",
+      "secondary_container": "#474747",
+      "tertiary": "#e2e2e2",
+      "error": "#ffb4ab"
+    },
+    "fonts": {
+      "main": "Google Sans Flex",
+      "numbers": "Google Sans Flex",
+      "title": "Google Sans Flex",
+      "reading": "Google Sans Flex",
+      "mono": "JetBrainsMono Nerd Font",
+      "icons": "JetBrainsMono Nerd Font",
+      "v": 2
+    },
+    "hypr": {
+      "opts": {
+        "general.border_size": 2,
+        "input.scroll_factor": 1.0,
+        "general.gaps_out": 11,
+        "general.gaps_in": 8
+      },
+      "borders": {},
+      "anim": {
+        "style": "emphasized"
+      },
+      "monitors": {},
+      "binds": [],
+      "autostart": [],
+      "kbd": {
+        "variants": "",
+        "options": "grp:alt_shift_toggle"
+      },
+      "off": []
+    },
+    "settings_app": {
+      "size": 1.2,
+      "scroll": 1.3,
+      "lang": "en",
+      "accentShape": "circle"
+    },
+    "minimal": {
+      "on": false,
+      "frame": "double",
+      "width": 3,
+      "solid": false,
+      "bar": true,
+      "v": 2
+    },
+    "effects": {
+      "lite": false,
+      "keep_blur": false,
+      "keep_anim": false,
+      "keep_gaps": false,
+      "keep_shadows": false,
+      "dnd": false,
+      "edge": false
+    },
+    "shadows": {
+      "enabled": true,
+      "bar": true,
+      "panels": true,
+      "widgets": true,
+      "notifications": true,
+      "size": 18,
+      "strength": 45
+    },
+    "rofi": {
+      "theme": "wallpaper",
+      "layout": "drawer",
+      "position": "top",
+      "width": 620,
+      "radius": 18,
+      "transparency": true,
+      "opacity": 0.56,
+      "blur": true,
+      "icons": true,
+      "font_size": 11,
+      "lines": 6
+    },
+    "notify": {
+      "pos_x": "right",
+      "pos_y": "top",
+      "margin": 10,
+      "layout": "deck",
+      "panel_width": 440,
+      "panel_height": 780,
+      "fit": true,
+      "popup_width": 360,
+      "timeout": 6,
+      "opacity": 0.46,
+      "radius": 18,
+      "blur": true,
+      "compact": true,
+      "accent": true,
+      "colors": "graphite",
+      "font": "sans",
+      "font_size": 14,
+      "popup_opacity": 0.3,
+      "v": 5
+    },
+    "control_center": {
+      "version": 1,
+      "items": [
+        {
+          "key": "brightness",
+          "size": "4x1"
+        },
+        {
+          "key": "volume",
+          "size": "2x1"
+        },
+        {
+          "key": "mic",
+          "size": "2x1"
+        },
+        {
+          "key": "wifi",
+          "size": "2x1"
+        },
+        {
+          "key": "bluetooth",
+          "size": "2x1"
+        },
+        {
+          "key": "profile",
+          "size": "2x1"
+        },
+        {
+          "key": "dnd",
+          "size": "1x1"
+        },
+        {
+          "key": "airplane",
+          "size": "1x1"
+        },
+        {
+          "key": "output",
+          "size": "2x2"
+        },
+        {
+          "key": "record",
+          "size": "1x1"
+        },
+        {
+          "key": "screenshot",
+          "size": "1x1"
+        },
+        {
+          "key": "nightlight",
+          "size": "1x1"
+        },
+        {
+          "key": "awake",
+          "size": "1x1"
+        },
+        {
+          "key": "media",
+          "size": "4x2"
+        },
+        {
+          "key": "terminal",
+          "size": "1x1"
+        }
+      ]
+    },
+    "windows": {
+      "v": 1,
+      "shell_theme": "shell",
+      "popup_opacity": 0.95,
+      "hover_opacity": 0.1,
+      "danger_color": "#ff6b6b",
+      "edge_gap": null,
+      "bar_pad_top": null,
+      "bar_pad_right": null,
+      "bar_pad_bottom": null,
+      "bar_pad_left": null,
+      "group_gap": 8,
+      "module_gap": 2,
+      "pill_pad_top": 0,
+      "pill_pad_right": 14,
+      "pill_pad_bottom": 0,
+      "pill_pad_left": 14,
+      "pill_margin_top": 0,
+      "pill_margin_bottom": 0,
+      "pill_radius": null,
+      "btn_margin_y": 4,
+      "btn_radius": 12,
+      "bar_font_size": 12,
+      "island_font_size": 13,
+      "icon_font_size": 20,
+      "symbols_font": "Material Symbols Rounded",
+      "island_pad_left": 15,
+      "island_pad_right": 15,
+      "island_spacing": 9,
+      "time_pill_pad_x": 9,
+      "bar_anim_type": "slide",
+      "transition_easing": "auto",
+      "transition_btn_ms": 150,
+      "transition_ws_ms": 220,
+      "blur_enabled": false,
+      "force_blur_dynamic": false,
+      "popup_offset_top": 8,
+      "popup_radius": 12,
+      "popup_pad_top": 12,
+      "popup_pad_right": 16,
+      "popup_pad_bottom": 12,
+      "popup_pad_left": 16,
+      "popup_margin_top": 4,
+      "popup_margin_right": 8,
+      "popup_margin_bottom": 4,
+      "popup_margin_left": 8,
+      "launcher_width": 680,
+      "launcher_height": 460,
+      "calendar_min_width": 460,
+      "media_menu_width": 440,
+      "media_lite_width": 280,
+      "notif_menu_width": 400,
+      "notif_menu_height": 640,
+      "power_menu_width": 220
+    }
+  },
+  "settings": {
+    "scroll": 1.8,
+    "lang": "en",
+    "previews": false,
+    "motion": "expressive",
+    "motionSpeed": 1.0,
+    "textScale": 1.0,
+    "emphHeadings": false,
+    "roundText": false,
+    "switchIcons": true,
+    "sliderThick": 1.0,
+    "wavy": true,
+    "progressThick": 4,
+    "shape": "round",
+    "cornerScale": 1.0,
+    "accentShape": "verysunny",
+    "bounce": 1.0,
+    "size": 1.0,
+    "stars": true
+  },
+  "sfx": {
+    "enabled": true,
+    "pack": "tap",
+    "volume": 45,
+    "click": true,
+    "switch": true,
+    "slider": true,
+    "typing": true,
+    "music": true
+  },
+  "packs": [
+    "pebble",
+    "tap",
+    "soft",
+    "pluck",
+    "keys",
+    "crystal",
+    "bubble",
+    "retro"
+  ],
+  "shortcuts": {
+    "launcher": [
+      "Launcher",
+      "Alt+Space"
+    ],
+    "launcher_alt": [
+      "Launcher (alternate)",
+      "Meta+R"
+    ],
+    "notifications": [
+      "Control Center",
+      "Meta+N"
+    ],
+    "snip": [
+      "Capture",
+      "Print"
+    ],
+    "snip_full": [
+      "Capture full screen",
+      "Shift+Print"
+    ]
+  },
+  "motion": {
+    "calm": [
+      [
+        "cubic",
+        320,
+        [
+          0.05,
+          0.7,
+          0.1,
+          1.0
+        ]
+      ],
+      [
+        "cubic",
+        200,
+        [
+          0.3,
+          0.0,
+          0.8,
+          0.15
+        ]
+      ],
+      {
+        "ws": [
+          1.0,
+          700
+        ],
+        "view": [
+          1.0,
+          700
+        ],
+        "move": [
+          1.0,
+          700
+        ],
+        "resize": [
+          1.0,
+          700
+        ],
+        "ov": [
+          1.0,
+          700
+        ]
+      }
+    ],
+    "emphasized": [
+      [
+        "cubic",
+        420,
+        [
+          0.05,
+          0.7,
+          0.1,
+          1.0
+        ]
+      ],
+      [
+        "cubic",
+        180,
+        [
+          0.3,
+          0.0,
+          0.8,
+          0.15
+        ]
+      ],
+      {
+        "ws": [
+          1.0,
+          600
+        ],
+        "view": [
+          1.0,
+          600
+        ],
+        "move": [
+          1.0,
+          640
+        ],
+        "resize": [
+          1.0,
+          640
+        ],
+        "ov": [
+          1.0,
+          600
+        ]
+      }
+    ],
+    "expressive": [
+      [
+        "cubic",
+        460,
+        [
+          0.38,
+          1.21,
+          0.22,
+          1.0
+        ]
+      ],
+      [
+        "cubic",
+        180,
+        [
+          0.3,
+          0.0,
+          0.8,
+          0.15
+        ]
+      ],
+      {
+        "ws": [
+          0.78,
+          650
+        ],
+        "view": [
+          0.78,
+          650
+        ],
+        "move": [
+          0.75,
+          700
+        ],
+        "resize": [
+          0.8,
+          650
+        ],
+        "ov": [
+          0.82,
+          620
+        ]
+      }
+    ],
+    "glide": [
+      [
+        "cubic",
+        520,
+        [
+          0.2,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      [
+        "cubic",
+        240,
+        [
+          0.3,
+          0.0,
+          0.8,
+          0.15
+        ]
+      ],
+      {
+        "ws": [
+          1.0,
+          380
+        ],
+        "view": [
+          1.0,
+          380
+        ],
+        "move": [
+          1.0,
+          420
+        ],
+        "resize": [
+          1.0,
+          420
+        ],
+        "ov": [
+          1.0,
+          400
+        ]
+      }
+    ],
+    "pop": [
+      [
+        "cubic",
+        380,
+        [
+          0.34,
+          1.56,
+          0.64,
+          1.0
+        ]
+      ],
+      [
+        "cubic",
+        160,
+        [
+          0.3,
+          0.0,
+          0.8,
+          0.15
+        ]
+      ],
+      {
+        "ws": [
+          0.7,
+          800
+        ],
+        "view": [
+          0.7,
+          800
+        ],
+        "move": [
+          0.68,
+          850
+        ],
+        "resize": [
+          0.72,
+          800
+        ],
+        "ov": [
+          0.75,
+          780
+        ]
+      }
+    ]
+  },
+  "old": {
+    "bouncy": "expressive",
+    "lively": "pop",
+    "fluid": "emphasized",
+    "snappy": "calm",
+    "minimal": "calm"
+  },
+  "bar_defaults": {
+    "enabled": true,
+    "style": "dynamic",
+    "position": "top",
+    "height": 38,
+    "workspaces": 5,
+    "seconds": false,
+    "opacity": 0.72,
+    "ws_style": "dots",
+    "logo": "auto",
+    "autohide": false,
+    "shadow": true,
+    "island_dynamic": true,
+    "island_hover": true,
+    "island_volume": true,
+    "island_ws": true,
+    "island_notifs": true,
+    "tray_size": 18,
+    "island_date": true,
+    "island_weather": true,
+    "island_charge": true,
+    "island_off": false,
+    "island_tab": "today",
+    "island_close": 4,
+    "logo_color": "default",
+    "title_icon": "right",
+    "edge_frame": true,
+    "logo_move": false,
+    "ws_anim": "bouncy",
+    "frame_width": 8,
+    "window_gap": null
+  },
+  "bar_choices": {
+    "style": [
+      "flat",
+      "island",
+      "islands",
+      "pills",
+      "notch",
+      "dynamic",
+      "edge",
+      "frame",
+      "floating"
+    ],
+    "position": [
+      "top",
+      "bottom",
+      "left",
+      "right"
+    ],
+    "ws_style": [
+      "dots",
+      "pacman",
+      "letters",
+      "numbers",
+      "lines",
+      "squares",
+      "rings",
+      "bubbles",
+      "numpills"
+    ],
+    "ws_anim": [
+      "bouncy",
+      "smooth",
+      "snappy"
+    ],
+    "title_icon": [
+      "left",
+      "right",
+      "off"
+    ],
+    "logo_color": [
+      "default",
+      "white",
+      "gold",
+      "ice",
+      "rose",
+      "violet",
+      "theme"
+    ],
+    "island_tab": [
+      "today",
+      "system",
+      "about"
+    ],
+    "logo": [
+      "auto",
+      "apps",
+      "blackhole",
+      "moon",
+      "tux",
+      "arch",
+      "gentoo",
+      "fedora",
+      "debian",
+      "ubuntu",
+      "nixos",
+      "cachyos",
+      "endeavouros",
+      "manjaro",
+      "linuxmint",
+      "opensuse",
+      "void",
+      "alpine",
+      "pop",
+      "kali",
+      "centos",
+      "raspbian",
+      "elementary",
+      "zorin",
+      "nobara",
+      "artix",
+      "slackware",
+      "mageia",
+      "rocky"
+    ]
+  },
+  "bar_bools": [
+    "enabled",
+    "seconds",
+    "autohide",
+    "shadow",
+    "island_dynamic",
+    "island_hover",
+    "island_volume",
+    "island_ws",
+    "island_notifs",
+    "island_date",
+    "island_weather",
+    "island_charge",
+    "island_off",
+    "edge_frame",
+    "logo_move"
+  ],
+  "bar_ranges": {
+    "height": [
+      28,
+      56
+    ],
+    "workspaces": [
+      3,
+      10
+    ],
+    "opacity": [
+      0.3,
+      1.0
+    ],
+    "tray_size": [
+      12,
+      28
+    ],
+    "island_close": [
+      2,
+      10
+    ],
+    "frame_width": [
+      4,
+      20
+    ],
+    "window_gap": [
+      0,
+      24
+    ]
+  },
+  "modules": [
+    "launcher",
+    "workspaces",
+    "title",
+    "media",
+    "island",
+    "tray",
+    "volume",
+    "network",
+    "bluetooth",
+    "battery",
+    "notifications",
+    "power",
+    "visualizer",
+    "weather",
+    "sysmon",
+    "music",
+    "focus"
+  ],
+  "default_layout": {
+    "left": [
+      "launcher",
+      "workspaces",
+      "title"
+    ],
+    "center": [
+      "island"
+    ],
+    "right": [
+      "music",
+      "tray",
+      "volume",
+      "bluetooth",
+      "network",
+      "battery",
+      "notifications",
+      "power"
+    ]
+  }
+}

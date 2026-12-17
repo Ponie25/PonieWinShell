@@ -1,0 +1,11 @@
+PonieWinShell dynamically links to Qt 6.12.1 for Windows x64.
+Qt is copyright The Qt Company Ltd. and other contributors.
+The Qt libraries are provided under the GNU Lesser General Public License
+version 3. See LGPL-3.0-only.txt and GPL-3.0-only.txt in this directory.
+You can replace the Qt DLLs and plugins with compatible builds.
+Qt sources and notices for this version are available at
+https://download.qt.io/archive/qt/6.12/6.12.1/submodules/
+https://code.qt.io/cgit/qt/qtbase.git/tree/?h=v6.12.1
+https://code.qt.io/cgit/qt/qtdeclarative.git/tree/?h=v6.12.1
+https://code.qt.io/cgit/qt/qtsvg.git/tree/?h=v6.12.1
+https://code.qt.io/cgit/qt/qtshadertools.git/tree/?h=v6.12.1

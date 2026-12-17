@@ -1,0 +1,311 @@
+//! backend/komorebi_wm.py, Wm.qml:131–168 (ponie-setup f311fd2).
+use serde_json::{json, Value};
+use std::time::{Duration, Instant};
+
+fn elements(v: &Value) -> &[Value] {
+    v["elements"].as_array().map_or(&[], Vec::as_slice)
+}
+fn index(v: &Value) -> i64 {
+    v["focused"].as_i64().unwrap_or(0)
+}
+fn floating(ws: &Value) -> &[Value] {
+    let v = &ws["floating_windows"];
+    v.as_array().map_or_else(|| elements(v), Vec::as_slice)
+}
+#[derive(Debug, Clone, PartialEq)]
+pub struct State {
+    pub focused: i32,
+    pub occupied: Vec<bool>,
+    pub total: i32,
+    pub tiled: bool,
+    pub monitors: usize,
+}
+pub fn parse(data: &Value) -> State {
+    let ring = &data["monitors"];
+    let monitors = elements(ring);
+    let mut state = State {
+        focused: 1,
+        occupied: vec![],
+        total: 1,
+        tiled: false,
+        monitors: monitors.len(),
+    };
+    let Some(m) = monitors
+        .get(index(ring) as usize)
+        .or_else(|| monitors.first())
+    else {
+        return state;
+    };
+    let ring = &m["workspaces"];
+    let spaces = elements(ring);
+    state.total = (spaces.len() as i32).max(1);
+    state.focused = if spaces.is_empty() {
+        index(ring) as i32
+    } else {
+        index(ring).clamp(0, spaces.len() as i64 - 1) as i32
+    }
+    .saturating_add(1);
+    for (i, ws) in spaces.iter().enumerate() {
+        let tiled = !elements(&ws["containers"]).is_empty()
+            || !ws["monocle_container"].is_null()
+            || !ws["maximized_window"].is_null();
+        state.occupied.push(tiled || !floating(ws).is_empty());
+        if i as i32 + 1 == state.focused {
+            state.tiled = tiled
+        }
+    }
+    state
+}
+impl State {
+    // niri keeps one empty workspace after the last occupied one. An empty
+    // focused workspace must not create another one merely by being visited.
+    pub fn spare(&self) -> i32 {
+        self.occupied
+            .iter()
+            .rposition(|&b| b)
+            .map_or(1, |n| n as i32 + 2)
+    }
+    pub fn reachable(&self) -> i32 {
+        self.spare().max(self.focused).min(self.total)
+    }
+    pub fn max_ws(&self, min: i32) -> i32 {
+        min.max(self.focused).max(self.spare() - 1).clamp(1, 20)
+    }
+    pub fn go(&self, target: &str, last: &mut Option<Instant>, now: Instant) -> Option<Value> {
+        let s = target.trim();
+        if s.starts_with('e') {
+            if (s == "e-1" && self.focused <= 1)
+                || (s == "e+1" && self.focused >= self.reachable())
+                || last.is_some_and(|t| now.duration_since(t) < Duration::from_millis(220))
+            {
+                return None;
+            }
+            *last = Some(now);
+            return Some(
+                json!({"type":"CycleFocusWorkspace","content":if s=="e+1"{"Next"}else{"Previous"}}),
+            );
+        }
+        let n = s.parse::<i32>().ok()?;
+        (1..=self.total)
+            .contains(&n)
+            .then(|| json!({"type":"FocusWorkspaceNumber","content":n-1}))
+    }
+}
+
+pub fn focused_monitor(data: &Value) -> Option<(usize, &Value)> {
+    let ring = &data["monitors"];
+    let i = usize::try_from(index(ring)).ok()?;
+    Some((i, elements(ring).get(i)?))
+}
+
+fn members(ws: &Value) -> impl Iterator<Item = &Value> {
+    elements(&ws["containers"])
+        .iter()
+        .flat_map(|c| elements(&c["windows"]))
+        .chain(floating(ws))
+}
+
+pub fn game(data: &Value) -> Option<usize> {
+    let (_, m) = focused_monitor(data)?;
+    let ring = &m["workspaces"];
+    let ws = elements(ring).get(index(ring) as usize)?;
+    let w = members(ws).find(|w| {
+        w["class"] == "UnityWndClass"
+            && w["exe"]
+                .as_str()
+                .is_some_and(|exe| exe.eq_ignore_ascii_case("GenshinImpact.exe"))
+    })?;
+    Some(w["hwnd"].as_u64()? as usize)
+}
+
+// A change of workspace, cloak or transient dialog may hide the game from
+// the focused workspace without ending the process. Never re-route on return.
+pub fn newly_opened(
+    last: &mut Option<(usize, u32)>,
+    current: Option<(usize, u32)>,
+) -> Option<(usize, u32)> {
+    let key = current.filter(|&(id, pid)| id != 0 && pid != 0)?;
+    (last.replace(key) != Some(key)).then_some(key)
+}
+
+// MoveWorkspacePreview addresses one window, unlike a command operating on
+// whatever container happens to be focused when the WM handles the request.
+pub fn isolation(data: &Value, id: usize) -> Option<(usize, usize)> {
+    let (_, m) = focused_monitor(data)?;
+    let ring = &m["workspaces"];
+    let src = usize::try_from(index(ring)).ok()?;
+    let ws = elements(ring).get(src)?;
+    if !ws["monocle_container"].is_null() || !ws["maximized_window"].is_null() {
+        return None;
+    }
+    let mut here = false;
+    let mut shared = false;
+    for w in members(ws) {
+        if w["hwnd"].as_u64()? as usize == id {
+            here = true;
+        } else {
+            shared = true;
+        }
+    }
+    if !here || (!shared && src != 0) {
+        return None;
+    }
+    let dst = (parse(data).spare() - 1) as usize;
+    (dst != src && dst < elements(ring).len()).then_some((src, dst))
+}
+pub fn overview_layout(monitor: &Value) -> Option<Vec<Vec<Value>>> {
+    let screen = &monitor["size"];
+    let left = screen["left"].as_i64()?;
+    let top = screen["top"].as_i64()?;
+    let mut spaces = vec![];
+    for (idx, ws) in monitor["workspaces"]["elements"]
+        .as_array()?
+        .iter()
+        .enumerate()
+    {
+        let mut tiles = vec![];
+        let mut add = |w: &Value, focused: bool, rect: Option<&Value>, float: bool| {
+            let r = rect
+                .filter(|r| r.as_object().is_some_and(|o| !o.is_empty()))
+                .unwrap_or(&w["rect"]);
+            let width = r["right"].as_i64().unwrap_or_default();
+            let height = r["bottom"].as_i64().unwrap_or_default();
+            if width <= 0 || height <= 0 || !w["hwnd"].is_number() {
+                return;
+            }
+            let cls = w["exe"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .or(w["class"].as_str())
+                .unwrap_or_default();
+            tiles.push(json!({"hwnd":w["hwnd"],"focused":focused,"ws":idx,"floating":float,
+ "title":w["title"].as_str().unwrap_or_default(),"cls":cls,"x":r["left"].as_i64().unwrap_or_default()-left,
+ "y":r["top"].as_i64().unwrap_or_default()-top,"w":width,"h":height}));
+        };
+        let floats = ws["layer"] == "Floating";
+        let mono = &ws["monocle_container"];
+        let single = mono.as_object().is_some_and(|m| !m.is_empty());
+        let containers = &ws["containers"];
+        if ws["maximized_window"]
+            .as_object()
+            .is_some_and(|m| !m.is_empty())
+        {
+            add(&ws["maximized_window"], true, None, false)
+        } else {
+            let stack = if single {
+                std::slice::from_ref(mono)
+            } else {
+                elements(containers)
+            };
+            for (i, c) in stack.iter().enumerate() {
+                let windows = &c["windows"];
+                if let Some(w) = elements(windows).get(index(windows) as usize) {
+                    let rect = if single {
+                        None
+                    } else {
+                        ws["latest_layout"].get(i)
+                    };
+                    add(
+                        w,
+                        !floats && (single || index(containers) == i as i64),
+                        rect,
+                        false,
+                    )
+                }
+            }
+            for (i, w) in floating(ws).iter().enumerate() {
+                let selected = ws["floating_windows"]
+                    .get("focused")
+                    .and_then(Value::as_u64)
+                    == Some(i as u64);
+                add(w, floats && selected, None, true)
+            }
+        }
+        spaces.push(tiles)
+    }
+    Some(spaces)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn trailing_workspace_depends_on_windows_not_visits() {
+        let mut s = State {
+            focused: 1,
+            total: 4,
+            occupied: vec![true, false, false, false],
+            tiled: true,
+            monitors: 1,
+        };
+        assert_eq!(s.reachable(), 2);
+        s.focused = 2;
+        assert!(s.go("e+1", &mut None, Instant::now()).is_none());
+        assert!(s.go("e-1", &mut None, Instant::now()).is_some());
+        s.occupied[1] = true;
+        assert_eq!(s.reachable(), 3);
+        s.occupied[3] = true;
+        assert_eq!(s.spare(), 5);
+        s.occupied = vec![true; 25];
+        s.total = 26;
+        assert_eq!(s.reachable(), 26);
+        s.occupied.fill(false);
+        assert_eq!(s.spare(), 1);
+        assert_eq!(s.reachable(), 2);
+    }
+    #[test]
+    fn separate_window_on_active_monitor_only() {
+        let game_window = json!({"hwnd":17,"exe":"GenshinImpact.exe","class":"UnityWndClass"});
+        let mut data = json!({"monitors":{"focused":0,"elements":[{"workspaces":{"focused":0,"elements":[
+            {"containers":{"elements":[{"windows":{"elements":[{"hwnd":12,"exe":"browser.exe"}]}}]},
+             "floating_windows":{"elements":[game_window]}}, {}, {"maximized_window":{"hwnd":19}}, {}
+        ]}}]}});
+        assert_eq!(game(&data), Some(17));
+        assert_eq!(isolation(&data, 17), Some((0, 3)));
+        assert_eq!(isolation(&data, 12), Some((0, 3)));
+        assert_eq!(isolation(&data, 99), None);
+        let ring = &mut data["monitors"]["elements"][0]["workspaces"];
+        ring["elements"][1] = json!({"floating_windows":[game_window]});
+        ring["focused"] = json!(1);
+        assert_eq!(isolation(&data, 17), None);
+        assert_eq!(isolation(&data, 12), None);
+        data["monitors"]["focused"] = json!(1);
+        assert_eq!(game(&data), None);
+    }
+    #[test]
+    fn returning_to_game_does_not_relaunch_it() {
+        let mut last = None;
+        let game = Some((17, 20));
+        assert_eq!(newly_opened(&mut last, game), game);
+        for _ in 0..8 {
+            assert_eq!(newly_opened(&mut last, None), None);
+            assert_eq!(newly_opened(&mut last, Some((17, 0))), None);
+            assert_eq!(newly_opened(&mut last, game), None);
+        }
+        assert_eq!(newly_opened(&mut last, Some((17, 21))), Some((17, 21)));
+    }
+    #[test]
+    fn throttle() {
+        let s = State {
+            focused: 1,
+            total: 4,
+            tiled: false,
+            occupied: vec![false, true],
+            monitors: 1,
+        };
+        let t = Instant::now();
+        let mut last = None;
+        assert!(s.go("e-1", &mut last, t).is_none());
+        assert_eq!(s.go("e+1", &mut last, t).unwrap()["content"], "Next");
+        assert!(s
+            .go("e+1", &mut last, t + Duration::from_millis(219))
+            .is_none());
+        assert!(s
+            .go("e+1", &mut last, t + Duration::from_millis(220))
+            .is_some());
+        assert_eq!(s.go("4", &mut last, t).unwrap()["content"], 3);
+        assert!(s.go("5", &mut last, t).is_none());
+        assert_eq!(s.max_ws(1), 2);
+        assert_eq!(s.max_ws(50), 20);
+    }
+}

@@ -1,0 +1,52 @@
+[package]
+name = "ponieshell"
+version = "1.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "PonieShell"
+path = "src/main.rs"
+
+[features]
+ui-tests = []
+measure = []
+
+[dependencies]
+cxx = "1"
+cxx-qt = "=0.10.0"
+cxx-qt-lib = { version = "=0.10.0", features = ["qt_gui", "qt_qml"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tempfile = "3"
+tar = { version = "0.4.47", default-features = false }
+flate2 = "1.1.11"
+fastrand = "2"
+sha2 = "0.11"
+sha1 = "0.11"
+unicode-casefold = "0.2"
+regex = "1"
+windows-core = "0.62.2"
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage",
+    "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Gdi", "Win32_Storage_FileSystem",
+    "Devices_Radios","Networking_Connectivity","Foundation","Foundation_Collections",
+    "Media_Control","Storage_Streams","UI_Notifications_Management","ApplicationModel",
+    "Win32_Media_Audio","Win32_Media_Audio_Endpoints","Win32_Media_Multimedia",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_Devices_FunctionDiscovery","Win32_System_Variant","Win32_System_WinRT"
+] }
+windows-sys = { version = "0.61.2", features = [
+    "Win32_System_SystemInformation", "Win32_System_Power", "Win32_System_Registry",
+    "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_HiDpi",
+    "Win32_UI_Accessibility", "Win32_System_Threading", "Win32_System_Environment",
+    "Win32_Storage_FileSystem","Win32_Networking_WinHttp","Win32_Storage_Packaging_Appx",
+    "Win32_Networking_WinSock","Win32_Security","Win32_System_IO","Win32_System_Pipes",
+    "Win32_NetworkManagement_WiFi","Win32_NetworkManagement_Ndis","Win32_Devices_Bluetooth",
+    "Win32_Devices_Display","Win32_System_Shutdown","Win32_System_ProcessStatus",
+    "Win32_System_Memory","Win32_Media_Audio","Win32_Media_Multimedia"
+] }
+
+[build-dependencies]
+cxx-qt-build = "=0.10.0"
