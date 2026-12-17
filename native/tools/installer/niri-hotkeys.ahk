@@ -55,20 +55,202 @@ OnExit ClosePanBridge
 OnExit ResumeResizeAnimations
 try PanInput()
 
-CanAdvanceWorkspace(workspaces) {
+; Keep Explorer running. Never persist hidden taskbars or disable shell policy.
+desktopMessage := DllCall("RegisterWindowMessage", "Str", "PonieShell.Desktop.v1", "UInt")
+desktopBar := 0
+desktopHistory := false
+desktopPaused := false
+standaloneWinLauncher := false  ; Set true to reopen Launcher on a bare Win release.
+hiddenTaskbars := Map()
+OnExit RestoreExplorer
+SetTimer CheckDesktop, 500
+CheckDesktop()
+
+DesktopRequest(hwnd, command := 0) {
+    global desktopMessage, desktopBar
+    static serial := 0
+    result := 0
+    if !desktopMessage || !hwnd || !DllCall("IsWindowVisible", "Ptr", hwnd)
+        return 0
+    if command {
+        origin := DllCall("GetForegroundWindow", "Ptr")
+        request := ++serial
+        pid := 0
+        DllCall("GetWindowThreadProcessId", "Ptr", hwnd, "UInt*", &pid)
+        if !pid
+            return 0
+        before := Map()
+        for id in WinGetList("ahk_pid " pid)
+            before[id] := true
+        DllCall("AllowSetForegroundWindow", "UInt", pid)
+    }
+    if !DllCall("SendMessageTimeout", "Ptr", hwnd, "UInt", desktopMessage, "UPtr", command,
+        "Ptr", 0, "UInt", 0x23, "UInt", 100, "UPtr*", &result, "Ptr")
+        return 0
+    if !command || !result
+        return result
+    ; Windows can refuse Qt's requestActivate after the global hook. Only
+    ; activate a newly shown input panel of this shell, never the bar or a toast.
+    Loop 20 {
+        Sleep 16
+        if request != serial || desktopBar != hwnd
+            break
+        active := DllCall("GetForegroundWindow", "Ptr")
+        for id in WinGetList("ahk_pid " pid) {
+            try {
+                if before.Has(id) || WinGetTitle(id) != "PonieShell" || WinGetExStyle(id) & 0x08000000
+                    continue
+                if active != id {
+                    if active != origin && active != hwnd
+                        return result
+                    WinActivate id
+                }
+                if origin && origin != hwnd && !before.Has(origin) && WinActive(id) {
+                    restore := RestorePanelFocus.Bind(id, origin, WinGetPID(origin))
+                    SetTimer restore, -80
+                }
+                return result
+            }
+        }
+        if active != origin && active != hwnd
+            break
+    }
+    return result
+}
+
+RestorePanelFocus(panel, origin, pid) {
+    global desktopBar
+    if !desktopBar
+        return
+    active := DllCall("GetForegroundWindow", "Ptr")
+    if active = panel && DllCall("IsWindowVisible", "Ptr", panel) {
+        SetTimer RestorePanelFocus.Bind(panel, origin, pid), -80
+        return
+    }
+    ; A click or app launch can legitimately move focus elsewhere.
+    try {
+        if active = desktopBar && WinGetPID(origin) = pid && WinGetMinMax(origin) != -1
+            && DllCall("IsWindowVisible", "Ptr", origin) && WinActive(desktopBar)
+            WinActivate origin
+    }
+}
+
+IsExplorerBar(hwnd) {
+    try return WinGetClass(hwnd) ~= "^Shell_(Secondary)?TrayWnd$" && WinGetProcessName(hwnd) = "explorer.exe"
+    catch
+        return false
+}
+
+RestoreExplorer(*) {
+    global desktopBar, desktopHistory, hiddenTaskbars
+    desktopBar := 0
+    desktopHistory := false
+    DetectHiddenWindows true
+    for hwnd, pid in hiddenTaskbars {
+        try {
+            if IsExplorerBar(hwnd) && WinGetPID(hwnd) = pid && !DllCall("IsWindowVisible", "Ptr", hwnd)
+                DllCall("ShowWindowAsync", "Ptr", hwnd, "Int", 4) ; SW_SHOWNOACTIVATE
+        }
+    }
+    hiddenTaskbars.Clear()
+}
+
+CheckDesktop() {
+    global desktopPaused, desktopBar, desktopHistory, hiddenTaskbars
+    static misses := 0
+    if desktopPaused
+        return
+    hwnd := desktopBar
+    ready := DesktopRequest(hwnd)
+    if !ready && hwnd && DllCall("IsWindow", "Ptr", hwnd) && ++misses < 3
+        return
+    if !ready {
+        if hwnd
+            RestoreExplorer()
+        for candidate in WinGetList("ahk_exe PonieShell.exe") {
+            ready := DesktopRequest(candidate)
+            if ready {
+                hwnd := candidate
+                break
+            }
+        }
+    }
+    if !ready || desktopPaused
+        return
+    misses := 0
+    desktopBar := hwnd
+    desktopHistory := !!(ready & 2)
+    ; Explorer can recreate either HWND after login or a display change.
+    for name in ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"] {
+        for id in WinGetList("ahk_class " name) {
+            try {
+                if IsExplorerBar(id) && DllCall("IsWindowVisible", "Ptr", id) {
+                    hiddenTaskbars[id] := WinGetPID(id)
+                    DllCall("ShowWindowAsync", "Ptr", id, "Int", 0)
+                }
+            }
+        }
+    }
+}
+
+DesktopWinUp(key) {
+    global desktopBar, standaloneWinLauncher
+    ; Only the actual release has a reliable prior key for both physical
+    ; and injected chords. A physical KeyWait can return while Win is down.
+    if standaloneWinLauncher && A_PriorKey = key && desktopBar
+        DesktopRequest(desktopBar, 1)
+}
+
+ToggleDesktop() {
+    global desktopPaused
+    desktopPaused := !desktopPaused
+    if desktopPaused
+        RestoreExplorer()
+    else
+        CheckDesktop()
+}
+
+LastReachableWorkspace(workspaces) {
     ; Match the Rust backend. Visiting the spare alone never allocates another.
     spaces := workspaces["elements"]
-    current := workspaces["focused"] + 1
-    if current >= spaces.Length
-        return false
-    Loop spaces.Length - current + 1 {
-        ws := spaces[spaces.Length - A_Index + 1]
+    Loop spaces.Length {
+        index := spaces.Length - A_Index + 1
+        ws := spaces[index]
         floats := ws["floating_windows"]
         if ws["containers"]["elements"].Length || ws["monocle_container"] || ws["maximized_window"]
             || (floats is Array ? floats.Length : floats["elements"].Length)
-            return true
+            return Min(index, spaces.Length - 1) ; zero-based index of the spare
     }
-    return false
+    return 0
+}
+
+MoveWindowToWorkspace(target, *) {
+    global draggingWindow
+    if draggingWindow
+        return
+    ; rice-niri Mod+Shift+number moves one window, even inside a stack.
+    ; Use the same HWND/PID-checked IPC as Overview, never a container fallback.
+    hwnd := DllCall("GetForegroundWindow", "Ptr")
+    try {
+        if !hwnd
+            return
+        pid := WinGetPID(hwnd)
+        reply := ReadKomorebi('{"type":"State"}')
+        if !reply || !reply.Text
+            return
+        offset := 1
+        monitors := ReadStateValue(reply.Text, &offset)["monitors"]
+        spaces := monitors["elements"][monitors["focused"] + 1]["workspaces"]
+        source := spaces["focused"]
+        target := Min(target, LastReachableWorkspace(spaces))
+        if target = source || DllCall("GetForegroundWindow", "Ptr") != hwnd
+            return
+        ; Follow in the same WM command so the old workspace never reflows on screen.
+        ReadKomorebi('{"type":"MoveWorkspaceFollow","content":[' source ',' target ',' hwnd ',' pid ']}', 1200)
+    } catch {
+        ; The window or the WM may have disappeared during the request.
+        return
+    }
 }
 
 Komorebi(command, *) {
@@ -78,7 +260,8 @@ Komorebi(command, *) {
             offset := 1
             monitors := ReadStateValue(reply.Text, &offset)["monitors"]
             monitor := monitors["elements"][monitors["focused"] + 1]
-            if !CanAdvanceWorkspace(monitor["workspaces"])
+            spaces := monitor["workspaces"]
+            if spaces["focused"] >= LastReachableWorkspace(spaces)
                 return 0
         } catch {
             ; Keep the original dispatch if Komorebi is reconnecting.
@@ -461,12 +644,28 @@ DragView() {
     }
 }
 
+; Match native/src/active.rs::full. A normal maximized window still has
+; non-client borders. Leave a fullscreen game or F11 surface in place.
+FullscreenClient(hwnd) {
+    try {
+        WinGetClientPos &x, &y, &w, &h, hwnd
+        Loop MonitorGetCount() {
+            MonitorGet A_Index, &left, &top, &right, &bottom
+            if x <= left && y <= top && x + w >= right && y + h >= bottom
+                return true
+        }
+        return false
+    } catch TargetError {
+        return true
+    }
+}
+
 DragWindow() {
     global draggingWindow
     if draggingWindow
         return
     MouseGetPos &startX, &startY, &hwnd
-    if !hwnd || WinGetClass(hwnd) ~= "^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd)$" || WinGetMinMax(hwnd)
+    if !hwnd || WinGetClass(hwnd) ~= "^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd)$" || WinGetMinMax(hwnd) || FullscreenClient(hwnd)
         return
     draggingWindow := true
     started := false
@@ -789,7 +988,7 @@ ResizeWindow() {
     draggingWindow := true
     try {
         hwnd := ResizeTarget(underPointer, startX, startY)
-        if !hwnd || WinGetMinMax(hwnd) = -1
+        if !hwnd || WinGetMinMax(hwnd) = -1 || FullscreenClient(hwnd)
             return
         initialBounds := ResizeWindowBounds(hwnd)
         if !initialBounds
@@ -897,6 +1096,19 @@ ResizeWindow() {
 }
 
 ; Win+L is reserved by Windows. The arrow and Alt+L both focus right.
+#^+F11::ToggleDesktop()
+#HotIf desktopBar
+; Pass Win through for chords, masking the native Start menu on key-down.
+~LWin::SendEvent "{Blind}{vkE8}"
+~RWin::SendEvent "{Blind}{vkE8}"
+~LWin Up::DesktopWinUp("LWin")
+~RWin Up::DesktopWinUp("RWin")
+^Esc::DesktopRequest(desktopBar, 1)
+#a::DesktopRequest(desktopBar, 2)
+#HotIf desktopBar && desktopHistory
+#n::DesktopRequest(desktopBar, 3)
+#HotIf
+
 #h::FocusColumn("Left")
 #j::Komorebi("focus down")
 #k::Komorebi("focus up")
@@ -928,6 +1140,8 @@ Loop 4 {
     workspace := A_Index - 1
     Hotkey("#^" A_Index, Komorebi.Bind("move-to-workspace " workspace))
 }
+Loop 10
+    Hotkey("#+" Mod(A_Index, 10), MoveWindowToWorkspace.Bind(A_Index - 1))
 
 #WheelUp::WheelWorkspace("previous")
 #WheelDown::WheelWorkspace("next")
@@ -948,7 +1162,7 @@ Loop 4 {
 #sc01a::Komorebi("consume left")
 #sc01b::Komorebi("consume right")
 #+sc01b::Komorebi("expel")
-#w::Komorebi("toggle-column-stack")
+#+w::Komorebi("toggle-column-stack")
 #c::Komorebi("center-focus")
 #m::Komorebi("scrolling-layout-full-width")
 #f::Komorebi("scrolling-layout-full-width")
@@ -957,6 +1171,7 @@ Loop 4 {
 #sc00d::Komorebi("resize-axis horizontal increase")
 #+sc00c::Komorebi("resize-axis vertical decrease")
 #+sc00d::Komorebi("resize-axis vertical increase")
+#^v::Komorebi("toggle-workspace-layer")
 #+v::Komorebi("toggle-workspace-layer")
 #+Pause::StopKomorebi()
 

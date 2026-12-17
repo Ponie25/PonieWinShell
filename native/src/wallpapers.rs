@@ -6,11 +6,13 @@ use crate::{
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QUrl, QVariant};
 use serde_json::{json, Value};
+use sha1::{Digest, Sha1};
 use std::{
     fs, io,
     path::{Path, PathBuf},
     pin::Pin,
-    time::{SystemTime, UNIX_EPOCH},
+    sync::mpsc::{sync_channel, SyncSender},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     SystemParametersInfoW, SPI_GETDESKWALLPAPER, SPI_SETDESKWALLPAPER,
@@ -29,20 +31,36 @@ pub mod ffi {
 
         fn stringArgs(args: &QVariant) -> QStringList;
         fn readableImage(path: &QString) -> bool;
+        fn wallThumbnail(path: &QString, dest: &QString) -> bool;
 
     }
     extern "RustQt" {
         #[qobject]
         #[qproperty(bool, slideshow)]
+        #[qproperty(bool, picker_enabled, cxx_name = "pickerEnabled")]
         type Wallpapers = super::Walls;
         #[qsignal]
         fn changed(self: Pin<&mut Wallpapers>);
         #[qsignal]
         fn applied(self: Pin<&mut Wallpapers>, ok: bool);
         #[qsignal]
+        #[cxx_name = "transitionRequested"]
+        fn transition_requested(
+            self: Pin<&mut Wallpapers>,
+            previous: QString,
+            next: QString,
+            duration: i32,
+        );
+        #[qinvokable]
+        #[cxx_name = "transitionReady"]
+        fn transition_ready(self: Pin<&mut Wallpapers>);
+        #[qsignal]
         fn listed(self: Pin<&mut Wallpapers>, data: QVariant);
         #[qinvokable]
         fn refresh(self: Pin<&mut Wallpapers>);
+        #[qinvokable]
+        #[cxx_name = "pickerPrefs"]
+        fn picker_prefs(self: &Wallpapers) -> QVariant;
         #[qinvokable]
         #[cxx_name = "currentUrl"]
         fn current_url(self: &Wallpapers) -> QString;
@@ -130,7 +148,6 @@ fn directories(folders: &[String]) -> Vec<(PathBuf, bool)> {
             home().join("Pictures/Wallpapers"),
             home().join("Wallpapers"),
             pics.join("Wallpapers"),
-            pics,
         ])
         .find(|d| d.is_dir());
     let mut seen = std::collections::HashSet::new();
@@ -201,6 +218,18 @@ fn read(path: &Path) -> io::Result<Value> {
         }
     }
 }
+// bin/rice-walls::awww_args @ f311fd2, niri's default grow from center.
+fn ripple_ms(data: &Value) -> Option<i32> {
+    let t = &data["transition"];
+    if matches!(
+        t["style"].as_str(),
+        Some("none" | "portal" | "wave" | "wipe" | "slide" | "pixel" | "fade" | "random")
+    ) {
+        return None;
+    }
+    let k = t["speed"].as_f64().filter(|v| *v != 0.).unwrap_or(1.);
+    Some((150. * k.clamp(0.4, 2.5)).round() as i32 * 10)
+}
 fn change(mut data: Value, args: &[String]) -> Option<Value> {
     let (mut folders, mut slides) = settings(&data);
     let key = args.get(1)?.as_str();
@@ -225,6 +254,7 @@ fn change(mut data: Value, args: &[String]) -> Option<Value> {
             data["folders"] = json!(folders);
         }
         "manage" => data["manage"] = json!(key == "on"),
+        "picker" => data["picker"] = json!(key == "on"),
         "slideshow" => {
             match key {
                 "on" | "off" => slides["on"] = json!(key == "on"),
@@ -245,6 +275,9 @@ pub struct Walls {
     generation: u64,
     busy: bool,
     slideshow: bool,
+    picker_enabled: bool,
+    making_previews: bool,
+    ready: Option<SyncSender<()>>,
     worker: Worker,
 }
 impl ffi::Wallpapers {
@@ -265,13 +298,25 @@ impl ffi::Wallpapers {
     fn current_url(&self) -> QString {
         QString::from(url(&current().unwrap_or_default()))
     }
+    fn picker_prefs(&self) -> QVariant {
+        let view = fs::read_to_string(self.store.root.join("walls-view")).unwrap_or_default();
+        let favs = fs::read(self.store.root.join("walls-favs.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Vec<Value>>(&bytes).ok())
+            .unwrap_or_default();
+        crate::config::ffi::mapFromJson(&QString::from(
+            json!({"view":view.trim(),"favs":favs}).to_string(),
+        ))
+    }
     fn reload(mut self: Pin<&mut Self>) -> bool {
         let Ok(data) = read(&self.path()) else {
             return false;
         };
         if self.data != data {
             let enabled = data["manage"] != false && data["slideshow"]["on"] == true;
+            let picker = data["manage"] != false && data["picker"] != false;
             self.as_mut().rust_mut().data = data;
+            self.as_mut().set_picker_enabled(picker);
             self.as_mut().set_slideshow(enabled);
             self.changed();
         }
@@ -282,16 +327,61 @@ impl ffi::Wallpapers {
         let serial = self.generation;
         let data = self.data.clone();
         let thread = self.qt_thread();
-        self.as_mut().rust_mut().worker.submit(move||{
-            let (folders,slides)=settings(&data);
-            let dirs=directories(&folders);
-            let cur=current().unwrap_or_default();
-            let files=pictures(&dirs,"");
-            let walls:Vec<_>=files.iter().map(|p|json!({"path":posix(p),"name":p.file_name().unwrap().to_string_lossy(),"url":url(p)})).collect();
-            let dirs:Vec<_>=dirs.iter().map(|(p,main)|json!({"path":posix(p),"from":if *main{"default"}else{"yours"},"url":url(p)})).collect();
-            let result=json!({"dir":dirs.first().map(|d|&d["path"]).unwrap_or(&json!("")),"dirs":dirs,"current":posix(&cur),"currentUrl":url(&cur),"manage":data["manage"]!=false,"walls":walls,"slideshow":slides,"home":posix(&home())});
-            let _=thread.queue(move|s|if s.generation==serial{s.listed(crate::config::ffi::mapFromJson(&QString::from(result.to_string())))});
+        let cache = self.last().with_file_name("thumbs");
+        self.as_mut().rust_mut().worker.submit(move || {
+            let (folders, slides) = settings(&data);
+            let dirs = directories(&folders);
+            let cur = current().unwrap_or_default();
+            let mut missing = Vec::new();
+            let walls: Vec<_> = pictures(&dirs, "").into_iter().map(|p| {
+                let path = posix(&p);
+                let digest = Sha1::digest(path.as_bytes());
+                let key = u64::from_be_bytes(digest[..8].try_into().unwrap());
+                let preview = cache.join(format!("{key:016x}.jpg"));
+                let thumb = if preview.is_file() {
+                    url(&preview)
+                } else {
+                    missing.push((p.clone(), preview));
+                    url(&p)
+                };
+                json!({"path":path,"name":p.file_stem().unwrap_or_default().to_string_lossy(),
+                    "url":url(&p),"thumb":thumb})
+            }).collect();
+            let dirs: Vec<_> = dirs.iter().map(|(p,main)|json!({
+                "path":posix(p),"from":if *main{"default"}else{"yours"},"url":url(p)
+            })).collect();
+            let result = json!({
+                "dir":dirs.first().map(|d|&d["path"]).unwrap_or(&json!("")), "dirs":dirs,
+                "current":posix(&cur), "currentUrl":url(&cur), "manage":data["manage"]!=false,
+                "picker":data["picker"]!=false, "walls":walls, "slideshow":slides, "home":posix(&home())
+            });
+            let _ = thread.queue(move |mut s| if s.generation == serial {
+                s.as_mut().listed(crate::config::ffi::mapFromJson(&QString::from(result.to_string())));
+                if !s.making_previews && !missing.is_empty() {
+                    s.preview(missing.into_iter());
+                }
+            });
         });
+    }
+    // Yield between files so setting a wallpaper and shutdown never wait for the whole folder.
+    fn preview(mut self: Pin<&mut Self>, mut files: std::vec::IntoIter<(PathBuf, PathBuf)>) {
+        let Some((source, dest)) = files.next() else {
+            self.rust_mut().making_previews = false;
+            return;
+        };
+        let thread = self.qt_thread();
+        let queued = self.as_mut().rust_mut().worker.submit(move || {
+            if let Some(folder) = dest.parent() {
+                if fs::create_dir_all(folder).is_ok() {
+                    ffi::wallThumbnail(
+                        &QString::from(posix(&source)),
+                        &QString::from(posix(&dest)),
+                    );
+                }
+            }
+            let _ = thread.queue(move |s| s.preview(files));
+        });
+        self.rust_mut().making_previews = queued;
     }
     fn command(mut self: Pin<&mut Self>, args: &QVariant) -> bool {
         if !self.as_mut().reload() {
@@ -302,6 +392,30 @@ impl ffi::Wallpapers {
             .map(ToString::to_string)
             .collect();
         match args.first().map(String::as_str) {
+            Some("walls-view")
+                if matches!(
+                    args.get(1).map(String::as_str),
+                    Some("carousel" | "coverflow")
+                ) =>
+            {
+                return atomic(
+                    &self.store.root.join("walls-view"),
+                    format!("{}\n", args[1]).as_bytes(),
+                    false,
+                )
+                .is_ok();
+            }
+            Some("walls-favs.json") if args.len() == 2 => {
+                let Ok(paths) = serde_json::from_str::<Vec<String>>(&args[1]) else {
+                    return false;
+                };
+                return atomic(
+                    &self.store.root.join("walls-favs.json"),
+                    format!("{}\n", json!(paths)).as_bytes(),
+                    false,
+                )
+                .is_ok();
+            }
             Some("set") if args.len() > 1 => return self.apply(&args[1], false),
             Some("next") => return self.apply("", false),
             _ => {}
@@ -331,6 +445,11 @@ impl ffi::Wallpapers {
     fn restore(mut self: Pin<&mut Self>, path: &QString) {
         if self.live() && self.as_mut().reload() {
             self.apply(&path.to_string(), false);
+        }
+    }
+    fn transition_ready(mut self: Pin<&mut Self>) {
+        if let Some(ready) = self.as_mut().rust_mut().ready.take() {
+            let _ = ready.try_send(());
         }
     }
     fn apply(mut self: Pin<&mut Self>, path: &str, automatic: bool) -> bool {
@@ -369,6 +488,35 @@ impl ffi::Wallpapers {
                 if latest["manage"] == false || (automatic && latest["slideshow"]["on"] != true) {
                     return false;
                 }
+                if let (Some(ms), Some(old)) = (ripple_ms(&latest), current()) {
+                    if old != p && old.is_file() {
+                        let (tx, rx) = sync_channel(1);
+                        let next = url(&p);
+                        // Wait only on the worker. A hidden desktop or a failed
+                        // render must never prevent Windows applying the image.
+                        if thread
+                            .queue(move |mut s| {
+                                s.as_mut().rust_mut().ready = Some(tx);
+                                s.transition_requested(
+                                    QString::from(url(&old)),
+                                    QString::from(next),
+                                    ms,
+                                );
+                            })
+                            .is_ok()
+                        {
+                            let _ = rx.recv_timeout(Duration::from_secs(2));
+                        }
+                        let Ok(check) = read(&config) else {
+                            return false;
+                        };
+                        if check["manage"] == false
+                            || (automatic && check["slideshow"]["on"] != true)
+                        {
+                            return false;
+                        }
+                    }
+                }
                 let mut wide: Vec<_> = p.to_string_lossy().encode_utf16().chain([0]).collect();
                 // UTF-16 buffer remains live during the synchronous system call.
                 unsafe {
@@ -379,6 +527,7 @@ impl ffi::Wallpapers {
                 let _ = atomic(&last, now().to_string().as_bytes(), false);
             }
             let _ = thread.queue(move |mut s| {
+                s.as_mut().rust_mut().ready = None;
                 s.as_mut().rust_mut().busy = false;
                 if ok {
                     s.as_mut().changed()
@@ -390,5 +539,57 @@ impl ffi::Wallpapers {
             self.as_mut().rust_mut().busy = false
         }
         queued
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn niri_ripple_timing() {
+        assert_eq!(ripple_ms(&json!({})), Some(1500));
+        for (speed, ms) in [(0., 1500), (0.1, 600), (1.2, 1800), (3., 3750)] {
+            assert_eq!(
+                ripple_ms(&json!({"transition":{"style":"ripple","speed":speed}})),
+                Some(ms)
+            );
+        }
+        assert_eq!(ripple_ms(&json!({"transition":{"style":"none"}})), None);
+    }
+
+    #[test]
+    fn picker_can_be_disabled_without_changing_slideshow_or_folders() {
+        let data =
+            json!({"manage":true,"folders":["~/Wallpapers"],"slideshow":{"on":true},"custom":0});
+        let mut disabled = change(data.clone(), &["picker".into(), "off".into()]).unwrap();
+        assert_eq!(disabled["picker"], false);
+        disabled.as_object_mut().unwrap().remove("picker");
+        assert_eq!(disabled, data);
+    }
+
+    #[test]
+    fn pictures_match_rice_walls_depth_and_sorting() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join("sub/deep")).unwrap();
+        for file in [
+            "Z.jpg",
+            "sub/Ảnh.png",
+            "sub/a.JPEG",
+            "sub/deep/b.png",
+            "notes.txt",
+        ] {
+            fs::write(root.join(file), []).unwrap();
+        }
+        let files = pictures(&[(root.to_path_buf(), true)], "");
+        assert_eq!(
+            files,
+            [
+                root.join("sub/a.JPEG"),
+                root.join("Z.jpg"),
+                root.join("sub/Ảnh.png")
+            ]
+        );
     }
 }

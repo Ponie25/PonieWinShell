@@ -1,4 +1,5 @@
 import QtQuick
+import PonieShell.Backend 1.0
 
 // Settings > DarkShadow bar: the style, position and size of the bar (rice-bar). What sits where: Bar layout.
 Item {
@@ -277,6 +278,14 @@ Item {
                 options: [ { label: I18n.t("Compact"), value: "32" }, { label: I18n.t("Normal"), value: "38" }, { label: I18n.t("Large"), value: "46" } ]
                 current: String(page.v("height", 38))
                 onChosen: function(x) { page.setv("height", x) }
+            }
+            SliderRow {
+                visible: typeof ActiveWindowBackend.refreshTray === "function"
+                label: I18n.t("Tray icon size")
+                desc: I18n.t("How big the app icons in the tray are")
+                from: 12; to: 28; step: 1; decimals: 0
+                dflt: 18; value: page.v("tray_size", 18)
+                onCommitted: function(x) { page.setv("tray_size", Math.round(x)) }
             }
             SliderRow {
                 label: I18n.t("Transparency")

@@ -33,6 +33,7 @@ pub mod ffi {
         #[qproperty(QString, icon_url, cxx_name = "iconUrl")]
         #[qproperty(bool, full_screen, cxx_name = "fullScreen")]
         #[qproperty(QVariant, windows)]
+        #[qproperty(QString, tray_json, cxx_name = "trayJson")]
         type ActiveWindow = super::ActiveRust;
         #[qsignal]
         fn changed(self: Pin<&mut ActiveWindow>);
@@ -48,6 +49,15 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "dockAction"]
         fn dock_action(self: &ActiveWindow, hwnd: i32, close: bool);
+        #[qinvokable]
+        #[cxx_name = "endTask"]
+        fn end_task(self: &ActiveWindow, hwnd: i32, task: &QString) -> bool;
+        #[qinvokable]
+        #[cxx_name = "refreshTray"]
+        fn refresh_tray(self: Pin<&mut ActiveWindow>);
+        #[qinvokable]
+        #[cxx_name = "trayAction"]
+        fn tray_action(self: Pin<&mut ActiveWindow>, key: &QString, menu: bool);
     }
     impl cxx_qt::Threading for ActiveWindow {}
 }
@@ -137,6 +147,10 @@ fn ignore(class: &str) -> bool {
     )
 }
 pub fn identity(pid: u32, dock: bool) -> (String, String) {
+    let (path, app, _) = process_info(pid, dock);
+    (path, app)
+}
+fn process_info(pid: u32, dock: bool) -> (String, String, String) {
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if handle.is_null() {
@@ -144,10 +158,13 @@ pub fn identity(pid: u32, dock: bool) -> (String, String) {
         }
         let mut buf = [0; 1024];
         let mut size = 1024;
-        let mut result = (String::new(), String::new());
+        let mut result = (String::new(), String::new(), String::new());
         if QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut size) != 0 {
             result.0 = win::from_buf(&buf);
             if dock {
+                if task_allowed(pid, &result.0) {
+                    result.2 = task_key(handle, pid).unwrap_or_default();
+                }
                 size = 1024;
                 result.1 = if GetApplicationUserModelId(handle, &mut size, buf.as_mut_ptr()) == 0
                     && buf[0] != 0
@@ -160,6 +177,76 @@ pub fn identity(pid: u32, dock: bool) -> (String, String) {
         }
         CloseHandle(handle);
         result
+    }
+}
+fn task_allowed(pid: u32, path: &str) -> bool {
+    if pid == 0 || pid == std::process::id() {
+        return false;
+    }
+    let name = Path::new(path)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("");
+    !name.is_empty()
+        && ![
+            "explorer.exe",
+            "ApplicationFrameHost.exe",
+            "ShellExperienceHost.exe",
+            "StartMenuExperienceHost.exe",
+            "PonieShell.exe",
+            "komorebi.exe",
+        ]
+        .iter()
+        .any(|protected| name.eq_ignore_ascii_case(protected))
+}
+
+// HWNDs and PIDs can both be reused while the context menu is open. Keep
+// FILETIME as text across QML (a JS number would lose precision).
+fn task_key(handle: HANDLE, pid: u32) -> Option<String> {
+    let mut created = FILETIME::default();
+    let mut exit = FILETIME::default();
+    let mut kernel = FILETIME::default();
+    let mut user = FILETIME::default();
+    let mut critical = 1;
+    unsafe {
+        if IsProcessCritical(handle, &mut critical) == 0
+            || critical != 0
+            || GetProcessTimes(handle, &mut created, &mut exit, &mut kernel, &mut user) == 0
+        {
+            return None;
+        }
+    }
+    Some(format!(
+        "{pid}:{:08x}{:08x}",
+        created.dwHighDateTime, created.dwLowDateTime
+    ))
+}
+
+fn terminate_task(owners: &Owners, id: usize, key: &str) -> bool {
+    let Some(&pid) = owners.get(&id) else {
+        return false;
+    };
+    if key.is_empty() || pid == 0 || pid == std::process::id() || win::pid(id) != pid {
+        return false;
+    }
+    unsafe {
+        let handle = OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE,
+            0,
+            pid,
+        );
+        if handle.is_null() {
+            return false;
+        }
+        let mut buf = [0; 1024];
+        let mut size = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut size) != 0
+            && task_allowed(pid, &win::from_buf(&buf))
+            && task_key(handle, pid).as_deref() == Some(key)
+            && win::pid(id) == pid
+            && TerminateProcess(handle, 1) != 0;
+        CloseHandle(handle);
+        ok
     }
 }
 pub fn icon(id: usize, path: &str) -> Option<String> {
@@ -289,7 +376,7 @@ fn list() -> (Owners, Value) {
         if title.is_empty() {
             continue;
         }
-        let (path, app) = paths.entry(pid).or_insert_with(|| identity(pid, true));
+        let (path, app, task) = paths.entry(pid).or_insert_with(|| process_info(pid, true));
         if path.is_empty() {
             continue;
         }
@@ -299,7 +386,7 @@ fn list() -> (Owners, Value) {
         }
         owners.insert(id, pid);
         rows.push(
-            json!({"hwnd":id,"title":title,"appId":app,"activated":id==foreground,"icon":icon}),
+            json!({"hwnd":id,"title":title,"appId":app,"activated":id==foreground,"icon":icon,"task":task}),
         );
     }
     (owners, Value::Array(rows))
@@ -311,6 +398,9 @@ pub struct ActiveRust {
     icon_url: QString,
     full_screen: bool,
     windows: QVariant,
+    tray_json: QString,
+    tray_pending: bool,
+    tray_worker: Worker,
     last: Focus,
     fullscreen_owners: HashMap<usize, (u32, Option<crate::wm::RestoreTiling>)>,
     owners: Owners,
@@ -332,6 +422,36 @@ impl Drop for ActiveRust {
     }
 }
 impl ffi::ActiveWindow {
+    fn refresh_tray(mut self: Pin<&mut Self>) {
+        if self.tray_pending || !self.running || cfg!(feature = "ui-tests") {
+            return;
+        }
+        let thread = self.qt_thread();
+        self.as_mut().rust_mut().tray_pending = true;
+        if !self.as_mut().rust_mut().tray_worker.submit(move || {
+            let data = crate::tray::items();
+            let _ = thread.queue(move |mut s| {
+                s.as_mut().rust_mut().tray_pending = false;
+                if s.running {
+                    s.set_tray_json(QString::from(data));
+                }
+            });
+        }) {
+            self.rust_mut().tray_pending = false;
+        }
+    }
+    fn tray_action(mut self: Pin<&mut Self>, key: &QString, menu: bool) {
+        if !self.running || cfg!(feature = "ui-tests") {
+            return;
+        }
+        let key = key.to_string();
+        let thread = self.qt_thread();
+        self.as_mut().rust_mut().tray_worker.submit(move || {
+            if !crate::tray::activate(&key, menu) {
+                let _ = thread.queue(|s| s.refresh_tray());
+            }
+        });
+    }
     fn start(mut self: Pin<&mut Self>) {
         if self.running {
             return;
@@ -432,6 +552,9 @@ impl ffi::ActiveWindow {
         FULL.set(false);
         CURRENT.set(0)
     }
+    fn end_task(&self, hwnd: i32, task: &QString) -> bool {
+        terminate_task(&self.owners, hwnd as u32 as usize, &task.to_string())
+    }
     fn dock_action(&self, hwnd: i32, close: bool) {
         let id = hwnd as u32 as usize;
         if !self
@@ -457,6 +580,16 @@ impl ffi::ActiveWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn end_task_rejects_protected_or_missing_owners() {
+        assert!(!task_allowed(std::process::id(), "app.exe"));
+        assert!(!task_allowed(123, r"C:\Windows\EXPLORER.EXE"));
+        assert!(!task_allowed(123, "ApplicationFrameHost.exe"));
+        assert!(task_allowed(123, "app.exe"));
+        assert!(!terminate_task(&Owners::new(), 0, "missing"));
+        assert!(!terminate_task(&Owners::from([(0, 123)]), 0, "stale"));
+        assert!(process_info(std::process::id(), true).2.is_empty());
+    }
     #[test]
     fn disposed_window_and_own_identity() {
         assert_eq!(win::pid(0), 0);

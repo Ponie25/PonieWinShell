@@ -91,6 +91,15 @@ Item {
             onToggled: function(v) {
                 page.walls(["manage", v ? "on" : "off"], v ? I18n.t("Wallpapers on") : I18n.t("Wallpapers off")) }
         }
+        ToggleRow {
+            visible: page.backend.pickerEnabled !== undefined
+            enabled: page.st.manage !== false
+            opacity: enabled ? 1 : 0.5
+            label: I18n.t("Wallpaper picker")
+            desc: I18n.t("Win + W")
+            checked: page.st.picker !== false && page.st.manage !== false
+            onToggled: function(v) { page.walls(["picker", v ? "on" : "off"], I18n.t("Saved")) }
+        }
         // ---------- all wallpapers ----------
         SectionTitle {
             text: I18n.t("Your wallpapers")

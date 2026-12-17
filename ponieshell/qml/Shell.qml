@@ -34,6 +34,33 @@ QtObject {
         onFocusedIdChanged: Qt.callLater(root.stackBar)
     }
     property VolumeOsd volumeOsd: VolumeOsd { host: mainBar; islandTakes: mainBar.islandVolume }
+    property Loader wallpaperMotion: Loader {
+        id: ripple
+        active: false
+        onStatusChanged: if (status === Loader.Error) ConfigBackend.wallpapers.transitionReady()
+    }
+    property Connections wallpaperEvents: Connections {
+        target: ConfigBackend.wallpapers
+        ignoreUnknownSignals: true
+        function onTransitionRequested(previous, next, duration) {
+            ripple.active = false
+            if (!Look.motionEnabled || Look.sq) {
+                ConfigBackend.wallpapers.transitionReady()
+                return
+            }
+            ripple.setSource("WallpaperTransition.qml", {host: mainBar, previous, next, duration})
+            ripple.active = true
+        }
+        function onApplied(ok) {
+            if (!ok || !ripple.item?.started) ripple.active = false
+            else ripple.item.applied = true
+        }
+    }
+    property Connections wallpaperFrames: Connections {
+        target: ripple.item
+        function onReady() { ConfigBackend.wallpapers.transitionReady() }
+        function onFinished() { ripple.active = false }
+    }
     property Loader cover: Loader {
         parent: mainBar.contentItem
         active: Vibe.cover && Player.art !== ""

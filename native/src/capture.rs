@@ -202,7 +202,7 @@ unsafe extern "system" fn visit(hwnd: HWND, ctx: isize) -> i32 {
     1
 }
 fn directory() -> PathBuf {
-    PathBuf::from(crate::config::ffi::picturesFolder().to_string()).join("Screenshots")
+    PathBuf::from(crate::config::ffi::picturesFolder().to_string()).join("PonieShell/Captures")
 }
 fn save(image: &QImage, dir: &Path) -> Option<String> {
     std::fs::create_dir_all(dir).ok()?;
@@ -356,7 +356,9 @@ impl ffi::Capture {
             "drop" if !file.is_empty() => ffi::holdShot(file, &QImage::default()),
             "copyPin" if !file.is_empty() => ffi::copyImage(&ffi::getShot(file)),
             "folder" => {
-                win::open(&dir.to_string_lossy());
+                if std::fs::create_dir_all(&dir).is_ok() {
+                    win::open(&dir.to_string_lossy());
+                }
             }
             a if p.parent() == Some(&dir) && p.extension().is_some_and(|ext| ext == "png") => {
                 match a {
@@ -382,6 +384,7 @@ mod tests {
     use super::*;
     #[test]
     fn isolated_pin_and_save() {
+        assert!(directory().ends_with("PonieShell/Captures"));
         let dir = tempfile::tempdir().unwrap();
         let mut img =
             QImage::from_width_height_and_format(64, 48, cxx_qt_lib::QImageFormat::Format_RGB32);

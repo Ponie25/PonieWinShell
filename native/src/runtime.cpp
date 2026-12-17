@@ -28,6 +28,7 @@
 #include <QEvent>
 #include <QStandardPaths>
 #include <QImageReader>
+#include <QSaveFile>
 #include <QClipboard>
 #include <QJSValue>
 #include <QKeyEvent>
@@ -117,6 +118,20 @@ QStringList stringArgs(const QVariant &args) {
 }
 
 bool readableImage(const QString &path) { return QImageReader(path).canRead(); }
+
+// rice-walls @ f311fd2, 480x300^, centered crop, JPEG quality 82.
+bool wallThumbnail(const QString &path, const QString &dest) {
+    QImageReader reader(path);
+    const QSize box(480,300);
+    if (reader.size().isValid())
+        reader.setScaledSize(reader.size().scaled(box, Qt::KeepAspectRatioByExpanding));
+    const auto im = reader.read();
+    if (im.isNull()) return false;
+    const auto crop = im.copy((im.width()-box.width())/2, (im.height()-box.height())/2,
+                              box.width(),box.height());
+    QSaveFile out(dest);
+    return out.open(QIODevice::WriteOnly) && crop.save(&out,"JPEG",82) && out.commit();
+}
 
 quint32 parseKey(const QString &text) {
     const auto seq = QKeySequence::fromString(text);
@@ -465,7 +480,7 @@ int run(const QString &qml, const QString &page,const QString &args) {
         QDir profile(config.directory());
         if (!watcher.directories().contains(profile.path())) watcher.addPath(profile.path());
         const auto files = watcher.files();
-        for (const auto &file : profile.entryList({"*.json", "color-mode", "note.txt"}, QDir::Files)) {
+        for (const auto &file : profile.entryList({"*.json", "color-mode", "note.txt", "walls-view"}, QDir::Files)) {
             auto path = profile.filePath(file);
             if (!files.contains(path)) watcher.addPath(path);
         }

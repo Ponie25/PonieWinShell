@@ -27,6 +27,7 @@ mod shortcuts;
 pub mod sounds;
 mod spectrum;
 pub mod stats;
+mod tray;
 pub mod store;
 pub mod wallpapers;
 mod weather;

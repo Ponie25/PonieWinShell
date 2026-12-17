@@ -6,6 +6,34 @@ use std::{cell::RefCell, ptr::null_mut};
 use windows_sys::Win32::UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
 
 const SNIP: (u32, u32) = (12, 83);
+const WALLPAPER: (u32, u32) = (8, 87);
+
+// The hook eats W, so Explorer otherwise sees a bare Win press on release.
+// Send a balanced, unassigned VK while Win is still down (AHK menu masking).
+fn mask_start() {
+    let pair = [0, KEYEVENTF_KEYUP].map(|flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: 0xe8,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    });
+    // SAFETY: both INPUT records are initialized and valid for the call.
+    unsafe {
+        SendInput(
+            pair.len() as u32,
+            pair.as_ptr(),
+            std::mem::size_of::<INPUT>() as i32,
+        );
+    }
+}
+
+fn reserved(name: &str, pair: (u32, u32)) -> bool {
+    matches!((name, pair), ("snip", SNIP) | ("wallpaper", WALLPAPER))
+}
 const NAMED: &[(u32, u32)] = &[
     (0x1000004, 13),
     (32, 32),
@@ -88,7 +116,7 @@ pub fn conflict(name: &str, text: &str, current: &Value) -> String {
             return label[0].as_str().unwrap().into();
         }
     }
-    if (name == "snip" && pair == SNIP)
+    if reserved(name, pair)
         || (current[name].as_str().and_then(parse) == Some(pair)
             && registered(name, current[name].as_str().unwrap_or_default()) == Some(true))
     {
@@ -117,7 +145,8 @@ fn probe(pair: (u32, u32)) -> bool {
 struct Session {
     keys: Vec<(String, String, bool)>,
     hook: usize,
-    snip: usize,
+    // Windows owns Win+Shift+S and Win+W. Use the same hook for both.
+    hooked: Vec<(usize, (u32, u32))>,
     editing: bool,
     held: [u64; 4],
 }
@@ -139,7 +168,7 @@ pub fn action(id: usize) -> String {
 }
 impl Session {
     fn update_hook(&mut self) -> bool {
-        if self.editing || self.snip != 0 {
+        if self.editing || !self.hooked.is_empty() {
             if self.hook == 0 {
                 self.hook =
                     unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), null_mut(), 0) }
@@ -158,13 +187,13 @@ impl Session {
     }
     fn reset(&mut self) {
         for (n, (_, _, active)) in self.keys.drain(..).enumerate() {
-            if active && n + 1 != self.snip {
+            if active && !self.hooked.iter().any(|(id, _)| *id == n + 1) {
                 unsafe {
                     UnregisterHotKey(null_mut(), (n + 1) as i32);
                 }
             }
         }
-        self.snip = 0;
+        self.hooked.clear();
         self.update_hook();
     }
     fn consume(&mut self, vk: u32, down: bool) -> bool {
@@ -183,7 +212,7 @@ impl Session {
             return false;
         }
         let editing = self.editing && ffi::editorFocused();
-        if !editing && (self.snip == 0 || vk != SNIP.1) {
+        if !editing && !self.hooked.iter().any(|(_, (_, key))| *key == vk) {
             return false;
         }
         let pressed = |k: i32| unsafe { GetAsyncKeyState(k) < 0 };
@@ -197,10 +226,16 @@ impl Session {
                 let Some(key) = qt(vk) else { return false };
                 ffi::postEditorKey(key, mods);
             }
-        } else if mods != SNIP.0
-            || unsafe { PostMessageW(null_mut(), WM_HOTKEY, self.snip, 0) } == 0
-        {
-            return false;
+        } else {
+            let Some((id, _)) = self.hooked.iter().find(|(_, pair)| *pair == (mods, vk)) else {
+                return false;
+            };
+            if unsafe { PostMessageW(null_mut(), WM_HOTKEY, *id, 0) } == 0 {
+                return false;
+            }
+            if (mods, vk) == WALLPAPER {
+                mask_start();
+            }
         }
         self.held[i] |= bit;
         true
@@ -247,12 +282,12 @@ pub fn bind(current: &Value) {
         for (n, k) in definitions().keys().enumerate() {
             let text = current[k].as_str().unwrap_or_default();
             let active = match parse(text) {
-                Some(SNIP) if k == "snip" => {
-                    s.snip = n + 1;
+                Some(pair) if reserved(k, pair) => {
+                    s.hooked.push((n + 1, pair));
                     if s.update_hook() {
                         true
                     } else {
-                        s.snip = 0;
+                        s.hooked.pop();
                         false
                     }
                 }
@@ -275,6 +310,7 @@ mod tests {
     fn portable() {
         for (s, p) in [
             ("Win+Shift+S", Some(SNIP)),
+            ("Win+W", Some(WALLPAPER)),
             ("Shift+Print", Some((4, 44))),
             ("Alt+Space", Some((1, 32))),
             ("Meta+R", Some((8, 82))),
@@ -294,6 +330,12 @@ mod tests {
         assert_eq!(conflict("snip", "Alt+Space", &cur), "Launcher");
         assert_eq!(conflict("snip", "F12", &cur), "Unsupported shortcut.");
         assert_eq!(conflict("snip", "Meta+Shift+S", &cur), "");
+        assert_eq!(conflict("wallpaper", "Meta+W", &cur), "");
+        assert!(!reserved("wallpaper", (12, 87)));
+        assert_eq!(
+            conflict("launcher", "Win+W", &json!({"wallpaper":"Meta+W"})),
+            "Wallpaper picker"
+        );
         assert_eq!(conflict("snip", "", &cur), "");
     }
 }

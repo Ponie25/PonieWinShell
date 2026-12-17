@@ -87,6 +87,19 @@ pub fn extensions(old: &Value, next: &mut Value) {
 }
 
 pub fn validate(key: &str, v: &Value) -> io::Result<Value> {
+    if key == "tray_pins" {
+        let pins = v
+            .as_array()
+            .ok_or_else(|| io::Error::other("Expected tray icon IDs"))?;
+        let mut seen = HashSet::new();
+        if pins
+            .iter()
+            .any(|v| !v.as_str().is_some_and(|s| !s.is_empty() && seen.insert(s)))
+        {
+            return Err(io::Error::other("Invalid or duplicate tray icon ID"));
+        }
+        return Ok(v.clone());
+    }
     if DEFAULTS["bar_defaults"].get(key).is_none() {
         return Err(io::Error::other("Unknown bar key"));
     }

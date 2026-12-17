@@ -35,6 +35,7 @@ pub mod ffi {
         #[qobject]
         #[qproperty(QVariant, items)]
         #[qproperty(bool, polling)]
+        #[qproperty(bool, available)]
         type Notifications = super::NotificationRust;
         #[qsignal]
         fn changed(self: Pin<&mut Notifications>);
@@ -115,6 +116,7 @@ fn arrivals(previous: Option<&[Value]>, current: &[Value], baseline: bool) -> Ve
 pub struct NotificationRust {
     items: QVariant,
     polling: bool,
+    available: bool,
     listener: Option<Listener>,
     token: Option<i64>,
     rows: Option<Vec<Value>>,
@@ -186,6 +188,7 @@ impl ffi::Notifications {
         self.rust_mut().detach()
     }
     fn reset(mut self: Pin<&mut Self>) {
+        self.as_mut().set_available(false);
         self.as_mut().rust_mut().rows = None;
         self.as_mut().set_items(map(&json!([])));
         self.as_mut().set_polling(false);
@@ -255,6 +258,9 @@ impl ffi::Notifications {
                     return;
                 }
                 s.as_mut().rust_mut().cancel = None;
+                // An empty snapshot is valid. A failed read must leave Win+N
+                // with Explorer until the listener can read history again.
+                s.as_mut().set_available(result.is_ok());
                 if let Ok((rows, paths)) = result {
                     *SENDERS.lock().unwrap() = paths;
                     let watching = s.watching;

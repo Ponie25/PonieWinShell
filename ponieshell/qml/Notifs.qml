@@ -152,6 +152,14 @@ Item {
         }
     }
     readonly property bool overviewActive: center.item?.overviewActive ?? false
+    function showSection(notifications) {
+        if (history && center.item?.tab === "control" && center.item.atNotifications === notifications) {
+            history = false
+            return
+        }
+        history = true
+        if (center.item) center.item.showSection(notifications)
+    }
     onHistoryChanged: {
         if (center.item) idle.restart()
         if (history) {

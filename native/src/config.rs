@@ -530,7 +530,9 @@ impl ffi::Config {
             "settings" => self.open_settings(&QString::from("home")),
             "snip" => self.capture_requested(false),
             "snip_full" => self.capture_requested(true),
-            "launcher" | "power" | "notifications" => self.panel_requested(action.clone()),
+            "launcher" | "power" | "notifications" | "wallpaper" => {
+                self.panel_requested(action.clone())
+            }
             _ => (),
         }
     }

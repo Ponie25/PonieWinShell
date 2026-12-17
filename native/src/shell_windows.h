@@ -65,6 +65,7 @@ class ShellWindows final: public QObject, public QAbstractNativeEventFilter {
     ActiveWindow &active;
     QTimer debounce,display;
     const UINT taskbar=RegisterWindowMessageW(L"TaskbarCreated");
+    const UINT desktop=RegisterWindowMessageW(L"PonieShell.Desktop.v1");
     bool started=false;
     void sync() {
         auto screen=qGuiApp->primaryScreen();
@@ -123,6 +124,20 @@ public:
     bool nativeEventFilter(const QByteArray &type,void *msg,qintptr *result) override {
         if (type!="windows_generic_MSG" && type!="windows_dispatcher_MSG") return false;
         const auto &m=*static_cast<const MSG *>(msg);
+        // The resident hotkey script probes the live Qt event loop. A process
+        // name alone cannot distinguish Settings, a hung shell or a failed bar.
+        if (desktop && m.message==desktop && started && bar && bar->handle()
+            && m.hwnd==reinterpret_cast<HWND>(bar->winId()) && bar->isVisible()) {
+            const bool history=bar->property("desktopHistory").toBool();
+            if (m.wParam>3 || (m.wParam==3 && !history)) return false;
+            if (m.wParam) {
+                QTimer::singleShot(0,this,[command=int(m.wParam)]{
+                    if (bar) QMetaObject::invokeMethod(bar,"desktopCommand",Q_ARG(QVariant,command));
+                });
+            }
+            if (result) *result=history ? 3 : 1;
+            return true;
+        }
         if (m.message==WM_HOTKEY && !m.hwnd) {
             const auto action=config.hotkey(quint32(m.wParam));
             if (!action.isEmpty()) {

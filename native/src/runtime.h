@@ -12,6 +12,7 @@ void copyText(const QString &text);
 QString picturesFolder();
 QStringList stringArgs(const QVariant &args);
 bool readableImage(const QString &path);
+bool wallThumbnail(const QString &path, const QString &dest);
 quint32 parseKey(const QString &text);
 bool setEditor(const QVariant &item);
 bool editorFocused();

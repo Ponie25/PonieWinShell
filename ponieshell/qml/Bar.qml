@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Window
+import QtQuick.Controls as Controls
 import PonieShell.Backend 1.0
 import "BarGroups.js" as BarGroups
 
@@ -166,8 +167,31 @@ Window {
     }
 
     // ---------- System state ----------
-    // Stage 1: tray intentionally empty (keeps 'tray' key in bar.json; mTray hides cleanly with 0 px)
-    readonly property var trayItems: []
+    readonly property bool hasTray: on && laid(lay, "tray") && typeof ActiveWindowBackend.refreshTray === "function"
+    readonly property var trayPins: Array.isArray(bc.tray_pins) ? bc.tray_pins : []
+    readonly property var pinnedTray: trayItems.filter(it => trayPins.includes(it.pin))
+        .sort((a, b) => trayPins.indexOf(a.pin) - trayPins.indexOf(b.pin))
+    function pinTray(key) {
+        const pins = trayPins.includes(key) ? trayPins.filter(k => k !== key) : trayPins.concat([key])
+        ConfigBackend.save("bar", "tray_pins", JSON.stringify(pins))
+    }
+    onTrayItemsChanged: if (!trayItems.length && trayFlyout.item) trayFlyout.item.dismiss()
+    readonly property var trayItems: {
+        if (!hasTray) return []
+        const all = JSON.parse(ActiveWindowBackend.trayJson || "[]")
+        const net = laid(lay, "network"), bt = laid(lay, "bluetooth")
+        return all.filter(function(it) {
+            const k = it.title.toLowerCase()
+            if (net && /nm-applet|networkmanager|network manager|nm-tray|connman/.test(k)) return false
+            if (bt && /blueman|bluetooth/.test(k)) return false
+            return true
+        })
+    }
+    Timer {
+        interval: 3000; repeat: true; triggeredOnStart: true
+        running: bar.hasTray
+        onTriggered: ActiveWindowBackend.refreshTray()
+    }
     readonly property int focusedId: Wm.focusedId
     function occupied(id) { return Wm.occupied(id) }
     function maxWs() { return Wm.maxWs(bar.nws) }
@@ -389,12 +413,152 @@ Window {
         }
     }
 
-    // Tray module: kept in schema/layout, empty & auto-hidden (0 px, 0 gap) in Stage 1
+    // rice-desktop/Bar.qml mTray @ f311fd2 with a Windows overflow button.
+    component TrayButton: Item {
+        id: ti
+        required property var modelData
+        property bool grid: false
+        readonly property bool pinned: bar.trayPins.includes(modelData.pin)
+        readonly property bool over: hover.hovered || pinMouse.containsMouse
+        width: grid ? Math.max(44, bar.traySize + 24) : bar.traySize
+        height: grid ? width : bar.barH
+        Accessible.role: Accessible.Button
+        Accessible.name: modelData.title
+        Accessible.onPressAction: invoke(false)
+        function invoke(menu) {
+            ActiveWindowBackend.trayAction(modelData.id, menu)
+            if (grid) trayFlyout.item?.dismiss()
+        }
+        HoverHandler { id: hover }
+        Controls.ToolTip.visible: over && !pinMouse.containsMouse && tm.containsMouse
+        Controls.ToolTip.delay: 550
+        Controls.ToolTip.text: modelData.title
+        Rectangle {
+            anchors.fill: parent; anchors.margins: 1; radius: Look.sq ? 0 : 8
+            color: gp.card; visible: ti.grid && ti.over
+        }
+        Image {
+            id: pic
+            anchors.centerIn: parent; width: bar.traySize; height: width
+            source: ti.modelData.icon; fillMode: Image.PreserveAspectFit
+            scale: tm.containsMouse ? 1.15 : 1
+            Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(140); easing.type: Easing.OutBack } }
+        }
+        Text {
+            visible: pic.status !== Image.Ready; anchors.centerIn: parent
+            text: ti.modelData.title.trim().charAt(0).toUpperCase()
+            color: ti.grid ? gp.fg : bar.fg; font.family: Fonts.main; font.pixelSize: bar.traySize
+        }
+        MouseArea {
+            id: tm; anchors.fill: parent; hoverEnabled: true
+            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+            cursorShape: Qt.PointingHandCursor
+            onClicked: function(m) {
+                if (m.button === Qt.MiddleButton) bar.pinTray(ti.modelData.pin)
+                else ti.invoke(m.button === Qt.RightButton)
+            }
+        }
+        Rectangle {
+            anchors.right: parent.right; anchors.top: parent.top
+            width: 18; height: width; radius: Look.sq ? 0 : 9
+            visible: ti.grid && (ti.over || ti.pinned)
+            color: ti.pinned ? gp.primary : gp.surface
+            border.width: 1; border.color: gp.line
+            MIcon { anchors.centerIn: parent; size: 12; name: "keep"; glyph: "\uf08d"; color: ti.pinned ? gp.surface : gp.fg }
+            MouseArea {
+                id: pinMouse; anchors.fill: parent; hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                Accessible.role: Accessible.Button
+                Accessible.name: ti.pinned ? Tr.t("Unpin from bar") : Tr.t("Pin to bar")
+                Accessible.onPressAction: bar.pinTray(ti.modelData.pin)
+                Controls.ToolTip.visible: containsMouse
+                Controls.ToolTip.delay: 350
+                Controls.ToolTip.text: Accessible.name
+                onClicked: bar.pinTray(ti.modelData.pin)
+            }
+        }
+    }
+    Loader {
+        id: trayFlyout
+        active: false
+        property real centerX: 0
+        sourceComponent: Window {
+            id: trayWin
+            title: "PonieShell Tray"
+            transientParent: null
+            flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
+            color: "transparent"
+            visible: true
+            property bool opened: false
+            property real t: opened ? 1 : 0
+            Behavior on t { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(trayWin.opened ? 420 : 180); easing.type: Easing.BezierSpline; easing.bezierCurve: trayWin.opened ? Look.decel : Look.accel } }
+            width: panel.width + 32; height: panel.height + 32
+            x: Math.round(bar.screenX + Math.max(0, Math.min(bar.screenW - width, trayFlyout.centerX - width / 2)))
+            y: Math.round(bar.screenY + (bar.atBottom ? bar.screenH - bar.gap - bar.barH - height + 8 : bar.gap + bar.barH - 8))
+            function dismiss() {
+                opened = false
+                if (!t) Qt.callLater(unload)
+            }
+            function unload() { if (!opened && !t) trayFlyout.active = false }
+            onTChanged: if (!opened && !t) Qt.callLater(unload)
+            onActiveChanged: if (!active && opened) dismiss()
+            onClosing: dismiss()
+            Component.onCompleted: {
+                opened = true
+                Qt.callLater(function() { if (trayWin.opened) { trayWin.requestActivate(); panel.forceActiveFocus() } })
+            }
+            Item {
+                id: panel
+                x: 16; y: 16 + (bar.atBottom ? 10 : -10) * (1 - trayWin.t)
+                width: icons.width + 16; height: icons.height + 16
+                opacity: Math.min(1, trayWin.t * 1.6)
+                transform: Scale {
+                    origin.x: panel.width / 2; origin.y: bar.atBottom ? panel.height : 0
+                    xScale: 0.86 + 0.14 * trayWin.t; yScale: 0.6 + 0.4 * trayWin.t
+                }
+                Keys.onEscapePressed: trayWin.dismiss()
+                Shadow { anchors.fill: bg; radius: bg.radius; on: Look.shadows && Look.shadowPanels; size: Look.shadowSize * 0.8; strength: Look.shadowStrength }
+                Rectangle { id: bg; anchors.fill: parent; radius: Look.sq ? 0 : 14; color: gp.surface; border.width: 1; border.color: gp.line }
+                Grid {
+                    id: icons
+                    x: 8; y: 8
+                    columns: 5
+                    Repeater { model: bar.trayItems; delegate: TrayButton { grid: true } }
+                }
+            }
+        }
+    }
     Component {
         id: mTray
-        Item {
+        Row {
             readonly property bool shown: bar.trayItems.length > 0
-            width: 0; height: bar.barH
+            height: bar.barH; spacing: 10
+            Item {
+                width: 24; height: bar.barH
+                function toggle() {
+                    if (trayFlyout.active) { trayFlyout.item?.dismiss(); return }
+                    trayFlyout.centerX = mapToItem(bar.contentItem, width / 2, 0).x
+                    isl.closeCards()
+                    popLoader.item?.popup?.close()
+                    trayFlyout.active = true
+                }
+                Accessible.role: Accessible.Button
+                Accessible.name: Tr.t("Tray")
+                Accessible.onPressAction: toggle()
+                MIcon {
+                    anchors.centerIn: parent; size: 20; name: "expand_more"; glyph: "\uf078"; color: bar.fg
+                    rotation: bar.atBottom !== trayFlyout.active ? 180 : 0
+                    Behavior on rotation { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(140) } }
+                }
+                MouseArea {
+                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                    onClicked: parent.toggle()
+                }
+            }
+            Repeater {
+                model: bar.pinnedTray
+                delegate: TrayButton {}
+            }
         }
     }
 
@@ -586,7 +750,20 @@ Window {
         menu.dockSpace = dockSpace ?? -1
         menu.open = true
     }
+    // Explorer keeps Win+N when the Windows listener cannot read history.
+    readonly property bool desktopHistory: nf.shellMode && NotificationBackend.available === true
+        && /^(Meta|Win)\+N$/i.test(ConfigBackend.windowsOverrides?.shortcuts?.notifications ?? "")
+    function desktopCommand(command) {
+        if (command === 1) panel("launcher")
+        else if (command === 2 || command === 3) nf.showSection(command === 3)
+    }
     function panel(name, cx, cy, dockSpace) {
+        if (name === "wallpaper") {
+            if (!ConfigBackend.wallpapers?.pickerEnabled) return
+            const picker = wallpaperPanel.request("WallPicker.qml")
+            if (picker) picker.open = !picker.open
+            return
+        }
         if (name === "notifications") {
             nf.history = !nf.history
             return
@@ -627,6 +804,7 @@ Window {
         }
     }
     PanelLoader { id: launcherPanel; keep: 600000 }
+    PanelLoader { id: wallpaperPanel }
     PanelLoader { id: powerPanel }
     Notifs {
         id: nf

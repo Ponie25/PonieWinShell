@@ -1,4 +1,5 @@
 import QtQuick
+import PonieShell.Backend 1.0
 
 // Settings > Bar layout: drag the modules of the DarkShadow bar between left, center and right,
 // reorder them, group them into pills, or hide them.
@@ -65,7 +66,7 @@ Item {
         return { name: n, icon: i[0], label: I18n.t(i[1]) }
     }
     // Keep deferred modules in the profile without offering inactive controls.
-    function supported(name) { return name !== "tray" }
+    function supported(name) { return name !== "tray" || typeof ActiveWindowBackend.refreshTray === "function" }
     function chips(list) { return list.filter(supported).map(chip) }
     function visibleGroups(zone) { return groupsFor(zone).map(group => group.filter(supported)).filter(group => group.length) }
 

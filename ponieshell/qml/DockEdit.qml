@@ -19,6 +19,7 @@ Window {
     property var dock: null
     property bool open: false
     property var it: null               // the app the menu is about (null: the dock)
+    property bool endFailed: false
     property real mx: 0
     property real my: 0
     // the screen's size (the window is not up yet when the menu is placed: its own size was 0 then, and the menu
@@ -43,6 +44,7 @@ Window {
     function stg(i) { const k = fromBottom ? 10 - i : i; return Math.max(0, Math.min(1, (t - 0.08 - k * 0.04) / 0.5)) }
 
     function menuAt(item, x, y, win) {
+        endFailed = false
         it = item
         // from the dock's window to the screen: the dock sits at an edge, its window in the middle of it
         const e = dock.edge, full = dock.style === "full"
@@ -129,6 +131,14 @@ Window {
                 text: de.vert ? Tr.t("Move down") : Tr.t("Move right"); onPicked: de.dock.move(de.it, 1) }
             MItem { idx: 5; visible: !!(de.it && de.it.tl); sym: "close"; glyph: "\uf00d"; text: Tr.t("Close"); danger: true
                 onPicked: { ActiveWindowBackend.dockAction(de.it.tl.hwnd, true); de.dismiss() } }
+            MItem { idx: 6; visible: !!de.it?.tl?.task; sym: "stop_circle"; glyph: "\uf28d"; danger: true
+                text: de.endFailed ? Tr.t("Could not end task") : Tr.t("End task")
+                onPicked: {
+                    if (!de.open || !de.it?.tl?.task) return
+                    if (ActiveWindowBackend.endTask(de.it.tl.hwnd, de.it.tl.task)) de.dismiss()
+                    else de.endFailed = true
+                }
+            }
             Item { visible: !!de.it; width: parent.width; height: 9
                 Rectangle { anchors.centerIn: parent; width: parent.width - 16; height: 1; color: pal.line } }
             MItem { idx: 9; sym: "settings"; glyph: "\uf013"; text: Tr.t("Dock settings"); onPicked: de.settings() }

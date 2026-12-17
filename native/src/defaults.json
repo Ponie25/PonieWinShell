@@ -390,6 +390,10 @@
     "snip_full": [
       "Capture full screen",
       "Shift+Print"
+    ],
+    "wallpaper": [
+      "Wallpaper picker",
+      "Meta+W"
     ]
   },
   "motion": {

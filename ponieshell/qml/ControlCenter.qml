@@ -44,6 +44,18 @@ Window {
     }
     property bool open: false
     property string tab: "control"
+    property bool atNotifications: false
+    function showSection(notifications) {
+        if (controls.editing) return
+        tab = "control"
+        atNotifications = notifications
+        Qt.callLater(positionSection)
+    }
+    function positionSection() {
+        if (!open || tab !== "control" || controls.editing) return
+        fl.cancelFlick()
+        fl.contentY = atNotifications ? Math.min(notificationHeader.y, Math.max(0, ctl.implicitHeight - fl.height)) : 0
+    }
     property real t: 0
     readonly property bool motionEnabled: Look.motionEnabled
     readonly property real opacityProgress: Math.max(0, Math.min(1, t))
@@ -59,6 +71,7 @@ Window {
     }
     NumberAnimation { id: tabAnim; target: cc; property: "tabT"; duration: Look.motionDuration(520); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph }
     onOpenChanged: {
+        if (!open) atNotifications = false
         panelAnim.stop()
         const target = open ? 1 : 0
         if (motionEnabled) {
@@ -400,6 +413,7 @@ Window {
 
                 // ---- notifications
                 Item {
+                    id: notificationHeader
                     visible: !controls.editing
                     width: parent.width; height: 40
                     Row {

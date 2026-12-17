@@ -1,6 +1,6 @@
 [package]
 name = "ponieshell"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 publish = false
 
@@ -13,6 +13,7 @@ ui-tests = []
 measure = []
 
 [dependencies]
+base64 = "0.22"
 cxx = "1"
 cxx-qt = "=0.10.0"
 cxx-qt-lib = { version = "=0.10.0", features = ["qt_gui", "qt_qml"] }
@@ -27,6 +28,7 @@ unicode-casefold = "0.2"
 regex = "1"
 windows-core = "0.62.2"
 windows = { version = "0.62.2", features = [
+    "Win32_UI_Accessibility", "Win32_System_Ole",
     "Win32_Foundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage",
     "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging",
     "Win32_Graphics_Gdi", "Win32_Storage_FileSystem",
