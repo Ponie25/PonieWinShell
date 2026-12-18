@@ -172,10 +172,17 @@ pub fn request(v: &Value, reply: bool, ms: i32) -> Option<Value> {
                     && v["content"][3] == std::process::id()
             ));
         }
-        if v["type"] != "State" {
-            return None;
-        }
-        let path = PathBuf::from(std::env::var_os("PONIE_TEST_OUTPUT")?).join("state.json");
+        let dir = PathBuf::from(std::env::var_os("PONIE_TEST_OUTPUT")?);
+        let path = match v["type"].as_str()? {
+            "State" => dir.join("state.json"),
+            "GlobalState" => dir.join("global-state.json"),
+            "GenerateStaticConfig" => dir.join("defaults.json"),
+            _ if !reply && dir.join("global-state.json").is_file() => {
+                eprintln!("Fixture command {v}");
+                return Some(Value::Null);
+            }
+            _ => return None,
+        };
         return serde_json::from_slice(&std::fs::read(path).ok()?).ok();
     }
     exchange(&endpoint(), v, reply, ms)

@@ -122,14 +122,18 @@ impl Drop for Preview {
     }
 }
 impl Preview {
-    fn attach(dest: usize, id: i32) -> Option<Self> {
+    fn attach(dest: usize, id: i32, exe: &Value) -> Option<Self> {
         let pid = win::pid(hwnd(id));
         if pid == 0 {
             return None;
         }
         let mut handle = 0;
-        unsafe {
-            DwmRegisterThumbnail(dest as _, hwnd(id) as _, &mut handle);
+        // Keep the selectable HWND and its PID, but never ask DWM for a
+        // live Genshin surface (including a cloaked game on another workspace).
+        if !komorebi::genshin(exe) {
+            unsafe {
+                DwmRegisterThumbnail(dest as _, hwnd(id) as _, &mut handle);
+            }
             #[cfg(any(feature = "ui-tests", feature = "measure"))]
             eprintln!("DWM attached {}", handle != 0);
         }
@@ -232,7 +236,7 @@ impl Snapshot {
 }
 
 // Older Komorebi versions can still append a spare without compaction.
-fn ensure_spare(data: &Value) -> Option<()> {
+pub(crate) fn ensure_spare(data: &Value) -> Option<()> {
     let (monitor, m) = komorebi::focused_monitor(data)?;
     let state = komorebi::parse(data);
     if state.spare() <= state.total {
@@ -397,10 +401,12 @@ impl ffi::Wm {
         }
         let tick = self.tick.wrapping_add(1);
         self.as_mut().rust_mut().state = state.clone();
-        self.as_mut().set_focused_id(state.focused);
         self.as_mut().set_total_workspaces(state.total);
         self.as_mut().set_tiled(state.tiled);
+        // WsStrip.place() checks fi < count on the focusedId change.
+        // Publish maxWs and occupancy first, even when a spare just became active.
         self.as_mut().set_tick(tick);
+        self.as_mut().set_focused_id(state.focused);
         self.state_changed();
     }
     fn start(mut self: Pin<&mut Self>) {
@@ -477,11 +483,12 @@ impl ffi::Wm {
     }
     fn refresh(self: Pin<&mut Self>) {
         let thread = self.qt_thread();
+        let tick = self.tick;
         self.rust_mut().worker.submit(move || {
             if let Some(data) = ipc::request(&json!({"type":"State","content":null}), true, 1000) {
                 let next = komorebi::parse(&data);
                 let _ = thread.queue(move |s| {
-                    if s.running {
+                    if s.running && s.tick == tick {
                         s.apply(next)
                     }
                 });
@@ -519,6 +526,7 @@ impl ffi::Wm {
     }
     fn request_overview(mut self: Pin<&mut Self>, refresh: bool) {
         let serial = self.serial.wrapping_add(1);
+        let tick = self.tick;
         self.as_mut().rust_mut().serial = serial;
         let thread = self.qt_thread();
         if !self.as_mut().rust_mut().worker.submit(move || {
@@ -527,6 +535,13 @@ impl ffi::Wm {
             let _ = thread.queue(move |mut s| {
                 if s.serial != serial {
                     return;
+                }
+                // A subscription update can overtake this worker's State reply.
+                // Never roll the bar back to the earlier focus.
+                if let Some(snapshot) = &next {
+                    if s.tick == tick {
+                        s.as_mut().apply(snapshot.state.clone());
+                    }
                 }
                 s.as_mut().rust_mut().snapshot = next;
                 s.overview_ready(refresh)
@@ -545,7 +560,6 @@ impl ffi::Wm {
         }
         self.as_mut().rust_mut().previews.clear();
         self.as_mut().rust_mut().serial = self.serial.wrapping_add(1);
-        self.as_mut().apply(next.state);
         let wallpaper = format!(
             "image://frozen/wallpaper/{}-{}",
             ffi::windowGeometry(window),
@@ -557,7 +571,7 @@ impl ffi::Wm {
                 let Some(id) = tile["hwnd"].as_i64().map(|id| id as i32) else {
                     return false;
                 };
-                if let Some(p) = Preview::attach(dest, id) {
+                if let Some(p) = Preview::attach(dest, id, &tile["cls"]) {
                     s.previews.insert(id, p);
                     true
                 } else {
@@ -742,7 +756,7 @@ mod dwm_tests {
         let src = Hidden::new();
         let id = src.0 as usize as i32;
         for _ in 0..100 {
-            let mut thumb = Preview::attach(dest.0 as usize, id).unwrap();
+            let mut thumb = Preview::attach(dest.0 as usize, id, &Value::Null).unwrap();
             assert_ne!(thumb.handle, 0);
             assert_eq!(thumb.pid, std::process::id());
             let rect = Some((-80, 25, 320, 240, 128));
@@ -759,6 +773,17 @@ mod dwm_tests {
             );
         }
         drop(src);
-        assert!(Preview::attach(dest.0 as usize, id).is_none());
+        assert!(Preview::attach(dest.0 as usize, id, &Value::Null).is_none());
+    }
+    #[test]
+    fn game_keeps_selection_without_registering_a_thumbnail() {
+        let dest = Hidden::new();
+        let src = Hidden::new();
+        let id = src.0 as usize as i32;
+        let mut p = Preview::attach(dest.0 as usize, id, &json!("GENSHINIMPACT.EXE")).unwrap();
+        assert_eq!(p.pid, std::process::id());
+        assert_eq!(p.handle, 0);
+        p.place(Some((0, 0, 640, 480, 255)));
+        assert_eq!(p.last, None);
     }
 }

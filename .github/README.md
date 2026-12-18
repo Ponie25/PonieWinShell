@@ -29,7 +29,7 @@
 
 **Đã cài bằng Setup** · Mở **Settings → Update Center**, lưu công việc và dừng quay hoặc xuất video. Bấm **Update now** rồi xác nhận UAC bằng tài khoản đã cài. Setup cập nhật cả PonieShell, FFmpeg, Komorebi và AutoHotkey. Quá trình build có thể mất vài phút.
 
-- Setup kiểm tra chủ sở hữu, thư mục cài và hai tác vụ khởi động. Sau khi build thành công, Setup sao lưu bản cũ cạnh hai thư mục cài, giữ `komorebi.json`, hồ sơ rice và tác vụ High, rồi cập nhật shell, Komorebi và AHK. Nếu đã sửa phím riêng, đối chiếu `niri-hotkeys.ahk` với bản sao lưu.
+- Setup kiểm tra chủ sở hữu, thư mục cài và hai tác vụ khởi động. Sau khi build thành công, Setup sao lưu bản cũ cạnh hai thư mục cài, giữ `komorebi.json` đã tùy chỉnh, hồ sơ rice và tác vụ High, rồi cập nhật shell, Komorebi và AHK. Nếu đã sửa phím riêng, đối chiếu `niri-hotkeys.ahk` với bản sao lưu.
 - Từ 1.1.0, 1.2.0 và 1.3.0, lần chuyển tiếp tải ZIP trước. Hãy để Update Center tự mở lại và tải tiếp Setup cùng phiên bản. Nếu hủy UAC hoặc mất mạng, hãy bấm **Check for updates** rồi **Update now** để hoàn tất phần còn thiếu.
 - Từ 1.3.1, bản cài bằng Setup tải thẳng bộ cài. Nếu kiểm tra chủ sở hữu hoặc tác vụ thất bại, xem nhật ký ở bên dưới. Có thể [tải Setup mới nhất](https://github.com/Ponie25/PonieWinShell/releases/latest/download/Setup.exe) để chạy thủ công.
 
@@ -48,6 +48,13 @@
 Tải `PonieWinShell-X.Y.Z-windows-x64.zip` từ [Releases](https://github.com/Ponie25/PonieWinShell/releases). Giải nén vào thư mục riêng có quyền ghi. Chạy `PonieShell.exe shell` bằng quyền thường và `PonieShell.exe ui` để mở Settings. ZIP gồm shell và FFmpeg. Bạn cần bản Komorebi tương thích cho Scrolling và các thao tác trong Overview.
 
 </details>
+
+### Điểm mới trong 1.4.0
+
+- **Settings → Desktop → Komorebi** có 5 nhóm chỉnh bố cục, viền, màu viền, thanh thẻ và chuyển động. Số cột chỉ áp dụng cho workspace Scrolling đang chọn. Các thay đổi khác lưu trong `windows-tools.json` thuộc hồ sơ rice.
+- **Win + kéo chuột trái** trên cửa sổ xếp ô để xem vị trí thả. Đưa con trỏ tới giữa mép trên hoặc dưới của cửa sổ đích để xếp chung cột, hoặc mép trái và phải để tách cột.
+- **Gaming** dùng workspace nổi tạm thời cho HoYoPlay và Genshin. Setup cập nhật quy tắc của cấu hình mặc định cũ. Nếu đã sửa cấu hình, hãy đối chiếu các quy tắc trong [preset mới](../native/tools/installer/komorebi.json). Giữ đường dẫn ứng dụng của máy.
+- Thao tác kéo mới cần cả Komorebi và AutoHotkey đi kèm Setup 1.4.0. Bản ZIP chỉ cập nhật shell và công cụ đi kèm, giữ nguyên trình quản lý cửa sổ riêng.
 
 <a id="features"></a>
 ## Tính năng
@@ -121,9 +128,9 @@ Script tải và kiểm tra FFmpeg tự động. Có thể truyền `-FFmpegArch
 
 Để tạo thêm gói `PonieWinShell-X.Y.Z-delta-x64.zip`, truyền `-DeltaBase $base0,$base1` cho `package.ps1` với các thư mục giải nén từ ZIP chính thức đã kiểm tra. Gói chỉ dùng lại các tệp giống hệt nhau ở mọi thư mục gốc và bản mới. Đăng gói delta cùng ZIP đầy đủ. Kiểm tra các tệp sau khi dựng lại có SHA-256 khớp ZIP đầy đủ và thử trường hợp tệp cũ bị sửa.
 
-### Đóng gói Setup 1.3.2
+### Đóng gói Setup 1.4.0
 
-Dùng Inno Setup 6.7.3, tải hai tệp `PonieWinShell-1.3.2-windows-x64.zip` và `komorebi-source.zip` từ bản phát hành 1.3.2 vào cùng thư mục. Script xác minh hai mã SHA-256 trước khi đóng gói. Khi nâng phiên bản, cập nhật tên và mã băm trong `package-setup.ps1`, danh sách phiên bản và giới hạn nâng cấp trong `startup.ps1`. Đăng cả `Setup.exe` và ZIP trong cùng bản phát hành.
+Dùng Inno Setup 6.7.3, tải hai tệp `PonieWinShell-1.4.0-windows-x64.zip` và `komorebi-source.zip` từ bản phát hành 1.4.0 vào cùng thư mục. Script xác minh hai mã SHA-256 trước khi đóng gói. Khi nâng phiên bản, cập nhật tên và mã băm trong `package-setup.ps1`, danh sách phiên bản và giới hạn nâng cấp trong `startup.ps1`. Đăng cả `Setup.exe` và ZIP trong cùng bản phát hành.
 
 ```powershell
 .\native\tools\installer\package-setup.ps1 -Assets C:\Build\Assets
@@ -135,6 +142,6 @@ Thêm `-Smoke` để tạo `Smoke.exe` cài thử vào thư mục tạm, kiểm 
 ## Nguồn và giấy phép
 
 - [PonieShadowShell](https://github.com/Ponie25/PonieShadowShell/tree/f311fd2) của Ponie25 dựa trên [DarkShadowShell](https://github.com/shadowww-dev/DarkShadowShell). Xem [giấy phép nguồn](../PonieBar/LICENSE-PonieShadowShell.txt) và [ghi chú về Qt](../native/tools/licenses/Qt.txt).
-- [Komorebi tùy chỉnh](https://github.com/Ponie25/PonieWinShell/releases/download/v1.3.1/komorebi-source.zip) dựa trên [72aa4c97](https://github.com/LGUG2Z/komorebi/tree/72aa4c97ade72b802a008bdba4bf59cca04df665), dùng [cấu hình ứng dụng](https://github.com/LGUG2Z/komorebi-application-specific-configuration/tree/eeade178136050c3c7b5447e3644995e00446867) của LGUG2Z và tắt tính năng Git của shadow-rs khi build. [Giấy phép Komorebi](https://github.com/LGUG2Z/komorebi/blob/72aa4c97ade72b802a008bdba4bf59cca04df665/LICENSE.md) áp dụng riêng cho thành phần này.
-- [FFmpeg 9.0.2](https://www.gyan.dev/ffmpeg/builds/) chạy riêng theo GPLv3. Xem [thông tin bản build](../native/tools/licenses/FFmpeg.txt) và [mã nguồn FFmpeg](https://github.com/Ponie25/PonieWinShell/releases/download/v1.3.1/ffmpeg-9.0.2.tar.xz).
+- [Komorebi tùy chỉnh](https://github.com/Ponie25/PonieWinShell/releases/download/v1.4.0/komorebi-source.zip) dựa trên [72aa4c97](https://github.com/LGUG2Z/komorebi/tree/72aa4c97ade72b802a008bdba4bf59cca04df665), dùng [cấu hình ứng dụng](https://github.com/LGUG2Z/komorebi-application-specific-configuration/tree/eeade178136050c3c7b5447e3644995e00446867) của LGUG2Z và tắt tính năng Git của shadow-rs khi build. [Giấy phép Komorebi](https://github.com/LGUG2Z/komorebi/blob/72aa4c97ade72b802a008bdba4bf59cca04df665/LICENSE.md) áp dụng riêng cho thành phần này.
+- [FFmpeg 9.0.2](https://www.gyan.dev/ffmpeg/builds/) chạy riêng theo GPLv3. Xem [thông tin bản build](../native/tools/licenses/FFmpeg.txt) và [mã nguồn FFmpeg](https://github.com/Ponie25/PonieWinShell/releases/download/v1.4.0/ffmpeg-9.0.2.tar.xz).
 - Phím tắt dùng [AutoHotkey v2.0.34](https://github.com/AutoHotkey/AutoHotkey/releases/tag/v2.0.34). Ảnh bìa là minh họa dựa trên giao diện Windows của PonieWinShell.

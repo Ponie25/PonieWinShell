@@ -98,17 +98,57 @@
   ],
   "window_handling_behaviour": "Async",
   "manage_rules": [
-    {
-      "kind": "Exe",
-      "id": "GenshinImpact.exe",
-      "matching_strategy": "Equals"
-    }
+    [
+      {
+        "kind": "Exe",
+        "id": "GenshinImpact.exe",
+        "matching_strategy": "Equals"
+      },
+      {
+        "kind": "Class",
+        "id": "UnityWndClass",
+        "matching_strategy": "Equals"
+      }
+    ]
   ],
   "floating_applications": [
-    {
-      "kind": "Exe",
-      "id": "GenshinImpact.exe",
-      "matching_strategy": "Equals"
-    }
+    [
+      {
+        "kind": "Exe",
+        "id": "GenshinImpact.exe",
+        "matching_strategy": "Equals"
+      },
+      {
+        "kind": "Class",
+        "id": "UnityWndClass",
+        "matching_strategy": "Equals"
+      }
+    ],
+    [
+      {
+        "kind": "Exe",
+        "id": "HYP.exe",
+        "matching_strategy": "Equals"
+      },
+      {
+        "kind": "Title",
+        "id": "HoYoPlay",
+        "matching_strategy": "Equals"
+      }
+    ]
+  ],
+  "tray_and_multi_window_applications": [
+    [
+      {
+        "kind": "Exe",
+        "id": "HYP.exe",
+        "matching_strategy": "Equals"
+      },
+      {
+        "kind": "Title",
+        "id": "HoYoPlay",
+        "matching_strategy": "Equals"
+      }
+    ]
   ]
 }

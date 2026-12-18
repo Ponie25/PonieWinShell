@@ -687,6 +687,7 @@ DragWindow() {
         return
     draggingWindow := true
     started := false
+    hint := 0
     try {
         SetWinDelay 0
         WinActivate hwnd
@@ -710,6 +711,10 @@ DragWindow() {
                         Sleep 8
                     continue
                 }
+                ; niri InsertHint default fill. Only Komorebi can show it, for a tiled move.
+                hint := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x08080020", "PonieShell InsertHint " hwnd)
+                hint.BackColor := "7FC8FF"
+                DllCall("SetLayeredWindowAttributes", "Ptr", hint.Hwnd, "UInt", 0, "UChar", 128, "UInt", 2)
                 DllCall("NotifyWinEvent", "UInt", 0x000A, "Ptr", hwnd, "Int", 0, "Int", 0)
                 started := true
                 Sleep 25
@@ -723,6 +728,8 @@ DragWindow() {
     } finally {
         if started && WinExist(hwnd)
             DllCall("NotifyWinEvent", "UInt", 0x000B, "Ptr", hwnd, "Int", 0, "Int", 0)
+        if hint
+            hint.Destroy()
         draggingWindow := false
     }
 }

@@ -117,16 +117,23 @@ pub(crate) fn members(ws: &Value) -> impl Iterator<Item = &Value> {
         .chain(floating(ws))
 }
 
+pub(crate) fn genshin(exe: &Value) -> bool {
+    exe.as_str()
+        .is_some_and(|exe| exe.eq_ignore_ascii_case("GenshinImpact.exe"))
+}
+
+pub(crate) fn gaming_workspace(spaces: &[Value]) -> Option<usize> {
+    // Named workspaces survive CleanUpWorkspaces, their indices do not.
+    spaces
+        .iter()
+        .position(|ws| ws["name"] == "Gaming" && ws["tile"] == false)
+}
+
 pub fn game(data: &Value) -> Option<usize> {
     let (_, m) = focused_monitor(data)?;
     let ring = &m["workspaces"];
     let ws = elements(ring).get(index(ring) as usize)?;
-    let w = members(ws).find(|w| {
-        w["class"] == "UnityWndClass"
-            && w["exe"]
-                .as_str()
-                .is_some_and(|exe| exe.eq_ignore_ascii_case("GenshinImpact.exe"))
-    })?;
+    let w = members(ws).find(|w| w["class"] == "UnityWndClass" && genshin(&w["exe"]))?;
     Some(w["hwnd"].as_u64()? as usize)
 }
 
@@ -147,6 +154,13 @@ pub fn isolation(data: &Value, id: usize) -> Option<(usize, usize)> {
     let ring = &m["workspaces"];
     let src = usize::try_from(index(ring)).ok()?;
     let ws = elements(ring).get(src)?;
+    // The fullscreen hook can see only a class name for an elevated game.
+    // Do not let that second path move it out of the named workspace.
+    if let Some(gaming) = gaming_workspace(elements(ring)) {
+        if gaming == src || game(data) == Some(id) {
+            return None;
+        }
+    }
     if !ws["monocle_container"].is_null() || !ws["maximized_window"].is_null() {
         return None;
     }
@@ -289,6 +303,10 @@ mod tests {
         assert_eq!(isolation(&data, 17), Some((0, 3)));
         assert_eq!(isolation(&data, 12), Some((0, 3)));
         assert_eq!(isolation(&data, 99), None);
+        data["monitors"]["elements"][0]["workspaces"]["elements"][1] =
+            json!({"name":"Gaming","tile":false});
+        assert_eq!(isolation(&data, 17), None);
+        assert_eq!(isolation(&data, 12), Some((0, 3)));
         let ring = &mut data["monitors"]["elements"][0]["workspaces"];
         ring["elements"][1] = json!({"floating_windows":[game_window]});
         ring["focused"] = json!(1);

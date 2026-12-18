@@ -744,11 +744,23 @@ impl ffi::Config {
     fn save_tool(mut self: Pin<&mut Self>, key: &QString, raw: &QString) -> bool {
         use cxx_qt::Threading;
         let key = key.to_string();
+        if key == "columns" {
+            let Ok(request) = serde_json::from_str(&raw.to_string()) else { return false };
+            self.as_mut().set_tool_error(QString::default());
+            let thread = self.qt_thread();
+            let queued = self.as_mut().rust_mut().layout_worker.submit(move || {
+                if !crate::workspace_tools::set_columns(&request) {
+                    let _ = thread.queue(|s| s.set_tool_error(QString::from("Refresh and try again on a tiled workspace")));
+                }
+            });
+            self.refresh_layout();
+            return queued;
+        }
         match crate::workspace_tools::save(&self.store.root,&key,&raw.to_string()) {
             Ok(data) => {
                 self.as_mut().set_tool_error(QString::default());
                 self.as_mut().set_tools(map(&data));
-                if matches!(key.as_str(),"gaps"|"border"|"opacity") {
+                if !matches!(key.as_str(),"rules"|"isolate"|"record") {
                     let thread = self.qt_thread();
                     self.as_mut().rust_mut().layout_worker.submit(move || {
                         if !crate::workspace_tools::apply_layout(&data, Some(&key)) {

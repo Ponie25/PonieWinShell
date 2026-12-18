@@ -60,7 +60,7 @@ function Remove-OwnedStartup($indexes) {
 }
 
 function Test-OwnedUpgrade($tasks, $version) {
-    if ($version -notin '1.1.0','1.2.0','1.3.0','1.3.1','1.3.2' -or $tasks.Count -ne 2) { return $false }
+    if ($version -notin '1.1.0','1.2.0','1.3.0','1.3.1','1.3.2','1.4.0' -or $tasks.Count -ne 2) { return $false }
     foreach ($i in 0,1) {
         $item = @($tasks | Where-Object Name -eq $names[$i])
         if ($item.Count -ne 1) { return $false }
@@ -106,7 +106,7 @@ function Confirm-Installation {
     if ((Get-InstalledProcess "$Shell\tools\ffmpeg.exe") -or (Get-InstalledProcess "$env:LOCALAPPDATA\PonieShell\tools\ffmpeg.exe")) {
         throw 'Finish recording or exporting before upgrading.'
     }
-    if ([version](Get-Content -LiteralPath "$Shell\VERSION" -Raw).Trim() -gt [version]'1.3.2') {
+    if ([version](Get-Content -LiteralPath "$Shell\VERSION" -Raw).Trim() -gt [version]'1.4.0') {
         throw 'A newer shell is already installed.'
     }
     return $true
@@ -193,8 +193,17 @@ try {
             Restore-Installation $stamp
             exit 0
         }
-        # Keep the user's layout. The previous hotkeys remain in the backup.
-        Copy-Item -LiteralPath "$Root-backup-$stamp\Komorebi\komorebi.json" -Destination "$wm\komorebi.json" -Force
+        # Only replace an untouched legacy Setup preset. Reconstruct it from
+        # the new one using the same Windows PowerShell serializer as build-wm.
+        $previous = "$Root-backup-$stamp\Komorebi\komorebi.json"
+        $preset = [IO.File]::ReadAllText("$wm\komorebi.json") | ConvertFrom-Json
+        $preset.PSObject.Properties.Remove('tray_and_multi_window_applications')
+        $legacy = @([ordered]@{kind='Exe'; id='GenshinImpact.exe'; matching_strategy='Equals'})
+        $preset.manage_rules = $legacy
+        $preset.floating_applications = $legacy
+        if ([IO.File]::ReadAllText($previous).Trim() -cne ($preset | ConvertTo-Json -Depth 32).Trim()) {
+            Copy-Item -LiteralPath $previous -Destination "$wm\komorebi.json" -Force
+        }
     }
     if ($Mode -eq 'Restore') { exit 0 }
     if ($RequireUpgrade -and $Mode -eq 'Install' -and !$upgrading) {
