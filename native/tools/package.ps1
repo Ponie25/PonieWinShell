@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory)][string]$Destination,
     [Parameter(Mandatory)][string]$CrtDirectory,
-    [string]$FFmpegArchive
+    [string]$FFmpegArchive,
+    [string[]]$DeltaBase
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot\..\..").Path
@@ -65,6 +66,37 @@ try {
     $version=(cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
     [IO.File]::WriteAllText("$dist\VERSION",$version)
     [IO.Compression.ZipFile]::CreateFromDirectory($dist,"$dist.zip",[IO.Compression.CompressionLevel]::Optimal,$true)
+    if ($DeltaBase) {
+        # Only omit files identical in every supplied extracted release.
+        $folder="PonieWinShell-$version-windows-x64"
+        if ([IO.Path]::GetFileName($dist) -ne $folder) { throw "Use $folder for delta builds" }
+        $bases=foreach ($base in $DeltaBase) { (Resolve-Path -LiteralPath $base).Path }
+        $delta=Join-Path (Split-Path -Parent $dist) "PonieWinShell-$version-delta-x64.zip"
+        $zip=[IO.Compression.ZipFile]::Open($delta,[IO.Compression.ZipArchiveMode]::Create)
+        try {
+            $reuse=[Text.StringBuilder]::new()
+            foreach ($file in [IO.Directory]::EnumerateFiles($dist,'*','AllDirectories')) {
+                $rel=$file.Substring($dist.Length+1)
+                $hash=(Get-FileHash -LiteralPath $file).Hash
+                $same=$true
+                foreach ($base in $bases) {
+                    $old=Join-Path $base $rel
+                    if (![IO.File]::Exists($old) -or (Get-FileHash -LiteralPath $old).Hash -ne $hash) {
+                        $same=$false
+                        break
+                    }
+                }
+                if ($same) {
+                    [void]$reuse.AppendLine("$hash  $rel")
+                } else {
+                    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$file,"$folder/"+$rel.Replace('\','/'))
+                }
+            }
+            $writer=[IO.StreamWriter]::new($zip.CreateEntry("$folder/reuse.sha256").Open())
+            try { $writer.Write($reuse.ToString()) } finally { $writer.Dispose() }
+        } finally { $zip.Dispose() }
+        Get-FileHash -LiteralPath $delta
+    }
     Get-FileHash -LiteralPath "$dist\PonieShell.exe","$dist.zip" | Format-List
 } finally {
     Pop-Location

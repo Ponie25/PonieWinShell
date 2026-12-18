@@ -97,6 +97,7 @@ Bấm riêng **Win trái hoặc phải** không mở menu khi PonieShell quản 
 - `PonieShell.exe ui --page care` mở **System → Care**. Bộ nhớ là working set. CPU đo trong một giây, 100% ứng với một bộ xử lý logic. Số liệu bao gồm cả Settings và được lấy lại mỗi 5 giây khi trang hiện. Komorebi và AHK chạy riêng.
 - `PonieShell.exe ui --page update` mở **Update Center**. Bản mặc định kiểm tra GitHub sau 45 giây rồi mỗi ngày. Tắt **Check for updates** trong **Language & region** để chỉ kiểm tra khi bấm nút.
 - **Update now** kiểm tra kích thước và SHA-256 của tệp từ bản phát hành ổn định trên GitHub. Chỉ bộ cài đã qua kiểm tra mới yêu cầu UAC. Bộ cài chưa ký Authenticode. Cập nhật cần Windows PowerShell 5.1 và curl.exe của Windows.
+- **Cập nhật nhanh cho bản ZIP** · Từ phiên bản đang chạy 1.3.2, Update Center ưu tiên gói delta nếu dung lượng nhỏ hơn ZIP đầy đủ. Trình cập nhật tải tệp thay đổi, sao chép tệp dùng lại vào thư mục tạm và kiểm tra SHA-256 trước khi khởi động lại. Nếu thiếu tệp, sai mã băm hoặc không tải được delta, trình cập nhật tự dùng ZIP đầy đủ. Khi cài thủ công, luôn chọn ZIP có đuôi `-windows-x64.zip`.
 - **Bản ZIP và cài thủ công** chỉ cập nhật shell và FFmpeg, giữ nguyên Komorebi, AutoHotkey và startup riêng. Shell khởi động lại và giữ bản trước cạnh thư mục cài trong `PonieWinShell-backup-…`. Nếu tiến trình mới thoát trong 5 giây đầu, trình cập nhật khôi phục thư mục cũ. Nhật ký nằm ở `%LOCALAPPDATA%\PonieShell\update.log`. Để quay lại thủ công, thoát shell, đổi tên thư mục hiện tại rồi trả thư mục sao lưu về tên ban đầu.
 
 <a id="build"></a>
@@ -118,9 +119,11 @@ Khi phát hành, tăng phiên bản trong `native/Cargo.toml`, cập nhật `Car
 
 Script tải và kiểm tra FFmpeg tự động. Có thể truyền `-FFmpegArchive` với đường dẫn đến `ffmpeg-9.0.2-essentials_build.zip` đã tải sẵn.
 
-### Đóng gói Setup 1.3.1
+Để tạo thêm gói `PonieWinShell-X.Y.Z-delta-x64.zip`, truyền `-DeltaBase $base0,$base1` cho `package.ps1` với các thư mục giải nén từ ZIP chính thức đã kiểm tra. Gói chỉ dùng lại các tệp giống hệt nhau ở mọi thư mục gốc và bản mới. Đăng gói delta cùng ZIP đầy đủ. Kiểm tra các tệp sau khi dựng lại có SHA-256 khớp ZIP đầy đủ và thử trường hợp tệp cũ bị sửa.
 
-Dùng Inno Setup 6.7.3, tải hai tệp `PonieWinShell-1.3.1-windows-x64.zip` và `komorebi-source.zip` từ bản phát hành 1.3.1 vào cùng thư mục. Script xác minh hai mã SHA-256 trước khi đóng gói. Khi nâng phiên bản, cập nhật tên và mã băm trong `package-setup.ps1`, danh sách phiên bản và giới hạn nâng cấp trong `startup.ps1`. Đăng cả `Setup.exe` và ZIP trong cùng bản phát hành.
+### Đóng gói Setup 1.3.2
+
+Dùng Inno Setup 6.7.3, tải hai tệp `PonieWinShell-1.3.2-windows-x64.zip` và `komorebi-source.zip` từ bản phát hành 1.3.2 vào cùng thư mục. Script xác minh hai mã SHA-256 trước khi đóng gói. Khi nâng phiên bản, cập nhật tên và mã băm trong `package-setup.ps1`, danh sách phiên bản và giới hạn nâng cấp trong `startup.ps1`. Đăng cả `Setup.exe` và ZIP trong cùng bản phát hành.
 
 ```powershell
 .\native\tools\installer\package-setup.ps1 -Assets C:\Build\Assets

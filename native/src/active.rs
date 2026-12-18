@@ -5,7 +5,7 @@ use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QVariant};
 use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
-use std::{cell::Cell, collections::HashMap, path::Path, pin::Pin, ptr::null_mut};
+use std::{cell::Cell, collections::HashMap, path::Path, pin::Pin, ptr::null_mut, time::Instant};
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
@@ -229,7 +229,7 @@ fn task_key(handle: HANDLE, pid: u32) -> Option<String> {
 }
 
 fn terminate_task(owners: &Owners, id: usize, key: &str) -> bool {
-    let Some(&pid) = owners.get(&id) else {
+    let Some(&DockWindow { pid, .. }) = owners.get(&id) else {
         return false;
     };
     if key.is_empty() || pid == 0 || pid == std::process::id() || win::pid(id) != pid {
@@ -353,7 +353,37 @@ fn focus() -> Option<Focus> {
     };
     (win::foreground() == Some((id, pid))).then_some(result)
 }
-type Owners = HashMap<usize, u32>;
+#[derive(Default)]
+struct DockWindow {
+    pid: u32,
+    app: String,
+    last_focus: Option<Instant>,
+}
+type Owners = HashMap<usize, DockWindow>;
+
+// rice-win dock (f311fd2): the focused member wins, then minimized, then most recent.
+fn dock_target(
+    owners: &Owners,
+    app: &str,
+    foreground: usize,
+    state: impl Fn(usize, u32) -> Option<bool>,
+) -> Option<(usize, bool)> {
+    owners
+        .iter()
+        .filter(|(_, window)| window.app == app)
+        .filter_map(|(&id, window)| {
+            let minimized = state(id, window.pid)?;
+            Some((
+                id == foreground && !minimized,
+                minimized,
+                window.last_focus,
+                id,
+            ))
+        })
+        .max()
+        .map(|(_, minimized, _, id)| (id, minimized))
+}
+
 fn list() -> (Owners, Value) {
     unsafe extern "system" fn collect(hwnd: HWND, ctx: isize) -> i32 {
         let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
@@ -390,7 +420,14 @@ fn list() -> (Owners, Value) {
         if win::pid(id) != pid {
             continue;
         }
-        owners.insert(id, pid);
+        owners.insert(
+            id,
+            DockWindow {
+                pid,
+                app: app.clone(),
+                last_focus: (id == foreground).then(Instant::now),
+            },
+        );
         rows.push(
             json!({"hwnd":id,"title":title,"appId":app,"activated":id==foreground,"icon":icon,"task":task}),
         );
@@ -553,7 +590,16 @@ impl ffi::ActiveWindow {
                     return;
                 }
                 s.as_mut().rust_mut().fullscreen_owners = fullscreen;
-                if let Some((owners, data)) = windows.filter(|_| s.dock != 0) {
+                if let Some((mut owners, data)) = windows.filter(|_| s.dock != 0) {
+                    for (id, window) in &mut owners {
+                        if window.last_focus.is_none() {
+                            window.last_focus = s
+                                .owners
+                                .get(id)
+                                .filter(|old| old.pid == window.pid && old.app == window.app)
+                                .and_then(|old| old.last_focus);
+                        }
+                    }
                     s.as_mut().rust_mut().owners = owners;
                     s.as_mut()
                         .set_windows(crate::config::ffi::mapFromJson(&QString::from(
@@ -595,19 +641,33 @@ impl ffi::ActiveWindow {
     }
     fn dock_action(&self, hwnd: i32, close: bool) {
         let id = hwnd as u32 as usize;
-        if !self
+        let Some(window) = self
             .owners
             .get(&id)
-            .is_some_and(|&p| p != 0 && p == win::pid(id))
-        {
+            .filter(|w| w.pid != 0 && w.pid == win::pid(id))
+        else {
             return;
-        }
+        };
         unsafe {
-            let hwnd = id as HWND;
             if close {
-                PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                PostMessageW(id as HWND, WM_CLOSE, 0, 0);
+                return;
+            }
+            // The debounced QML snapshot can lag behind a second click.
+            let foreground = GetForegroundWindow() as usize;
+            let Some((target, minimized)) =
+                dock_target(&self.owners, &window.app, foreground, |id, pid| {
+                    (win::pid(id) == pid && IsWindowVisible(id as HWND) != 0)
+                        .then(|| IsIconic(id as HWND) != 0)
+                })
+            else {
+                return;
+            };
+            let hwnd = target as HWND;
+            if target == foreground && !minimized {
+                ShowWindowAsync(hwnd, SW_MINIMIZE);
             } else {
-                if IsIconic(hwnd) != 0 {
+                if minimized {
                     ShowWindowAsync(hwnd, SW_RESTORE);
                 }
                 SetForegroundWindow(hwnd);
@@ -625,8 +685,34 @@ mod tests {
         assert!(!task_allowed(123, "ApplicationFrameHost.exe"));
         assert!(task_allowed(123, "app.exe"));
         assert!(!terminate_task(&Owners::new(), 0, "missing"));
-        assert!(!terminate_task(&Owners::from([(0, 123)]), 0, "stale"));
+        let stale = DockWindow {
+            pid: 123,
+            ..Default::default()
+        };
+        assert!(!terminate_task(&Owners::from([(0, stale)]), 0, "stale"));
         assert!(process_info(std::process::id(), true).2.is_empty());
+    }
+    #[test]
+    fn dock_prefers_focused_then_minimized_then_recent_in_same_app() {
+        let window = |app: &str, last_focus| DockWindow {
+            pid: 123,
+            app: app.into(),
+            last_focus,
+        };
+        let owners = Owners::from([
+            (1, window("a", Some(Instant::now()))),
+            (2, window("a", None)),
+            (3, window("b", None)),
+        ]);
+        let pick = |fg, minimized: &[usize]| {
+            dock_target(&owners, "a", fg, |id, _| Some(minimized.contains(&id)))
+        };
+        assert_eq!(pick(2, &[1]), Some((2, false)));
+        assert_eq!(pick(3, &[2]), Some((2, true)));
+        assert_eq!(pick(3, &[1, 2]), Some((1, true)));
+        assert_eq!(pick(3, &[]), Some((1, false)));
+        assert_eq!(pick(1, &[1]), Some((1, true)));
+        assert_eq!(dock_target(&owners, "a", 1, |_, _| None), None);
     }
     #[test]
     fn disposed_window_and_own_identity() {

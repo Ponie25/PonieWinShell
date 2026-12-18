@@ -47,6 +47,7 @@ pub struct Release {
     news: Vec<String>,
     digest: String,
     size: u64,
+    delta: Option<(String, u64)>,
     pub setup: Option<String>,
 }
 fn version(s: &str) -> Option<[u32; 3]> {
@@ -171,22 +172,34 @@ impl Release {
         } else {
             format!("PonieWinShell-{latest}-windows-x64.zip")
         };
-        let asset = data["assets"]
-            .as_array()
-            .and_then(|a| {
-                a.iter()
-                    .find(|v| v["name"] == name && v["state"] == "uploaded")
-            })
-            .ok_or("Missing Windows x64 package")?;
-        let size = asset["size"]
-            .as_u64()
-            .filter(|n| (1..=LIMIT).contains(n))
-            .ok_or("Invalid package size")?;
-        let digest = asset["digest"]
-            .as_str()
-            .and_then(|s| s.strip_prefix("sha256:"))
-            .filter(|d| d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit()))
-            .ok_or("Missing SHA-256 digest")?;
+        let package = |name: &str| {
+            let asset = data["assets"]
+                .as_array()
+                .and_then(|a| {
+                    a.iter()
+                        .find(|v| v["name"] == name && v["state"] == "uploaded")
+                })
+                .ok_or("Missing Windows x64 package")?;
+            let size = asset["size"]
+                .as_u64()
+                .filter(|n| (1..=LIMIT).contains(n))
+                .ok_or("Invalid package size")?;
+            let digest = asset["digest"]
+                .as_str()
+                .and_then(|s| s.strip_prefix("sha256:"))
+                .filter(|d| d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit()))
+                .ok_or("Missing SHA-256 digest")?;
+            Ok::<_, &'static str>((digest.to_owned(), size))
+        };
+        let (digest, size) = package(&name)?;
+        // A ZIP cannot upgrade the machine-wide components managed by Setup.
+        let delta = if newer && setup.is_none() {
+            package(&format!("PonieWinShell-{latest}-delta-x64.zip"))
+                .ok()
+                .filter(|(_, bytes)| *bytes < size)
+        } else {
+            None
+        };
         let news = data["body"]
             .as_str()
             .unwrap_or("")
@@ -201,8 +214,9 @@ impl Release {
             available: newer,
             setup,
             news,
-            digest: digest.to_owned(),
+            digest,
             size,
+            delta,
         })
     }
 }
@@ -267,6 +281,12 @@ pub fn prepare(
         if let Some(stamp) = handoff {
             command.arg("-Handoff").arg(stamp);
         }
+    } else if let Some((digest, size)) = release.delta {
+        command
+            .arg("-DeltaDigest")
+            .arg(digest)
+            .arg("-DeltaSize")
+            .arg(size.to_string());
     }
     let mut child = command
         .current_dir(root.parent().ok_or(io::Error::other("Invalid location"))?)
@@ -348,6 +368,33 @@ mod tests {
             bad["assets"][1][field] = json!("bad");
             assert!(managed(&bad, "1.3.0", "1.3.0").is_err());
         }
+    }
+    #[test]
+    fn delta_requires_a_smaller_verified_asset_and_a_full_zip() {
+        let mut d = sample();
+        let mut delta = d["assets"][0].clone();
+        delta["name"] = json!("PonieWinShell-1.10.0-delta-x64.zip");
+        delta["size"] = json!(400);
+        d["assets"].as_array_mut().unwrap().push(delta);
+        let parse = |data: &Value| Release::parse(data, "1.3.2", None).unwrap().delta;
+        assert_eq!(parse(&d), Some(("1".repeat(64), 400)));
+        for (field, value) in [
+            ("size", json!(8012)),
+            ("size", json!(0)),
+            ("digest", json!("bad")),
+            ("state", json!("new")),
+            ("name", json!("PonieWinShell-1.9.9-delta-x64.zip")),
+        ] {
+            let mut bad = d.clone();
+            bad["assets"][1][field] = value;
+            assert!(parse(&bad).is_none());
+        }
+        d["assets"][0]["name"] = json!("Setup.exe");
+        assert!(Release::parse(&d, "1.3.2", None).is_err());
+        assert!(Release::parse(&d, "1.3.2", Some("1.3.2".into()))
+            .unwrap()
+            .delta
+            .is_none());
     }
     #[test]
     fn numeric_order_and_no_downgrade() {
