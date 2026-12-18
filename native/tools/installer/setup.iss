@@ -81,9 +81,13 @@ begin
 end;
 
 function Startup(Dir, Mode: String): Boolean;
+var
+  Args: String;
 begin
-  Result := RunScript(Dir + '\startup.ps1', ExpandConstant('-Mode ' + Mode +
-    ' -Root "{app}" -Shell "{#UserShell}"'));
+  Args := ExpandConstant('-Mode ' + Mode + ' -Root "{app}" -Shell "{#UserShell}"');
+  if ExpandConstant('{param:PONIEUPDATE|0}') = '1' then
+    Args := Args + ' -RequireUpgrade';
+  Result := RunScript(Dir + '\startup.ps1', Args);
 end;
 
 function Details: String;

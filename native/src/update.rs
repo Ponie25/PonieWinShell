@@ -47,6 +47,7 @@ pub struct Release {
     news: Vec<String>,
     digest: String,
     size: u64,
+    pub setup: Option<String>,
 }
 fn version(s: &str) -> Option<[u32; 3]> {
     let mut numbers = s.split('.');
@@ -60,19 +61,116 @@ fn version(s: &str) -> Option<[u32; 3]> {
     }
     numbers.next().is_none().then_some(parts)
 }
+// Only Setup owns the machine-wide installation. A development or portable
+// shell at a different path must never modify the elevated logon tasks.
+fn installation() -> Result<Option<String>, &'static str> {
+    const KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{9E422ED8-F654-498C-8301-229059605507}_is1";
+    let Some(local) = std::env::var_os("LOCALAPPDATA") else {
+        return Ok(None);
+    };
+    let exe = Path::new(&local).join("Programs/PonieWinShell/PonieShell.exe");
+    if std::env::current_exe().ok().as_ref() != Some(&exe) {
+        return Ok(None);
+    }
+    let core = Path::new(&std::env::var_os("ProgramFiles").ok_or("Missing Program Files")?)
+        .join("PonieWinShell");
+    let location = crate::about::read(KEY, "InstallLocation");
+    if location.is_empty() && !core.join("owner.sid").exists() {
+        return Ok(None);
+    }
+    let installed = crate::about::read(KEY, "DisplayVersion");
+    if Path::new(&location) != core
+        || !core.join("owner.sid").is_file()
+        || version(&installed).is_none()
+    {
+        return Err("Incomplete Setup registration. Run Setup manually.");
+    }
+    Ok(Some(installed))
+}
+
+// 1.1–1.3 helpers keep the downloaded ZIP and matching backup while they
+// observe the new process for five seconds. Capture that pair once at startup.
+// The helper also requires the old updater's success entry before elevation.
+pub fn legacy_handoff() -> Option<String> {
+    if cfg!(feature = "ui-tests") || version(&installation().ok()??)? >= version(VERSION)? {
+        return None;
+    }
+    let exe = std::env::current_exe().ok()?;
+    find_handoff(exe.parent()?.parent()?)
+}
+fn find_handoff(parent: &Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    for entry in fs::read_dir(parent).ok()?.flatten() {
+        let name = entry.file_name();
+        let Some(stamp) = name
+            .to_str()
+            .and_then(|s| s.strip_prefix(".PonieWinShell-"))
+        else {
+            continue;
+        };
+        if stamp.len() != 32 || !stamp.bytes().all(|b| b.is_ascii_hexdigit()) {
+            continue;
+        }
+        let backup = parent.join(format!("PonieWinShell-backup-{stamp}"));
+        if !entry.path().join("release.zip").is_file()
+            || !entry
+                .path()
+                .join("release.zip")
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|age| age.as_secs() < 60)
+        {
+            continue;
+        }
+        let Ok(v) = fs::read_to_string(backup.join("VERSION")) else {
+            continue;
+        };
+        if !matches!(v.trim(), "1.1.0" | "1.2.0" | "1.3.0") {
+            continue;
+        }
+        let Ok(script) = fs::read(backup.join("tools/apply-update.ps1")) else {
+            continue;
+        };
+        let digest: String = Sha256::digest(script)
+            .iter()
+            .map(|b| format!("{b:02X}"))
+            .collect();
+        if matches!(
+            digest.as_str(),
+            "5E3AAF7BCFD330065DDB77C5DA548A976ACF583E5AE520CCC13036B20D43E903"
+                | "E29EC0536FBACEE109DB6804CCE68AB96FBF9AE243D2B5059EB85DBA427E1524"
+        ) {
+            return Some(stamp.to_owned());
+        }
+    }
+    None
+}
+
 impl Release {
     pub fn view(&self, checked: u64) -> Value {
-        json!({"installed":VERSION,"latest":self.version,"update":self.available,"news":self.news,"checked":checked})
+        json!({"installed":VERSION,"latest":self.version,"update":self.available,"setup":self.setup,"news":self.news,"checked":checked})
     }
-    fn parse(data: &Value, installed: &str) -> Result<Self, &'static str> {
+    fn parse(data: &Value, installed: &str, setup: Option<String>) -> Result<Self, &'static str> {
         if data["draft"] != false || data["prerelease"] != false {
             return Err("Not a stable release");
         }
         let tag = data["tag_name"].as_str().unwrap_or("");
         let latest = tag.strip_prefix('v').ok_or("Invalid version tag")?;
-        let newer = version(latest).ok_or("Invalid version")?
-            > version(installed).ok_or("Unknown local version")?;
-        let name = format!("PonieWinShell-{latest}-windows-x64.zip");
+        let target = version(latest).ok_or("Invalid version")?;
+        let shell = version(installed).ok_or("Unknown local version")?;
+        let newer = if let Some(core) = &setup {
+            let core = version(core).ok_or("Invalid Setup version")?;
+            target >= shell && target >= core && (target > shell || target > core)
+        } else {
+            target > shell
+        };
+        let name = if setup.is_some() {
+            "Setup.exe".to_owned()
+        } else {
+            format!("PonieWinShell-{latest}-windows-x64.zip")
+        };
         let asset = data["assets"]
             .as_array()
             .and_then(|a| {
@@ -101,6 +199,7 @@ impl Release {
         Ok(Self {
             version: latest.to_owned(),
             available: newer,
+            setup,
             news,
             digest: digest.to_owned(),
             size,
@@ -113,12 +212,17 @@ pub fn check() -> Result<Release, &'static str> {
     Release::parse(
         &serde_json::from_slice(&data).map_err(|_| "Invalid release metadata")?,
         VERSION,
+        installation()?,
     )
 }
 
-// The installed helper downloads into a sibling, verifies it, and only then
-// asks this process to release Qt and its AppBar. It never elevates.
-pub fn prepare(release: Release, mut progress: impl FnMut(String)) -> io::Result<()> {
+// Only the verified installer requests elevation. The ZIP helper owns
+// shutdown for portable builds. Setup manages the full stack itself.
+pub fn prepare(
+    release: Release,
+    handoff: Option<String>,
+    mut progress: impl FnMut(String),
+) -> io::Result<()> {
     if !release.available {
         return Err(io::Error::other("Already up to date"));
     }
@@ -137,7 +241,8 @@ pub fn prepare(release: Release, mut progress: impl FnMut(String)) -> io::Result
     )
     .join("System32/WindowsPowerShell/v1.0/powershell.exe");
     let shell = std::env::args().nth(1).as_deref() == Some("shell");
-    let mut child = Command::new(ps)
+    let mut command = Command::new(ps);
+    command
         .args([
             "-NoLogo",
             "-NoProfile",
@@ -156,7 +261,14 @@ pub fn prepare(release: Release, mut progress: impl FnMut(String)) -> io::Result
         .arg("-Owner")
         .arg(std::process::id().to_string())
         .arg("-Mode")
-        .arg(if shell { "shell" } else { "ui" })
+        .arg(if shell { "shell" } else { "ui" });
+    if release.setup.is_some() {
+        command.arg("-Setup");
+        if let Some(stamp) = handoff {
+            command.arg("-Handoff").arg(stamp);
+        }
+    }
+    let mut child = command
         .current_dir(root.parent().ok_or(io::Error::other("Invalid location"))?)
         .creation_flags(0x08000000)
         .stdin(Stdio::null())
@@ -186,25 +298,80 @@ mod tests {
         json!({"draft":false,"prerelease":false,"tag_name":"v1.10.0","body":"- One\n- Two","assets":[{"name":"PonieWinShell-1.10.0-windows-x64.zip","state":"uploaded","digest":format!("sha256:{}","1".repeat(64)),"size":8012}]})
     }
     #[test]
+    fn zip_handoff_requires_matching_backup_and_known_helper() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let stamp = "0123456789abcdef0123456789abcdef";
+        let work = dir.join(format!(".PonieWinShell-{stamp}"));
+        let backup = dir.join(format!("PonieWinShell-backup-{stamp}"));
+        fs::create_dir(&work).unwrap();
+        fs::create_dir_all(backup.join("tools")).unwrap();
+        fs::write(work.join("release.zip"), b"test").unwrap();
+        fs::write(backup.join("VERSION"), "1.3.0").unwrap();
+        let script = backup.join("tools/apply-update.ps1");
+        fs::write(&script, b"unknown").unwrap();
+        assert_eq!(find_handoff(dir), None);
+        if let Some(fixtures) = std::env::var_os("PONIE_TEST_OLD_UPDATERS") {
+            for old in ["1.1.0", "1.2.0", "1.3.0"] {
+                fs::write(backup.join("VERSION"), old).unwrap();
+                fs::copy(Path::new(&fixtures).join(old), &script).unwrap();
+                assert_eq!(find_handoff(dir).as_deref(), Some(stamp));
+            }
+            fs::write(backup.join("VERSION"), VERSION).unwrap();
+            assert_eq!(find_handoff(dir), None);
+            fs::write(backup.join("VERSION"), "1.3.0").unwrap();
+            fs::remove_file(work.join("release.zip")).unwrap();
+            assert_eq!(find_handoff(dir), None);
+        }
+    }
+    #[test]
+    fn full_update_uses_setup_and_handles_a_partial_upgrade() {
+        let mut d = sample();
+        let managed = |data: &Value, shell: &str, core: &str| {
+            Release::parse(data, shell, Some(core.to_owned()))
+        };
+        assert!(managed(&d, "1.3.0", "1.3.0").is_err());
+        let mut setup = d["assets"][0].clone();
+        setup["name"] = json!("Setup.exe");
+        setup["size"] = json!(9988);
+        d["assets"].as_array_mut().unwrap().push(setup);
+        let r = managed(&d, "1.10.0", "1.3.0").unwrap();
+        assert!(r.available);
+        assert_eq!(r.size, 9988);
+        assert_eq!(r.view(0)["setup"], "1.3.0");
+        assert_eq!(Release::parse(&d, "1.3.0", None).unwrap().size, 8012);
+        assert!(!managed(&d, "1.10.0", "1.10.0").unwrap().available);
+        assert!(!managed(&d, "1.11.0", "1.3.0").unwrap().available);
+        assert!(!managed(&d, "1.3.0", "1.11.0").unwrap().available);
+        for field in ["name", "state", "digest", "size"] {
+            let mut bad = d.clone();
+            bad["assets"][1][field] = json!("bad");
+            assert!(managed(&bad, "1.3.0", "1.3.0").is_err());
+        }
+    }
+    #[test]
     fn numeric_order_and_no_downgrade() {
         let d = sample();
-        assert!(Release::parse(&d, "1.9.9").unwrap().available);
+        assert!(Release::parse(&d, "1.9.9", None).unwrap().available);
         for v in ["1.10.0", "2.0.0"] {
-            assert!(!Release::parse(&d, v).unwrap().available);
+            assert!(!Release::parse(&d, v, None).unwrap().available);
         }
-        assert_eq!(Release::parse(&d, "1.0.0").unwrap().news, ["One", "Two"]);
+        assert_eq!(
+            Release::parse(&d, "1.0.0", None).unwrap().news,
+            ["One", "Two"]
+        );
     }
     #[test]
     fn reject_untrusted_release_values() {
         for field in ["draft", "prerelease", "tag_name", "assets"] {
             let mut data = sample();
             data[field] = json!(true);
-            assert!(Release::parse(&data, "1.0.0").is_err());
+            assert!(Release::parse(&data, "1.0.0", None).is_err());
         }
         for field in ["name", "digest", "size", "state"] {
             let mut data = sample();
             data["assets"][0][field] = json!("../bad");
-            assert!(Release::parse(&data, "1.0.0").is_err());
+            assert!(Release::parse(&data, "1.0.0", None).is_err());
         }
         for tag in [
             "1.0",

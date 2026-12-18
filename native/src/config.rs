@@ -384,6 +384,7 @@ pub struct ConfigRust {
     update_watch: bool,
     release_info: QVariant,
     release: Option<crate::update::Release>,
+    update_handoff: Option<String>,
     checking_release: bool,
     applying_release: bool,
     release_log: QString,
@@ -490,7 +491,12 @@ impl ffi::Config {
         }
         let now = crate::update::now();
         let prefs = crate::update::preferences(&self.store.root);
+        // The legacy ZIP updater opens Update Center after the switch.
+        let handoff = if mode == 1 {
+            self.as_mut().rust_mut().update_handoff.take()
+        } else { None };
         let wait = match mode {
+            1 if handoff.is_some() => 0,
             0 | 1 if !self.update_watch => return,
             0 => prefs["every_minutes"].as_u64().unwrap_or(1440) * 60,
             1 => 600,
@@ -512,9 +518,15 @@ impl ffi::Config {
                     Ok(release) => {
                         let view = release.view(now);
                         let notify = cfg.update_watch && release.available && mode == 0;
+                        let resume = handoff.is_some() && release.setup.is_some()
+                            && release.available && release.version == env!("CARGO_PKG_VERSION");
                         let version = release.version.clone();
                         cfg.as_mut().rust_mut().release = Some(release);
                         cfg.as_mut().set_release_info(map(&view));
+                        if resume {
+                            cfg.as_mut().rust_mut().update_handoff = handoff;
+                            cfg.as_mut().install_release();
+                        }
                         let told = command_dir().join("poniewinshell-notified");
                         if notify && std::fs::read_to_string(&told).ok().as_ref() != Some(&version)
                         {
@@ -554,10 +566,11 @@ impl ffi::Config {
         };
         self.as_mut().set_release_error(QString::default());
         self.as_mut().set_release_log(QString::default());
+        let handoff = self.as_mut().rust_mut().update_handoff.take();
         self.as_mut().set_applying_release(true);
         let thread = self.qt_thread();
         if !self.as_mut().rust_mut().updates.submit(move || {
-            let result = crate::update::prepare(release, |line| {
+            let result = crate::update::prepare(release, handoff, |line| {
                 let _ = thread.queue(move |cfg| {
                     let log = format!("{}\n{}", cfg.release_log, line);
                     cfg.set_release_log(QString::from(log));
@@ -1158,6 +1171,7 @@ impl ffi::Config {
             shortcuts::bind(&self.profile["windows"]["shortcuts"])
         }
         if prev.is_null() {
+            self.as_mut().rust_mut().update_handoff = crate::update::legacy_handoff();
             self.as_mut().set_shortcuts(shortcuts::definitions_json());
             self.as_mut()
                 .set_power_modes(map(&json!(crate::power::MODES.map(|m| m.0))));

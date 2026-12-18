@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][ValidateSet('Check','Prepare','Install','Restore','Remove','Test')][string]$Mode,
     [Parameter(Mandatory)][string]$Root,
-    [Parameter(Mandatory)][string]$Shell
+    [Parameter(Mandatory)][string]$Shell,
+    [switch]$RequireUpgrade
 )
 $ErrorActionPreference = 'Stop'
 $env:Path = "$env:SystemRoot\System32;$env:SystemRoot;$PSHOME"
@@ -59,7 +60,7 @@ function Remove-OwnedStartup($indexes) {
 }
 
 function Test-OwnedUpgrade($tasks, $version) {
-    if ($version -notin '1.1.0','1.2.0','1.3.0' -or $tasks.Count -ne 2) { return $false }
+    if ($version -notin '1.1.0','1.2.0','1.3.0','1.3.1' -or $tasks.Count -ne 2) { return $false }
     foreach ($i in 0,1) {
         $item = @($tasks | Where-Object Name -eq $names[$i])
         if ($item.Count -ne 1) { return $false }
@@ -105,7 +106,7 @@ function Confirm-Installation {
     if ((Get-InstalledProcess "$Shell\tools\ffmpeg.exe") -or (Get-InstalledProcess "$env:LOCALAPPDATA\PonieShell\tools\ffmpeg.exe")) {
         throw 'Finish recording or exporting before upgrading.'
     }
-    if ([version](Get-Content -LiteralPath "$Shell\VERSION" -Raw).Trim() -gt [version]'1.3.0') {
+    if ([version](Get-Content -LiteralPath "$Shell\VERSION" -Raw).Trim() -gt [version]'1.3.1') {
         throw 'A newer shell is already installed.'
     }
     return $true
@@ -178,6 +179,7 @@ try {
     }
     if ($Mode -in 'Check','Prepare') {
         $existing = Confirm-Installation
+        if ($RequireUpgrade -and !$existing) { throw 'Update Center requires an existing Setup installation.' }
         if ($Mode -eq 'Prepare' -and $existing) {
             Save-Installation ([Guid]::NewGuid().ToString('N'))
         }
@@ -195,6 +197,9 @@ try {
         Copy-Item -LiteralPath "$Root-backup-$stamp\Komorebi\komorebi.json" -Destination "$wm\komorebi.json" -Force
     }
     if ($Mode -eq 'Restore') { exit 0 }
+    if ($RequireUpgrade -and $Mode -eq 'Install' -and !$upgrading) {
+        throw 'Missing Setup upgrade transaction.'
+    }
     if ((Get-FileHash -LiteralPath "$Shell\tools\ffmpeg.exe").Hash -ne '3256173F3F8BFFD7DF12227C68ADF68025EDB1832273A9530688A7BB1ED8EDEC') {
         throw 'The bundled FFmpeg is missing or invalid.'
     }

@@ -2,7 +2,7 @@
 use serde_json::{json, Value};
 use windows_sys::Win32::System::{Registry::*, SystemInformation::*};
 
-fn read(key: &str, name: &str) -> String {
+pub(crate) fn read(key: &str, name: &str) -> String {
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
     let mut buf = vec![0u16; 32768];
     let mut bytes = (buf.len() * 2) as u32;
