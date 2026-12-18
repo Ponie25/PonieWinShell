@@ -66,7 +66,7 @@ Item {
     property string infoTab: "today"
     property bool cardHovered: false
     property bool cardAlive: false
-    readonly property string mode: flash !== "" ? flash : "idle"
+    readonly property string mode: flash !== "" ? flash : (bar && bar.recOn ? "rec" : "idle")
     readonly property string cardWant: note ? "notif" : infoOpen ? "info" : (hoverOpen && Player.has && !ghost ? "media" : "")
     readonly property bool big: cardWant !== ""
     property string cardMode: "info"
@@ -125,6 +125,7 @@ Item {
         switch (mode) {
         case "volume": case "mic": return 300
         case "ws": return Math.max(190, wsRow.implicitWidth + 40)
+        case "rec": return recRow.implicitWidth + 30
         case "charge": return 340
         }
         return idleRow.implicitWidth + 30
@@ -255,6 +256,30 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     sourceComponent: Eq { h: 14; go: isl.pillMode === "idle" }
                 }
+            }
+        }
+
+        // ---------- rec: the screen is being recorded ----------
+        Face {
+            name: "rec"; width: recRow.implicitWidth + 30; height: isl.bh
+            Row {
+                id: recRow
+                anchors.centerIn: parent
+                spacing: 12
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 12; height: 12; radius: Look.sq ? 0 : (6); color: "#ff5a5a"
+                    SequentialAnimation on opacity { running: isl.visible && !isl.ghost && isl.pillMode === "rec" && Look.motionEnabled && !Look.lite; loops: Animation.Infinite
+                        NumberAnimation { to: 0.35; duration: Look.motionDuration(700) } NumberAnimation { to: 1; duration: Look.motionDuration(700) } } }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: isl.bar ? isl.bar.recTime : ""
+                    color: isl.pal ? isl.pal.fg : "white"; font.family: Fonts.numbers; font.pixelSize: 14; font.weight: Font.Medium }
+                Item { width: 24; height: 24; anchors.verticalCenter: parent.verticalCenter
+                    MIcon { anchors.centerIn: parent; size: 17; name: isl.micMuted ? "mic_off" : "mic"
+                        glyph: String.fromCodePoint(isl.micMuted ? 0xF036D : 0xF036C); color: isl.micMuted ? "#ff8a8a" : (isl.pal ? isl.pal.fg : "white") }
+                    MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor
+                        onClicked: Vol.toggleMic() } }
+                Item { width: 24; height: 24; anchors.verticalCenter: parent.verticalCenter
+                    Rectangle { anchors.centerIn: parent; width: 13; height: 13; radius: Look.sq ? 0 : (4); color: "transparent"; border.width: 2; border.color: "#ff8a8a" }
+                    MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor
+                        onClicked: if (isl.bar?.recOn) ConfigBackend.toggleRecord() } }
             }
         }
 

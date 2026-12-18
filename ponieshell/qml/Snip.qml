@@ -46,7 +46,9 @@ Window {
     Behavior on t { NumberAnimation { duration: Look.motionDuration(sn.open ? 320 : 160); easing.type: Easing.OutCubic } }
 
     visible: open || t > 0.01
-    color: "black"
+    // Keep the overlay composited by DWM. An opaque screen-sized window
+    // can engage fullscreen VRR while the pointer moves. The shot fills it.
+    color: "transparent"
     NPal { id: pal; theme: "shell"; alpha: 0.94 }
     function showShot(source) {
         CaptureBackend.prepareOverlay(sn)

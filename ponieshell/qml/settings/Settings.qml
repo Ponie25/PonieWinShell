@@ -31,8 +31,8 @@ Window {
         target: SettingsBackend
         function onFailed(message) { win.status = message }
     }
-    readonly property var aliases: ({barlayout: "bar_layout", styles: "bar_styles", rofi: "launcher", notifs: "notifications", sound: "sounds", language: "languages", appearance: "colors", shortcuts: "keybinds", update_center: "update"})
-    readonly property var supported: Object.assign(typeof SettingsBackend.sampleCare === "function" ? {"care": 41, "update": 35} : {}, {"home": 0, "wallpaper": 18, "about": 17, "profiles": 43, "widgets": 12, "vibe": 42, "dock": 14, "sounds": 1, "bar": 2, "bar_layout": 3, "island": 6, "launcher": 7, "notifications": 10, "fonts": 19, "motion": 20, "colors": 21, "components": 22, "shapes": 24, "region": 26, "look_feel": 29, "bar_styles": 45, "windows": 25, "languages": 31, "keybinds": 30})
+    readonly property var aliases: ({niri: "komorebi", window_rules: "rules", record: "recorder", barlayout: "bar_layout", styles: "bar_styles", rofi: "launcher", notifs: "notifications", sound: "sounds", language: "languages", appearance: "colors", shortcuts: "keybinds", update_center: "update"})
+    readonly property var supported: Object.assign(typeof SettingsBackend.saveTool === "function" ? {komorebi:4, rules:36, gaming:16, recorder:5} : {}, typeof SettingsBackend.sampleCare === "function" ? {"care": 41, "update": 35} : {}, {"home": 0, "wallpaper": 18, "about": 17, "profiles": 43, "widgets": 12, "vibe": 42, "dock": 14, "sounds": 1, "bar": 2, "bar_layout": 3, "island": 6, "launcher": 7, "notifications": 10, "fonts": 19, "motion": 20, "colors": 21, "components": 22, "shapes": 24, "region": 26, "look_feel": 29, "bar_styles": 45, "windows": 25, "languages": 31, "keybinds": 30})
     function navigate(key) {
         const k = key.replace(/-/g, "_")
         const n = supported[aliases[k] ?? k] ?? Number(k)
@@ -735,6 +735,10 @@ Window {
             PageSlot { nav: win; idx: 1; cur: win.page; page: "SoundsPage.qml" }
             PageSlot { nav: win; idx: 2; cur: win.page; page: "BarPage.qml" }
             PageSlot { nav: win; idx: 3; cur: win.page; page: "BarLayoutPage.qml" }
+            PageSlot { nav: win; idx: 4; cur: win.page; page: supported.komorebi ? "KomorebiPage.qml" : "" }
+            PageSlot { nav: win; idx: 36; cur: win.page; page: supported.rules ? "WindowRulesPage.qml" : "" }
+            PageSlot { nav: win; idx: 16; cur: win.page; page: supported.gaming ? "GamingPage.qml" : "" }
+            PageSlot { nav: win; idx: 5; cur: win.page; page: supported.recorder ? "RecorderPage.qml" : "" }
             PageSlot { nav: win; idx: 6; cur: win.page; page: "IslandPage.qml" }
             PageSlot { nav: win; idx: 7; cur: win.page; page: "RofiPage.qml" }
             PageSlot { nav: win; idx: 10; cur: win.page; page: "NotificationsPage.qml" }

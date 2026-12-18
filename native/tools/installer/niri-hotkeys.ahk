@@ -3,6 +3,10 @@
 #UseHook True
 
 CoordMode "Mouse", "Screen"
+; AHK counts raw wheel events before WheelWorkspace can throttle them.
+; Allow bursts from high-resolution wheels, retaining the runaway guard.
+A_HotkeyInterval := 150
+A_MaxHotkeysPerInterval := 1200
 movementDuration := 326
 
 if !ProcessExist("komorebi.exe") {
@@ -61,6 +65,16 @@ desktopBar := 0
 desktopHistory := false
 desktopPaused := false
 standaloneWinLauncher := false  ; Set true to reopen Launcher on a bare Win release.
+; Xbox sees Win+G outside the keyboard hook. Keep Win local until we
+; know the chord. Ignore our own level-0 events and pass modifiers through.
+pendingWin := ""
+winForwarded := false
+winGameDown := false
+winInput := InputHook("I1 L0")
+winInput.KeyOpt("{All}", "NS")
+winInput.KeyOpt("{LWin}{RWin}{LShift}{RShift}{LCtrl}{RCtrl}{LAlt}{RAlt}", "-NSV")
+winInput.OnKeyDown := WinPrefixKey
+winInput.OnKeyUp := WinPrefixRelease
 hiddenTaskbars := Map()
 OnExit RestoreExplorer
 SetTimer CheckDesktop, 500
@@ -87,7 +101,7 @@ DesktopRequest(hwnd, command := 0) {
     if !DllCall("SendMessageTimeout", "Ptr", hwnd, "UInt", desktopMessage, "UPtr", command,
         "Ptr", 0, "UInt", 0x23, "UInt", 100, "UPtr*", &result, "Ptr")
         return 0
-    if !command || !result
+    if !command || !result || command >= 6
         return result
     ; Windows can refuse Qt's requestActivate after the global hook. Only
     ; activate a newly shown input panel of this shell, never the bar or a toast.
@@ -98,7 +112,8 @@ DesktopRequest(hwnd, command := 0) {
         active := DllCall("GetForegroundWindow", "Ptr")
         for id in WinGetList("ahk_pid " pid) {
             try {
-                if before.Has(id) || WinGetTitle(id) != "PonieShell" || WinGetExStyle(id) & 0x08000000
+                expected := command = 4 ? "PonieShell Game Bar" : command = 5 ? "PonieShell Desktop Menu" : "PonieShell"
+                if before.Has(id) || WinGetTitle(id) != expected || WinGetExStyle(id) & 0x08000000
                     continue
                 if active != id {
                     if active != origin && active != hwnd
@@ -142,7 +157,9 @@ IsExplorerBar(hwnd) {
 }
 
 RestoreExplorer(*) {
-    global desktopBar, desktopHistory, hiddenTaskbars
+    global desktopBar, desktopHistory, hiddenTaskbars, pendingWin
+    if pendingWin
+        WinPrefixUp(pendingWin, false)
     desktopBar := 0
     desktopHistory := false
     DetectHiddenWindows true
@@ -218,6 +235,7 @@ LastReachableWorkspace(workspaces) {
         ws := spaces[index]
         floats := ws["floating_windows"]
         if ws["containers"]["elements"].Length || ws["monocle_container"] || ws["maximized_window"]
+            || (ws.Has("name") && RegExMatch(ws["name"], "[^0-9]"))
             || (floats is Array ? floats.Length : floats["elements"].Length)
             return Min(index, spaces.Length - 1) ; zero-based index of the spare
     }
@@ -254,14 +272,14 @@ MoveWindowToWorkspace(target, *) {
 }
 
 Komorebi(command, *) {
-    if command = "cycle-workspace next" || command = "cycle-move-to-workspace next" {
+    if RegExMatch(command, "^cycle-(move-to-|move-)?workspace (next|previous)$") {
         try {
             reply := ReadKomorebi('{"type":"State"}')
             offset := 1
             monitors := ReadStateValue(reply.Text, &offset)["monitors"]
             monitor := monitors["elements"][monitors["focused"] + 1]
             spaces := monitor["workspaces"]
-            if spaces["focused"] >= LastReachableWorkspace(spaces)
+            if (InStr(command, "previous") ? spaces["focused"] = 0 : spaces["focused"] >= LastReachableWorkspace(spaces))
                 return 0
         } catch {
             ; Keep the original dispatch if Komorebi is reconnecting.
@@ -1095,16 +1113,130 @@ ResizeWindow() {
     }
 }
 
+WinPrefixDown(key) {
+    global pendingWin, winInput
+    if pendingWin
+        return
+    pendingWin := key
+    winInput.Start()
+}
+
+WinPrefixKey(ih, vk, sc) {
+    global pendingWin, winForwarded, desktopBar, winGameDown
+    if !pendingWin || winForwarded
+        return
+    ; Only the explicit Xbox shortcut sends the native chord, at level 0.
+    if vk = 0x47 && !GetKeyState("Ctrl") && !GetKeyState("Alt") {
+        if winGameDown
+            return
+        winGameDown := true
+        if GetKeyState("Shift")
+            SendEvent "#g"
+        else
+            DesktopRequest(desktopBar, 4)
+        return
+    }
+    key := pendingWin
+    ih.Stop()
+    winForwarded := true
+    SetKeyDelay -1
+    SendEvent "{Blind}{" pendingWin " downR}{vkE8}"
+    ; Let our existing hook hotkeys see the suffix, never the synthetic Win.
+    SendLevel 1
+    code := Format("vk{:02X}sc{:03X}", vk, sc)
+    SendEvent "{Blind}{" code " down}"
+    SendLevel 0
+    ; Only Send accepts a combined VK/SC. Wait on the VK alone before
+    ; re-arming for another chord on the same held Win.
+    try KeyWait Format("vk{:02X}", vk)
+    catch
+        return  ; WinPrefixUp still releases the modifier.
+    ; The input hook can also swallow the physical release for the key
+    ; it intercepted. Balance the synthetic press for downstream hooks.
+    SendEvent "{Blind}{" code " up}"
+    if pendingWin = key && winForwarded {
+        winForwarded := false
+        SendEvent "{Blind}{" key " up}"
+        ih.Start()
+    }
+}
+
+WinPrefixRelease(ih, vk, sc) {
+    global winGameDown
+    if vk = 0x47
+        winGameDown := false
+}
+
+WinPrefixUp(key, released := true) {
+    global pendingWin, winInput, winForwarded, winGameDown
+    if key != pendingWin
+        return
+    winInput.Stop()
+    winGameDown := false
+    pendingWin := ""
+    if winForwarded {
+        winForwarded := false
+        SendEvent "{Blind}{" key " up}"
+    }
+    if released
+        DesktopWinUp(key)
+}
+
+; Leave Explorer icons, modified clicks and non-desktop surfaces alone.
+DesktopBackground() {
+    try {
+        CoordMode "Mouse", "Screen"
+        MouseGetPos &x, &y, &hwnd, &control
+        cls := WinGetClass(hwnd)
+        if (cls != "Progman" && cls != "WorkerW") || WinGetProcessName(hwnd) != "explorer.exe"
+            return false
+        ; With desktop icons hidden Explorer exposes the blank DefView itself.
+        if !control || RegExMatch(control, "^SHELLDLL_DefView\d+$")
+            return true
+        if !RegExMatch(control, "^SysListView32\d+$")
+            return false
+        variant := Buffer(24, 0)
+        obj := 0
+        hr := DllCall("oleacc\AccessibleObjectFromPoint", "Int64", (y << 32) | (x & 0xffffffff),
+            "Ptr*", &obj, "Ptr", variant, "Int")
+        if obj
+            ObjRelease(obj)
+        background := hr = 0 && NumGet(variant, 0, "UShort") = 3 && NumGet(variant, 8, "Int") = 0
+        DllCall("oleaut32\VariantClear", "Ptr", variant)
+        return background
+    }
+    return false
+}
+
 ; Win+L is reserved by Windows. The arrow and Alt+L both focus right.
 #^+F11::ToggleDesktop()
 #HotIf desktopBar
-; Pass Win through for chords, masking the native Start menu on key-down.
-~LWin::SendEvent "{Blind}{vkE8}"
-~RWin::SendEvent "{Blind}{vkE8}"
-~LWin Up::DesktopWinUp("LWin")
-~RWin Up::DesktopWinUp("RWin")
+*LWin::WinPrefixDown("LWin")
+*RWin::WinPrefixDown("RWin")
+*LWin Up::WinPrefixUp("LWin")
+*RWin Up::WinPrefixUp("RWin")
 ^Esc::DesktopRequest(desktopBar, 1)
 #a::DesktopRequest(desktopBar, 2)
+$#+r::DesktopRequest(desktopBar, 6)
+; A pending Win is invisible to the regular # mouse bindings below.
+#HotIf pendingWin && !winForwarded
+WheelUp::WheelWorkspace("previous")
+WheelDown::WheelWorkspace("next")
+^WheelUp::WheelWorkspace("previous", true)
+^WheelDown::WheelWorkspace("next", true)
+WheelLeft::FocusColumn("Left")
+WheelRight::FocusColumn("Right")
++WheelUp::FocusColumn("Left")
++WheelDown::FocusColumn("Right")
+^WheelLeft::Komorebi("move left")
+^WheelRight::Komorebi("move right")
+^+WheelUp::Komorebi("move left")
+^+WheelDown::Komorebi("move right")
+MButton::DragView()
+LButton::DragWindow()
+RButton::ResizeWindow()
+#HotIf desktopBar && DesktopBackground()
+RButton::DesktopRequest(desktopBar, 5)
 #HotIf desktopBar && desktopHistory
 #n::DesktopRequest(desktopBar, 3)
 #HotIf

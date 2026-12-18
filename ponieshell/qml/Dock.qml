@@ -298,6 +298,13 @@ Item {
         }
     }
 
+    // Both rice-dock surfaces use WlrLayer.Top. At logon Windows can leave
+    // a hidden topmost tool behind normal windows. Restack after Qt shows it.
+    function stackDock() {
+        if (strip.visible) strip.raise()
+        if (dockWin.visible && !apps.open && !edit.open) dockWin.raise()
+    }
+
     // ---------------- the strip that brings the dock back ----------------
     Window {
         transientParent: null
@@ -308,6 +315,7 @@ Item {
         visible: dock.on && dock.autoHide && !dock.reveal && dock.t < 0.05
         color: "transparent"
         objectName: "dockStrip"
+        onVisibleChanged: if (visible) Qt.callLater(dock.stackDock)
         width: dock.vert ? 3 : Math.max(200, panel.width)
         height: dock.vert ? Math.max(200, panel.height) : 3
         MouseArea {
@@ -327,6 +335,7 @@ Item {
         visible: dock.on && (dock.reveal || dock.t > 0.01)
         color: "transparent"
         objectName: "dockWindow"
+        onVisibleChanged: if (visible) Qt.callLater(dock.stackDock)
         readonly property real depth: dock.reserve ? dock.thick + (dock.style === "full" ? 0 : 10) : 0
         function sync() { AppBarBackend.reserveWindow("dock", dockWin, dock.edge, depth) }
         Component.onCompleted: sync()

@@ -13,6 +13,8 @@ pub mod controls;
 pub mod desktop;
 pub mod focus;
 mod ipc;
+mod workspace_tools;
+mod recorder;
 pub mod komorebi;
 pub mod launcher;
 mod lyrics;

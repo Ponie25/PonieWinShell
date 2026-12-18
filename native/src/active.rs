@@ -54,10 +54,16 @@ pub mod ffi {
         fn end_task(self: &ActiveWindow, hwnd: i32, task: &QString) -> bool;
         #[qinvokable]
         #[cxx_name = "refreshTray"]
-        fn refresh_tray(self: Pin<&mut ActiveWindow>);
+        fn refresh_tray(self: Pin<&mut ActiveWindow>, retry: bool);
         #[qinvokable]
         #[cxx_name = "trayAction"]
         fn tray_action(self: Pin<&mut ActiveWindow>, key: &QString, menu: bool);
+        #[qsignal]
+        #[cxx_name = "trayMenuReady"]
+        fn tray_menu_ready(self: Pin<&mut ActiveWindow>, key: QString, rows: QString);
+        #[qinvokable]
+        #[cxx_name = "trayChoose"]
+        fn tray_choose(self: Pin<&mut ActiveWindow>, key: &QString, index: i32);
     }
     impl cxx_qt::Threading for ActiveWindow {}
 }
@@ -401,6 +407,8 @@ pub struct ActiveRust {
     tray_json: QString,
     tray_pending: bool,
     tray_worker: Worker,
+    tray_menu: Option<crate::tray::Menu>,
+    tray_serial: u64,
     last: Focus,
     fullscreen_owners: HashMap<usize, (u32, Option<crate::wm::RestoreTiling>)>,
     owners: Owners,
@@ -422,14 +430,15 @@ impl Drop for ActiveRust {
     }
 }
 impl ffi::ActiveWindow {
-    fn refresh_tray(mut self: Pin<&mut Self>) {
+    fn refresh_tray(mut self: Pin<&mut Self>, retry: bool) {
         if self.tray_pending || !self.running || cfg!(feature = "ui-tests") {
             return;
         }
         let thread = self.qt_thread();
+        let initialize = retry || !self.full_screen;
         self.as_mut().rust_mut().tray_pending = true;
         if !self.as_mut().rust_mut().tray_worker.submit(move || {
-            let data = crate::tray::items();
+            let data = crate::tray::items(initialize, retry);
             let _ = thread.queue(move |mut s| {
                 s.as_mut().rust_mut().tray_pending = false;
                 if s.running {
@@ -446,10 +455,39 @@ impl ffi::ActiveWindow {
         }
         let key = key.to_string();
         let thread = self.qt_thread();
+        self.as_mut().rust_mut().tray_menu = None;
+        self.as_mut().rust_mut().tray_serial += 1;
+        let serial = self.tray_serial;
         self.as_mut().rust_mut().tray_worker.submit(move || {
-            if !crate::tray::activate(&key, menu) {
-                let _ = thread.queue(|s| s.refresh_tray());
+            if menu {
+                if let Some(data) = crate::tray::popup(&key, None) {
+                    let rows = data.rows.to_string();
+                    let _ = thread.queue(move |mut s| {
+                        if s.running && s.tray_serial == serial {
+                            s.as_mut().rust_mut().tray_menu = Some(data);
+                            s.tray_menu_ready(QString::from(key), QString::from(rows));
+                        }
+                    });
+                }
+            } else if !crate::tray::activate(&key, false) {
+                let _ = thread.queue(|s| s.refresh_tray(false));
             }
+        });
+    }
+    fn tray_choose(mut self: Pin<&mut Self>, key: &QString, index: i32) {
+        let Some(menu) = self.as_mut().rust_mut().tray_menu.take() else {
+            return;
+        };
+        let id = key.to_string();
+        if !self.running
+            || menu.key != id
+            || index < 0
+            || menu.rows[index as usize]["enabled"] != true
+        {
+            return;
+        }
+        self.as_mut().rust_mut().tray_worker.submit(move || {
+            crate::tray::popup(&id, Some((menu, index as usize)));
         });
     }
     fn start(mut self: Pin<&mut Self>) {

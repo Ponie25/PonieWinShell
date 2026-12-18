@@ -10,12 +10,13 @@ Item {
     property real reserved: 0
     property string icon: ""          // a Nerd Font glyph
     property string sym: ""           // or a Google icon by name
+    property string iconSource: ""
     property bool lit: false          // the icon square in the key color (e.g. while the setting is on)
     property real cardHeight: desc.length > 0 ? 72 : 60
     // the item that stands in the Column (a wrapper, like a cell of OptionsList, sets it)
     property Item host: row
     readonly property bool joinable: true
-    readonly property bool hasIcon: icon.length > 0 || sym.length > 0
+    readonly property bool hasIcon: icon.length > 0 || sym.length > 0 || iconSource.length > 0
     readonly property real textX: hasIcon ? 70 : 20
     // V6.55: a setting changed from its default shows a dot by its name and a reset button (↺) beside the control.
     // ToggleRow, SegRow and SliderRow work it out from their `dflt` (none set: nothing shows)
@@ -68,9 +69,16 @@ Item {
             Behavior on color { ColorAnimation { duration: 200 } }
             Icon {
                 anchors.centerIn: parent
+                visible: !row.iconSource
                 name: row.sym; glyph: row.icon; size: 19
                 color: row.lit ? M3.inkPrimaryC : M3.inkDim
                 Behavior on color { ColorAnimation { duration: 200 } }
+            }
+            Image {
+                anchors.centerIn: parent
+                width: 24; height: width
+                source: row.iconSource
+                fillMode: Image.PreserveAspectFit
             }
         }
         // changed from the default: a dot in the key color before the name

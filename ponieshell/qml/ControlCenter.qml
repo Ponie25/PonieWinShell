@@ -136,7 +136,9 @@ Window {
                sub: Tr.t((nf && nf.shellMode ? nf.dnd : sv.dnd === true) ? "On" : "Off") },
         awake: { on: sv.awake, sub: Tr.t(sv.awake ? "On" : "Off") },
         nightlight: { available: false }, airplane: { available: false },
-        record: { available: false },
+        record: { available: typeof ConfigBackend.toggleRecord === "function", on: host.recOn,
+                  label: host.recOn ? host.recTime : Tr.t("Record"), compactLabel: host.recOn ? host.recTime : "",
+                  sub: host.recOn ? Tr.t("Stop recording") : "", icon: host.recOn ? "stop_circle" : "radio_button_checked" },
         profile: { available: powerModes.length > 0, icon: currentPowerMode?.icon || "balance",
                    sub: currentPowerMode?.label || "", modes: powerModes, current: profile },
         clipboard: { available: false },
@@ -151,6 +153,10 @@ Window {
         case "volume": Vol.toggleMute(); break
         case "mic": case "muteMic": Vol.toggleMic(); break
         case "screenshot": open = false; ConfigBackend.captureRegion(); break
+        case "record":
+            if (host.recOn) ConfigBackend.toggleRecord()
+            else { open = false; ConfigBackend.runAction("record") }
+            break
         case "terminal": open = false; ConfigBackend.openTerminal(); break
         }
     }

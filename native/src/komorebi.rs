@@ -8,7 +8,7 @@ fn elements(v: &Value) -> &[Value] {
 fn index(v: &Value) -> i64 {
     v["focused"].as_i64().unwrap_or(0)
 }
-fn floating(ws: &Value) -> &[Value] {
+pub(crate) fn floating(ws: &Value) -> &[Value] {
     let v = &ws["floating_windows"];
     v.as_array().map_or_else(|| elements(v), Vec::as_slice)
 }
@@ -49,7 +49,12 @@ pub fn parse(data: &Value) -> State {
         let tiled = !elements(&ws["containers"]).is_empty()
             || !ws["monocle_container"].is_null()
             || !ws["maximized_window"].is_null();
-        state.occupied.push(tiled || !floating(ws).is_empty());
+        // niri keeps a named workspace even when its last window closes.
+        // Komorebi's numeric preset names are only position labels.
+        let named = ws["name"]
+            .as_str()
+            .is_some_and(|n| n.bytes().any(|c| !c.is_ascii_digit()));
+        state.occupied.push(tiled || !floating(ws).is_empty() || named);
         if i as i32 + 1 == state.focused {
             state.tiled = tiled
         }
@@ -57,6 +62,13 @@ pub fn parse(data: &Value) -> State {
     state
 }
 impl State {
+    pub fn needs_cleanup(&self) -> bool {
+        let spare = self.spare().max(self.focused);
+        self.occupied.iter().enumerate().any(|(i, &used)| {
+            let number = i as i32 + 1;
+            !used && number != self.focused && number != spare
+        })
+    }
     // niri keeps one empty workspace after the last occupied one. An empty
     // focused workspace must not create another one merely by being visited.
     pub fn spare(&self) -> i32 {
@@ -98,7 +110,7 @@ pub fn focused_monitor(data: &Value) -> Option<(usize, &Value)> {
     Some((i, elements(ring).get(i)?))
 }
 
-fn members(ws: &Value) -> impl Iterator<Item = &Value> {
+pub(crate) fn members(ws: &Value) -> impl Iterator<Item = &Value> {
     elements(&ws["containers"])
         .iter()
         .flat_map(|c| elements(&c["windows"]))
@@ -229,6 +241,19 @@ pub fn overview_layout(monitor: &Value) -> Option<Vec<Vec<Value>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cleanup_keeps_focus_named_and_one_spare() {
+        let mut data = json!({"monitors":{"focused":0,"elements":[{"workspaces":{
+            "focused":0,"elements":[{"name":"1"},{"name":"Music"},
+            {"floating_windows":{"elements":[{"hwnd":42}]}},{}]}}]}});
+        let state = parse(&data);
+        assert_eq!(state.occupied, [false, true, true, false]);
+        assert!(!state.needs_cleanup());
+        data["monitors"]["elements"][0]["workspaces"]["focused"] = json!(2);
+        assert!(parse(&data).needs_cleanup());
+        data["monitors"]["elements"][0]["workspaces"]["elements"] = json!([{}, {}, {}]);
+        assert!(parse(&data).needs_cleanup());
+    }
     #[test]
     fn trailing_workspace_depends_on_windows_not_visits() {
         let mut s = State {

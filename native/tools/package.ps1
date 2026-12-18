@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Destination,
-    [Parameter(Mandatory)][string]$CrtDirectory
+    [Parameter(Mandatory)][string]$CrtDirectory,
+    [string]$FFmpegArchive
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot\..\..").Path
@@ -12,6 +13,18 @@ if ((Test-Path -LiteralPath $dist) -or (Test-Path -LiteralPath "$dist.zip")) {
     throw "Use a fresh output directory."
 }
 if (!(Test-Path -LiteralPath "$crt\vcruntime140.dll")) {throw 'Supply x64 Microsoft.VC143.CRT.'}
+$ffName='ffmpeg-9.0.2-essentials_build'
+if (!$FFmpegArchive) {
+    $FFmpegArchive=Join-Path ([IO.Path]::GetTempPath()) "$ffName.zip"
+    if (!(Test-Path -LiteralPath $FFmpegArchive)) {
+        & "$env:SystemRoot\System32\curl.exe" -q -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 600 "https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/$ffName.zip" -o $FFmpegArchive
+        if ($LASTEXITCODE) {throw 'FFmpeg download failed'}
+    }
+}
+$FFmpegArchive=(Resolve-Path -LiteralPath $FFmpegArchive).Path
+if ((Get-FileHash -LiteralPath $FFmpegArchive).Hash -ne '60F467265B1E312373DBCD92200C2618A74850F98D3D078E94296BB3FA2047BA') {
+    throw 'Unexpected FFmpeg archive. Check the 9.0.2 essentials ZIP.'
+}
 Push-Location $root
 try {
     $target=(cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).target_directory
@@ -36,6 +49,17 @@ try {
         throw 'Unexpected Python files'
     }
     New-Item -ItemType Directory -Path "$dist\tools" | Out-Null
+    $archive=[IO.Compression.ZipFile]::OpenRead($FFmpegArchive)
+    try {
+        foreach ($pair in @{'bin/ffmpeg.exe'='tools\ffmpeg.exe';'LICENSE'='licenses\FFmpeg-GPL.txt';'README.txt'='licenses\FFmpeg-build.txt'}.GetEnumerator()) {
+            $entry=$archive.GetEntry("$ffName/$($pair.Key)")
+            if (!$entry) {throw "Missing FFmpeg asset $($pair.Key)"}
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,(Join-Path $dist $pair.Value))
+        }
+    } finally { $archive.Dispose() }
+    if ((Get-FileHash "$dist\tools\ffmpeg.exe").Hash -ne '3256173F3F8BFFD7DF12227C68ADF68025EDB1832273A9530688A7BB1ED8EDEC') {
+        throw 'Unexpected FFmpeg executable'
+    }
     Copy-Item -LiteralPath "$PSScriptRoot\prepare-hotkeys.ps1" -Destination "$dist\tools"
     Copy-Item -LiteralPath "$PSScriptRoot\apply-update.ps1" -Destination "$dist\tools"
     $version=(cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version

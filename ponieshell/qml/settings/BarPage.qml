@@ -7,6 +7,23 @@ Item {
     readonly property var ctl: Window.window
     ProfileSection { id: cfg; name: "bar" }
     readonly property var qb: cfg.data
+    readonly property bool traySupported: typeof DockWindows !== "undefined" && !!DockWindows
+        && typeof DockWindows.refreshTray === "function"
+    readonly property var trayPins: Array.isArray(qb.tray_pins) ? qb.tray_pins : []
+    property bool trayExpanded: false
+    readonly property var trayChoices: {
+        if (!traySupported || !trayExpanded) return []
+        const seen = new Set()
+        return JSON.parse(DockWindows.trayJson || "[]").filter(it => {
+            if (!it.pin || seen.has(it.pin)) return false
+            seen.add(it.pin)
+            return true
+        })
+    }
+    function pinTray(key, pinned) {
+        if (trayPins.includes(key) === pinned) return
+        setv("tray_pins", pinned ? trayPins.concat([key]) : trayPins.filter(id => id !== key))
+    }
     function v(k, d) { return qb[k] !== undefined ? qb[k] : d }
     function setv(key, value) {
         const val = value
@@ -196,6 +213,51 @@ Item {
                 MouseArea { id: blMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.ctl.page = 3 }
             }
 
+            SettingRow {
+                id: traySettings
+                visible: page.traySupported && !page.vertical
+                label: I18n.t("Tray icons")
+                desc: !page.lay.right?.includes("tray") && !page.lay.left?.includes("tray") && !page.lay.center?.includes("tray")
+                      ? I18n.t("Add Tray in Bar layout to show pinned icons")
+                      : page.trayExpanded && !page.trayChoices.length ? I18n.t("No tray icons available")
+                      : I18n.t("Choose which icons stay on the bar")
+                sym: "keep"; icon: "\uf08d"
+                reserved: 40
+                function toggle() {
+                    page.trayExpanded = !page.trayExpanded
+                    if (page.trayExpanded) DockWindows.refreshTray(true)
+                }
+                Accessible.role: Accessible.Button
+                Accessible.name: label
+                Accessible.onPressAction: toggle()
+                Icon {
+                    anchors.right: parent.right; anchors.rightMargin: 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: page.trayExpanded ? "expand_less" : "expand_more"
+                    glyph: page.trayExpanded ? "\uf077" : "\uf078"
+                    size: 19; color: M3.inkDim
+                }
+                MouseArea {
+                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                    onClicked: traySettings.toggle()
+                }
+            }
+            Repeater {
+                model: traySettings.visible ? page.trayChoices : []
+                delegate: ToggleRow {
+                    required property var modelData
+                    label: modelData.title.split(/\r?\n/)[0].trim()
+                    iconSource: modelData.icon
+                    sym: iconSource ? "" : "apps"
+                    checked: page.trayPins.includes(modelData.pin)
+                    lit: checked
+                    onToggled: function(value) { page.pinTray(modelData.pin, value) }
+                    Accessible.role: Accessible.CheckBox
+                    Accessible.name: label
+                    Accessible.checked: checked
+                    Accessible.onToggleAction: toggled(!checked)
+                }
+            }
             SectionTitle { text: I18n.t("Style") }
             // V6.80: the style is picked on Bar styles (with pictures): the old row of buttons here is gone
             Rectangle {
@@ -280,7 +342,7 @@ Item {
                 onChosen: function(x) { page.setv("height", x) }
             }
             SliderRow {
-                visible: typeof ActiveWindowBackend.refreshTray === "function"
+                visible: page.traySupported
                 label: I18n.t("Tray icon size")
                 desc: I18n.t("How big the app icons in the tray are")
                 from: 12; to: 28; step: 1; decimals: 0

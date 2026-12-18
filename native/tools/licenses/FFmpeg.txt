@@ -1,0 +1,14 @@
+PonieWinShell distributes the unmodified Windows x64 FFmpeg 9.0.2
+essentials executable by Gyan Doshi. It runs as a separate process.
+Copyright (c) 2000-2026 the FFmpeg developers.
+License: GNU GPL version 3. See FFmpeg-GPL.txt in the Windows package.
+Build configuration and library versions: FFmpeg-build.txt.
+
+Binary and build information:
+https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2
+https://www.gyan.dev/ffmpeg/builds/
+
+FFmpeg source for this build:
+https://github.com/FFmpeg/FFmpeg/tree/946fcce07b6dcd0331c8cc609192aeff5e1924f8
+https://github.com/Ponie25/PonieWinShell/releases/download/v1.3.0/ffmpeg-9.0.2.tar.xz
+https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz

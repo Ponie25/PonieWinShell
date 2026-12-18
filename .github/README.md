@@ -27,7 +27,10 @@
 2. Đọc [giấy phép Komorebi](https://github.com/LGUG2Z/komorebi/blob/72aa4c97ade72b802a008bdba4bf59cca04df665/LICENSE.md) rồi chọn **Install** nếu mục đích sử dụng của bạn phù hợp. Setup tải AutoHotkey v2 và công cụ build, kiểm tra SHA-256 và biên dịch Komorebi tại máy. Quá trình này có thể mất vài phút. Không cần cài trước Rust, Git, Python hay Visual Studio.
 3. Khi Bar xuất hiện, nhấn **Ctrl + Esc** và tìm **PonieWinShell Settings**. Mở hai ứng dụng rồi dùng **Win + ← / →** để thử chuyển cột.
 
-**Đã cài bản trước** · [Update Center](#updates) cập nhật phần shell. Bản AHK và Komorebi cũ vẫn giữ nguyên. Nếu cần cả bộ phím tắt và chuyển động mới của 1.2, hãy sao lưu hồ sơ và cấu hình riêng, gỡ bộ cài cũ rồi cài lại bằng Setup.
+**Đã cài bằng Setup 1.1.0 hoặc 1.2.0** · Tải [Setup 1.3.0](https://github.com/Ponie25/PonieWinShell/releases/download/v1.3.0/Setup.exe) rồi chạy bằng tài khoản đã cài. Lưu công việc, dừng quay và xuất video trước khi xác nhận UAC. Không cần gỡ bản cũ. Nếu chỉ lưu bộ cài cũ, hãy tải lại tệp mới.
+
+- Setup kiểm tra chủ sở hữu, thư mục cài và hai tác vụ khởi động. Sau khi build thành công, Setup sao lưu bản cũ cạnh hai thư mục cài, giữ `komorebi.json`, hồ sơ rice và tác vụ High, rồi cập nhật shell, Komorebi và AHK. Nếu đã sửa phím riêng, đối chiếu `niri-hotkeys.ahk` với bản sao lưu.
+- [Update Center](#updates) cập nhật shell và FFmpeg. Chạy **Setup mới** để nhận cả phím tắt và tính năng tự dồn workspace. Bản tự cài hoặc tác vụ đã thay đổi có thể không qua bước xác minh của Setup.
 
 <details>
 <summary>Thư mục, quyền khởi động và cách gỡ</summary>
@@ -41,7 +44,7 @@
 <details>
 <summary>Gói ZIP cho người đã có Komorebi</summary>
 
-Tải `PonieWinShell-X.Y.Z-windows-x64.zip` từ [Releases](https://github.com/Ponie25/PonieWinShell/releases). Giải nén vào thư mục riêng có quyền ghi. Chạy `PonieShell.exe shell` bằng quyền thường và `PonieShell.exe ui` để mở Settings. ZIP chỉ chứa shell. Bạn cần bản Komorebi tương thích cho Scrolling và các thao tác trong Overview.
+Tải `PonieWinShell-X.Y.Z-windows-x64.zip` từ [Releases](https://github.com/Ponie25/PonieWinShell/releases). Giải nén vào thư mục riêng có quyền ghi. Chạy `PonieShell.exe shell` bằng quyền thường và `PonieShell.exe ui` để mở Settings. ZIP gồm shell và FFmpeg. Bạn cần bản Komorebi tương thích cho Scrolling và các thao tác trong Overview.
 
 </details>
 
@@ -50,14 +53,23 @@ Tải `PonieWinShell-X.Y.Z-windows-x64.zip` từ [Releases](https://github.com/P
 
 | Khu vực | Cách dùng |
 | --- | --- |
-| **Workspaces** | Xếp cửa sổ theo cột cuộn ngang. Dùng hết workspace cuối, bạn có thêm một workspace trống. Chuyển cả cửa sổ nổi sang workspace khác. |
+| **Workspaces** | Xếp cửa sổ theo cột cuộn ngang. Dùng hết workspace cuối, bạn có thêm một workspace trống. Khi rời workspace trống, các workspace phía sau dồn lên cùng cột và cửa sổ nổi. Workspace có tên riêng được giữ lại. |
 | **Overview** | Xem cửa sổ theo workspace, chọn cửa sổ để chuyển tới hoặc kéo sang workspace khác. |
 | **Bar & Dynamic Island** | Theo dõi workspace, ứng dụng đang chọn, đồng hồ và trình phát nhạc. Đổi bố cục trong DarkShadow Settings. |
-| **Tray** | Bấm mũi tên để mở lưới biểu tượng. Di chuột lên biểu tượng rồi bấm ghim, hoặc bấm chuột giữa để ghim và bỏ ghim. Chuột phải mở menu của ứng dụng. |
+| **Tray** | Bấm mũi tên để mở khay. Chọn biểu tượng cần ghim trong **Settings → Bar → Tray icons**. Chuột phải hiện menu của shell với ứng dụng tương thích, các ứng dụng khác giữ menu gốc. |
+| **Gaming** | Mở bảng theo dõi CPU, GPU, RAM, chỉnh âm lượng từng ứng dụng, bật Gaming mode hoặc quay màn hình. |
+| **Record** | Bắt đầu từ Control Center hoặc Gaming. Dynamic Island hiện thời gian, mic và nút dừng. Sau khi lưu, dùng RecCard để xem trước, cắt video, xuất GIF hoặc bấm Copy. |
+| **Desktop & Komorebi** | Chuột phải trên nền mở menu desktop. Giữ Shift để dùng menu Windows. Chỉnh khoảng cách và đặt quy tắc cửa sổ trong Settings. |
 | **Dock** | Mở, ghim và chuyển ứng dụng. **End task** trong menu chuột phải kết thúc ngay tiến trình, có thể đóng nhiều cửa sổ và làm mất dữ liệu chưa lưu. |
 | **Launcher & Control Center** | Tìm ứng dụng, chỉnh âm lượng, điều khiển nhạc, xem thông báo và mở menu nguồn. |
 | **Wallpaper & Capture** | Thêm hình vào `Pictures\Wallpapers` rồi mở bộ chọn để đổi nền với hiệu ứng vòng tròn. Ảnh chụp mới được lưu ở `Pictures\PonieShell\Captures`. |
 | **DarkShadow Settings** | Chỉnh màu, chuyển động, widget desktop, Bar, Dock và phím tắt. Xem RAM, CPU của shell trong Care và kiểm tra bản mới trong Update Center. |
+
+### Quay màn hình
+
+Setup và ZIP đã kèm FFmpeg 9.0.2 trong `tools`. Cần GPU NVIDIA có bộ mã hóa H.264 NVENC và driver tương thích. Trên máy không có NVENC, các tính năng khác của shell vẫn dùng được. Không có chế độ quay bằng CPU.
+
+Nhấn **Win + Shift + R** để bắt đầu hoặc dừng. Video mặc định lưu trong `Videos\PonieShell\Recordings`. FFmpeg chạy khi quay hoặc xử lý video. Xuất GIF không tự thay nội dung clipboard.
 
 <a id="keys"></a>
 ## Phím tắt
@@ -71,6 +83,8 @@ Tải `PonieWinShell-X.Y.Z-windows-x64.zip` từ [Releases](https://github.com/P
 | `Alt + T` · `Win + Ctrl + V` | Bật/tắt chế độ nổi · Đổi lớp nổi và lớp xếp cột |
 | `Win + W` · `Win + Shift + W` | Chọn hình nền · Gom hoặc tách cột |
 | `Win + A` · `Win + N` | Mở Control Center · Xem thông báo khi có quyền truy cập |
+| `Win + G` · `Win + Shift + G` | Mở Gaming · Mở Xbox Game Bar nếu có |
+| `Win + Shift + R` | Bắt đầu hoặc dừng quay màn hình |
 | `Print Screen` · `Shift + Print Screen` | Chụp vùng · Chụp toàn màn hình |
 | `Win + Ctrl + Shift + F11` | Tạm trả taskbar và phím Win cho Explorer, bấm lại để khôi phục |
 
@@ -101,9 +115,11 @@ $out = Join-Path $env:TEMP "PonieWinShell-$version-windows-x64"
 
 Khi phát hành, tăng phiên bản trong `native/Cargo.toml`, cập nhật `Cargo.lock` và tạo release ổn định có tag `vX.Y.Z` với tệp `PonieWinShell-X.Y.Z-windows-x64.zip`. Update Center chỉ nhận gói của repo này. Các commit chưa phát hành không kích hoạt cài đặt.
 
-### Đóng gói Setup 1.2.0
+Script tải và kiểm tra FFmpeg tự động. Có thể truyền `-FFmpegArchive` với đường dẫn đến `ffmpeg-9.0.2-essentials_build.zip` đã tải sẵn.
 
-Dùng Inno Setup 6.7.3, tải hai tệp `PonieWinShell-1.2.0-windows-x64.zip` và `komorebi-source.zip` từ bản phát hành 1.2.0 vào cùng thư mục. Script xác minh hai mã SHA-256 trước khi đóng gói. Khi nâng phiên bản, cập nhật tên và mã băm trong `package-setup.ps1`.
+### Đóng gói Setup 1.3.0
+
+Dùng Inno Setup 6.7.3, tải hai tệp `PonieWinShell-1.3.0-windows-x64.zip` và `komorebi-source.zip` từ bản phát hành 1.3.0 vào cùng thư mục. Script xác minh hai mã SHA-256 trước khi đóng gói. Khi nâng phiên bản, cập nhật tên và mã băm trong `package-setup.ps1`.
 
 ```powershell
 .\native\tools\installer\package-setup.ps1 -Assets C:\Build\Assets
@@ -115,5 +131,6 @@ Thêm `-Smoke` để tạo `Smoke.exe` cài thử vào thư mục tạm, kiểm 
 ## Nguồn và giấy phép
 
 - [PonieShadowShell](https://github.com/Ponie25/PonieShadowShell/tree/f311fd2) của Ponie25 dựa trên [DarkShadowShell](https://github.com/shadowww-dev/DarkShadowShell). Xem [giấy phép nguồn](../PonieBar/LICENSE-PonieShadowShell.txt) và [ghi chú về Qt](../native/tools/licenses/Qt.txt).
-- [Komorebi tùy chỉnh](https://github.com/Ponie25/PonieWinShell/releases/download/v1.2.0/komorebi-source.zip) dựa trên [72aa4c97](https://github.com/LGUG2Z/komorebi/tree/72aa4c97ade72b802a008bdba4bf59cca04df665), dùng [cấu hình ứng dụng](https://github.com/LGUG2Z/komorebi-application-specific-configuration/tree/eeade178136050c3c7b5447e3644995e00446867) của LGUG2Z và tắt tính năng Git của shadow-rs khi build. [Giấy phép Komorebi](https://github.com/LGUG2Z/komorebi/blob/72aa4c97ade72b802a008bdba4bf59cca04df665/LICENSE.md) áp dụng riêng cho thành phần này.
+- [Komorebi tùy chỉnh](https://github.com/Ponie25/PonieWinShell/releases/download/v1.3.0/komorebi-source.zip) dựa trên [72aa4c97](https://github.com/LGUG2Z/komorebi/tree/72aa4c97ade72b802a008bdba4bf59cca04df665), dùng [cấu hình ứng dụng](https://github.com/LGUG2Z/komorebi-application-specific-configuration/tree/eeade178136050c3c7b5447e3644995e00446867) của LGUG2Z và tắt tính năng Git của shadow-rs khi build. [Giấy phép Komorebi](https://github.com/LGUG2Z/komorebi/blob/72aa4c97ade72b802a008bdba4bf59cca04df665/LICENSE.md) áp dụng riêng cho thành phần này.
+- [FFmpeg 9.0.2](https://www.gyan.dev/ffmpeg/builds/) chạy riêng theo GPLv3. Xem [thông tin bản build](../native/tools/licenses/FFmpeg.txt) và [mã nguồn FFmpeg](https://github.com/Ponie25/PonieWinShell/releases/download/v1.3.0/ffmpeg-9.0.2.tar.xz).
 - Phím tắt dùng [AutoHotkey v2.0.34](https://github.com/AutoHotkey/AutoHotkey/releases/tag/v2.0.34). Ảnh bìa là minh họa dựa trên giao diện Windows của PonieWinShell.

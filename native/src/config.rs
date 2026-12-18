@@ -31,7 +31,11 @@ pub mod ffi {
         fn kernelVersion() -> QString;
         fn qtVersion() -> QString;
         fn copyText(text: &QString);
+        fn copyRecording(file: &QString);
+        fn trashRecording(file: &QString) -> bool;
         fn picturesFolder() -> QString;
+        fn moviesFolder() -> QString;
+        fn desktopCursor() -> QVariant;
         fn parseKey(text: &QString) -> u32;
         fn editorFocused() -> bool;
         fn postEditorKey(key: u32, mods: u32);
@@ -72,6 +76,14 @@ pub mod ffi {
         #[qproperty(QVariant, focus_timer, cxx_name = "focusTimer")]
         #[qproperty(QVariant, system_info, cxx_name = "systemInfo")]
         #[qproperty(QVariant, care_stats, cxx_name = "careStats")]
+        #[qproperty(QVariant, tools)]
+        #[qproperty(bool, gaming)]
+        #[qproperty(bool, recording)]
+        #[qproperty(f64, record_since, cxx_name = "recordSince")]
+        #[qproperty(bool, finalizing)]
+        #[qproperty(QString, record_result, cxx_name = "recordResult")]
+        #[qproperty(QVariant, layout_info, cxx_name = "layoutInfo")]
+        #[qproperty(QString, tool_error, cxx_name = "toolError")]
         #[qproperty(QVariant, release_info, cxx_name = "releaseInfo")]
         #[qproperty(bool, update_watch, cxx_name = "updateWatch")]
         #[qproperty(bool, checking_release, cxx_name = "checkingRelease")]
@@ -205,6 +217,33 @@ pub mod ffi {
         #[cxx_name = "runAction"]
         fn run_action(self: Pin<&mut Config>, action: &QString);
         #[qinvokable]
+        #[cxx_name = "refreshLayout"]
+        fn refresh_layout(self: Pin<&mut Config>);
+        #[qinvokable]
+        #[cxx_name = "cursorPosition"]
+        fn cursor_position(self: &Config) -> QVariant;
+        #[qinvokable]
+        #[cxx_name = "toggleRecord"]
+        fn toggle_record(self: Pin<&mut Config>);
+        #[qinvokable]
+        #[cxx_name = "recordFolder"]
+        fn record_folder(self: &Config);
+        #[qsignal]
+        #[cxx_name = "recordCard"]
+        fn record_card(self: Pin<&mut Config>, file: QString);
+        #[qsignal]
+        #[cxx_name = "recordStrip"]
+        fn record_strip(self: Pin<&mut Config>, file: QString, info: QVariant);
+        #[qsignal]
+        #[cxx_name = "recordNotice"]
+        fn record_notice(self: Pin<&mut Config>, title: QString, body: QString);
+        #[qinvokable]
+        #[cxx_name = "recordAction"]
+        fn record_action(self: Pin<&mut Config>, action: &QString, file: &QString, a: f64, b: f64);
+        #[qinvokable]
+        #[cxx_name = "saveTool"]
+        fn save_tool(self: Pin<&mut Config>, key: &QString, raw: &QString) -> bool;
+        #[qinvokable]
         #[cxx_name = "setDnd"]
         fn set_dnd(self: Pin<&mut Config>, value: bool);
         #[qinvokable]
@@ -324,6 +363,20 @@ pub mod ffi {
 
 #[derive(Default)]
 pub struct ConfigRust {
+    gaming: bool,
+    recording: bool,
+    record_since: f64,
+    finalizing: bool,
+    record_result: QString,
+    record_stop: Option<std::sync::mpsc::Sender<()>>,
+    recorder: crate::worker::Worker,
+    // Drop the owner before the worker joins, allowing FFmpeg to stop on exit.
+    edit_lifetime: std::sync::Arc<()>,
+    record_edits: crate::worker::Worker,
+    tools: QVariant,
+    layout_info: QVariant,
+    tool_error: QString,
+    layout_worker: crate::worker::Worker,
     measuring: bool,
     care_stats: QVariant,
     care_worker: crate::worker::Worker,
@@ -522,6 +575,180 @@ impl ffi::Config {
             self.set_release_error(QString::from("Worker unavailable"));
         }
     }
+    fn cursor_position(&self) -> QVariant { ffi::desktopCursor() }
+    fn record_folder(&self) {
+        let folder = crate::recorder::folder();
+        if std::fs::create_dir_all(&folder).is_ok(){crate::win::open(&folder.to_string_lossy());}
+    }
+    fn present_recording(mut self: Pin<&mut Self>, file: String) {
+        use cxx_qt::Threading;
+        self.as_mut()
+            .set_record_result(QString::from(file.as_str()));
+        self.as_mut().record_card(QString::from(file.as_str()));
+        let owner = std::sync::Arc::downgrade(&self.edit_lifetime);
+        let thread = self.qt_thread();
+        self.rust_mut().record_edits.submit(move || {
+            let result = crate::recorder::preview(std::path::Path::new(&file), owner, |info| {
+                let path = file.clone();
+                let _ = thread.queue(move |s| {
+                    if s.record_result.to_string() == path {
+                        s.record_strip(QString::from(path), map(&info));
+                    }
+                });
+            });
+            let _ = thread.queue(move |s| {
+                if s.record_result.to_string() != file {
+                    return;
+                }
+                match result {
+                    Ok(info) => s.record_strip(QString::from(file), map(&info)),
+                    Err(err) => {
+                        s.record_notice(QString::from("Preview unavailable"), QString::from(err))
+                    }
+                }
+            });
+        });
+    }
+
+    fn record_action(mut self: Pin<&mut Self>, action: &QString, file: &QString, a: f64, b: f64) {
+        use cxx_qt::Threading;
+        if file != &self.record_result {
+            return;
+        }
+        let path = std::path::PathBuf::from(file.to_string());
+        if !crate::recorder::valid_file(&path, &crate::recorder::folder()) {
+            self.record_notice(QString::from("Recording unavailable"), file.clone());
+            return;
+        }
+        match action.to_string().as_str() {
+            "copy" => ffi::copyRecording(file),
+            "play" => {
+                crate::win::open(&file.to_string());
+            }
+            "trash" => {
+                if ffi::trashRecording(file) {
+                    self.set_record_result(QString::default());
+                } else {
+                    self.record_notice(
+                        QString::from("Could not move to Recycle Bin"),
+                        file.clone(),
+                    );
+                }
+            }
+            "gif" | "rec-trim" => {
+                let gif = action.to_string() == "gif";
+                if gif {
+                    self.as_mut().record_notice(
+                        QString::from("Making a GIF..."),
+                        QString::from(
+                            path.with_extension("gif")
+                                .file_name()
+                                .unwrap()
+                                .to_string_lossy()
+                                .as_ref(),
+                        ),
+                    );
+                }
+                let owner = std::sync::Arc::downgrade(&self.edit_lifetime);
+                let thread = self.qt_thread();
+                if !self.as_mut().rust_mut().record_edits.submit(move || {
+                    let result = crate::recorder::export(&path, gif, a, b, owner);
+                    let _ = thread.queue(move |s| match result {
+                        Ok(out)
+                            if !gif && s.record_result.to_string() == path.to_string_lossy() =>
+                        {
+                            s.present_recording(out.to_string_lossy().into_owned());
+                        }
+                        Ok(out) => {
+                            let name = out.file_name().unwrap().to_string_lossy();
+                            let size = out.metadata().map(|m| m.len()).unwrap_or_default() as f64
+                                / 1048576.;
+                            s.record_notice(
+                                QString::from(if gif { "GIF saved" } else { "Trimmed" }),
+                                QString::from(format!("{name} ({size:.1} MB)")),
+                            );
+                        }
+                        Err(err) => s.record_notice(
+                            QString::from(if gif {
+                                "The GIF did not work"
+                            } else {
+                                "Trimming did not work"
+                            }),
+                            QString::from(err),
+                        ),
+                    });
+                }) {
+                    self.record_notice(QString::from("Recorder unavailable"), file.clone());
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn toggle_record(mut self: Pin<&mut Self>) {
+        use cxx_qt::Threading;
+        if self.finalizing {return}
+        if let Some(stop)=self.as_mut().rust_mut().record_stop.take(){
+            self.as_mut().set_finalizing(true);
+            let _=stop.send(());
+            return
+        }
+        let (tx,rx)=std::sync::mpsc::channel();
+        let options=crate::recorder::options();
+        let thread=self.qt_thread();
+        self.as_mut().set_record_result(QString::default());
+        self.as_mut().set_record_since(crate::update::now() as f64);
+        self.as_mut().set_recording(true);
+        self.as_mut().rust_mut().record_stop=Some(tx);
+        if !self.as_mut().rust_mut().recorder.submit(move || {
+            let result=crate::recorder::record(rx,options);
+            let _=thread.queue(move |mut s| {
+                s.as_mut().rust_mut().record_stop.take();
+                s.as_mut().set_recording(false);
+                s.as_mut().set_finalizing(false);
+                match result {
+                    Ok(file) => s.present_recording(file),
+                    Err(err) => {
+                        s.as_mut().set_record_result(QString::from(format!("Recording failed · {err}")));
+                        s.record_notice(QString::from("Recording failed"),QString::from(err));
+                    }
+                }
+            });
+        }){
+            self.as_mut().rust_mut().record_stop.take();
+            self.as_mut().set_recording(false);
+            self.set_record_result(QString::from("Recorder unavailable"));
+        }
+    }
+    fn refresh_layout(self: Pin<&mut Self>) {
+        use cxx_qt::Threading;
+        let thread = self.qt_thread();
+        self.rust_mut().layout_worker.submit(move || {
+            let data = crate::workspace_tools::info().unwrap_or_else(|| json!({"offline":true}));
+            let _ = thread.queue(move |s| s.set_layout_info(map(&data)));
+        });
+    }
+    fn save_tool(mut self: Pin<&mut Self>, key: &QString, raw: &QString) -> bool {
+        use cxx_qt::Threading;
+        let key = key.to_string();
+        match crate::workspace_tools::save(&self.store.root,&key,&raw.to_string()) {
+            Ok(data) => {
+                self.as_mut().set_tool_error(QString::default());
+                self.as_mut().set_tools(map(&data));
+                if matches!(key.as_str(),"gaps"|"border"|"opacity") {
+                    let thread = self.qt_thread();
+                    self.as_mut().rust_mut().layout_worker.submit(move || {
+                        if !crate::workspace_tools::apply_layout(&data, Some(&key)) {
+                            let _ = thread.queue(|s| s.set_tool_error(QString::from("Komorebi did not respond")));
+                        }
+                    });
+                    self.refresh_layout();
+                }
+                true
+            }
+            Err(error) => {self.set_tool_error(QString::from(error)); false}
+        }
+    }
     fn open_settings(self: Pin<&mut Self>, page: &QString) {
         self.settings_requested(page.clone())
     }
@@ -530,7 +757,8 @@ impl ffi::Config {
             "settings" => self.open_settings(&QString::from("home")),
             "snip" => self.capture_requested(false),
             "snip_full" => self.capture_requested(true),
-            "launcher" | "power" | "notifications" | "wallpaper" => {
+            "files" => { if let Ok(home)=std::env::var("USERPROFILE"){crate::win::open(&home);} }
+            "launcher" | "power" | "notifications" | "wallpaper" | "gaming" | "record" => {
                 self.panel_requested(action.clone())
             }
             _ => (),
@@ -891,6 +1119,9 @@ impl ffi::Config {
         (unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() } / 1000) as f64
     }
     fn reload(mut self: Pin<&mut Self>) -> bool {
+        if let Ok(data) = crate::workspace_tools::load(&self.store.root) {
+            self.as_mut().set_tools(map(&data));
+        }
         let watch = crate::update::preferences(&self.store.root)["watch"] != false;
         self.as_mut().set_update_watch(watch);
         self.as_mut().widget_files_changed();

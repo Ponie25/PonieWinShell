@@ -30,7 +30,7 @@ QtObject {
             for (let i = x0; i <= x1; i++) { s += g[j * lumW + i]; n++ }
         return n > 0 ? s / n : 0.3
     }
-    readonly property bool lite: effCfg.lite === true
+    readonly property bool lite: effCfg.lite === true || ConfigBackend.gaming === true
     readonly property bool minSolid: minCfg.on === true && minCfg.solid === true && (minCfg.v || 1) >= 2
     readonly property bool flat: (lite && effCfg.keep_blur !== true) || minSolid
     property bool covered: false

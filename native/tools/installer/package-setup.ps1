@@ -8,10 +8,10 @@ $ErrorActionPreference = 'Stop'
 $assets = (Resolve-Path -LiteralPath $Assets).Path
 $base = [IO.Path]::GetTempPath().TrimEnd('\')
 $stage = Join-Path $base ("stage-" + [guid]::NewGuid().ToString('N'))
-$pkg = 'PonieWinShell-1.2.0-windows-x64'
+$pkg = 'PonieWinShell-1.3.0-windows-x64'
 $inputs = @{
-    "$pkg.zip" = 'AF29AF308D3F54C3BD69361A980B6B580F7DDA203DA939180E02168D718FC901'
-    'komorebi-source.zip' = '243B672648F7A32E535CACB1B7CF3C2F878C452FDB3BA5B30E847A9B9EDAA468'
+    "$pkg.zip" = 'BE2384BAF82A3264FC357EC0BAB44681CEEE28BDE825B5A1067154BB66E5AD3F'
+    'komorebi-source.zip' = '1A032B0F7027F6F7A5FBA4936BD64BBC925C1A93D3ECC12EC42896C687F292B7'
 }
 foreach ($file in $inputs.Keys) {
     if ((Get-FileHash -LiteralPath "$assets\$file").Hash -ne $inputs[$file]) { throw "Incorrect asset $file" }

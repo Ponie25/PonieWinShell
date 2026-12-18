@@ -108,6 +108,7 @@ QtObject {
     // niri 8ed0da4 renders Layer::Top above the overview. Windows can move
     // the full-screen tool above both no-activate windows on reactivation.
     function stackBar() {
+        if (dockLoader?.item) dockLoader.item.stackDock()
         if (mainBar.visible && mainBar.on) {
             mainBar.raise()
             mainBar.update()

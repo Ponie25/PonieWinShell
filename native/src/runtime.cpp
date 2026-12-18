@@ -30,6 +30,7 @@
 #include <QImageReader>
 #include <QSaveFile>
 #include <QClipboard>
+#include <QMimeData>
 #include <QJSValue>
 #include <QKeyEvent>
 #include <QKeySequence>
@@ -104,6 +105,13 @@ QVariant primaryDisplay() {
     return QVariant::fromValue(QGuiApplication::primaryScreen());
 }
 
+QString moviesFolder() {
+    return QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
+}
+QVariant desktopCursor() {
+    const auto pt = QCursor::pos();
+    return QVariantMap{{"x", pt.x()}, {"y", pt.y()}};
+}
 QString picturesFolder() {
     return QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
 }
@@ -206,6 +214,12 @@ void maskBar(int depth,bool bottom,bool overflow) {
 QString kernelVersion() { return QSysInfo::kernelVersion(); }
 QString qtVersion() { return QString::fromLatin1(qVersion()); }
 void copyText(const QString &text) { QGuiApplication::clipboard()->setText(text); }
+void copyRecording(const QString &file) {
+    auto *mime = new QMimeData;
+    mime->setUrls({QUrl::fromLocalFile(file)});
+    QGuiApplication::clipboard()->setMimeData(mime);
+}
+bool trashRecording(const QString &file) { return QFile::moveToTrash(file); }
 
 #include "shell_windows.h"
 #include "frozen.h"

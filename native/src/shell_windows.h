@@ -129,7 +129,7 @@ public:
         if (desktop && m.message==desktop && started && bar && bar->handle()
             && m.hwnd==reinterpret_cast<HWND>(bar->winId()) && bar->isVisible()) {
             const bool history=bar->property("desktopHistory").toBool();
-            if (m.wParam>3 || (m.wParam==3 && !history)) return false;
+            if (m.wParam>7 || (m.wParam==3 && !history)) return false;
             if (m.wParam) {
                 QTimer::singleShot(0,this,[command=int(m.wParam)]{
                     if (bar) QMetaObject::invokeMethod(bar,"desktopCommand",Q_ARG(QVariant,command));

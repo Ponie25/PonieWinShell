@@ -171,16 +171,13 @@ Window {
     readonly property var trayPins: Array.isArray(bc.tray_pins) ? bc.tray_pins : []
     readonly property var pinnedTray: trayItems.filter(it => trayPins.includes(it.pin))
         .sort((a, b) => trayPins.indexOf(a.pin) - trayPins.indexOf(b.pin))
-    function pinTray(key) {
-        const pins = trayPins.includes(key) ? trayPins.filter(k => k !== key) : trayPins.concat([key])
-        ConfigBackend.save("bar", "tray_pins", JSON.stringify(pins))
-    }
-    onTrayItemsChanged: if (!trayItems.length && trayFlyout.item) trayFlyout.item.dismiss()
+    onHasTrayChanged: if (!hasTray && trayFlyout.item) trayFlyout.item.dismiss()
     readonly property var trayItems: {
         if (!hasTray) return []
         const all = JSON.parse(ActiveWindowBackend.trayJson || "[]")
         const net = laid(lay, "network"), bt = laid(lay, "bluetooth")
         return all.filter(function(it) {
+            if (bar.trayPins.includes(it.pin)) return true
             const k = it.title.toLowerCase()
             if (net && /nm-applet|networkmanager|network manager|nm-tray|connman/.test(k)) return false
             if (bt && /blueman|bluetooth/.test(k)) return false
@@ -190,7 +187,7 @@ Window {
     Timer {
         interval: 3000; repeat: true; triggeredOnStart: true
         running: bar.hasTray
-        onTriggered: ActiveWindowBackend.refreshTray()
+        onTriggered: ActiveWindowBackend.refreshTray(false)
     }
     readonly property int focusedId: Wm.focusedId
     function occupied(id) { return Wm.occupied(id) }
@@ -207,13 +204,18 @@ Window {
     readonly property bool charging: PowerBackend.charging
     readonly property bool plugged: PowerBackend.plugged
 
-    readonly property bool recOn: false
-    readonly property string recTime: "00:00:00"
+    readonly property bool recOn: ConfigBackend.recording === true
+    readonly property string recTime: {
+        if (!recOn) return "00:00:00"
+        const t = Math.max(0, Math.floor(now.getTime() / 1000 - ConfigBackend.recordSince))
+        return two(Math.floor(t / 3600)) + ":" + two(Math.floor(t / 60) % 60) + ":" + two(t % 60)
+    }
+    onRecOnChanged: if (recOn) now = new Date()
     readonly property bool micMuted: Vol.micMuted
 
     property var now: new Date()
     Timer {
-        interval: bc.seconds === true ? 1000 : 15000
+        interval: bar.recOn || bc.seconds === true ? 1000 : 15000
         running: bar.on || bar.ghostOnly
         repeat: true
         triggeredOnStart: true
@@ -418,24 +420,23 @@ Window {
         id: ti
         required property var modelData
         property bool grid: false
-        readonly property bool pinned: bar.trayPins.includes(modelData.pin)
-        readonly property bool over: hover.hovered || pinMouse.containsMouse
         width: grid ? Math.max(44, bar.traySize + 24) : bar.traySize
         height: grid ? width : bar.barH
         Accessible.role: Accessible.Button
         Accessible.name: modelData.title
         Accessible.onPressAction: invoke(false)
         function invoke(menu) {
+            const anchor = grid ? mapToGlobal(width / 2, 0).x - bar.screenX : mapToItem(bar.contentItem, width / 2, 0).x
+            linuxTrayMenu.centerX = anchor
             ActiveWindowBackend.trayAction(modelData.id, menu)
             if (grid) trayFlyout.item?.dismiss()
         }
-        HoverHandler { id: hover }
-        Controls.ToolTip.visible: over && !pinMouse.containsMouse && tm.containsMouse
+        Controls.ToolTip.visible: tm.containsMouse
         Controls.ToolTip.delay: 550
         Controls.ToolTip.text: modelData.title
         Rectangle {
             anchors.fill: parent; anchors.margins: 1; radius: Look.sq ? 0 : 8
-            color: gp.card; visible: ti.grid && ti.over
+            color: gp.card; visible: ti.grid && tm.containsMouse
         }
         Image {
             id: pic
@@ -451,30 +452,29 @@ Window {
         }
         MouseArea {
             id: tm; anchors.fill: parent; hoverEnabled: true
-            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: Qt.PointingHandCursor
-            onClicked: function(m) {
-                if (m.button === Qt.MiddleButton) bar.pinTray(ti.modelData.pin)
-                else ti.invoke(m.button === Qt.RightButton)
-            }
+            onClicked: function(m) { ti.invoke(m.button === Qt.RightButton) }
         }
-        Rectangle {
-            anchors.right: parent.right; anchors.top: parent.top
-            width: 18; height: width; radius: Look.sq ? 0 : 9
-            visible: ti.grid && (ti.over || ti.pinned)
-            color: ti.pinned ? gp.primary : gp.surface
-            border.width: 1; border.color: gp.line
-            MIcon { anchors.centerIn: parent; size: 12; name: "keep"; glyph: "\uf08d"; color: ti.pinned ? gp.surface : gp.fg }
-            MouseArea {
-                id: pinMouse; anchors.fill: parent; hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                Accessible.role: Accessible.Button
-                Accessible.name: ti.pinned ? Tr.t("Unpin from bar") : Tr.t("Pin to bar")
-                Accessible.onPressAction: bar.pinTray(ti.modelData.pin)
-                Controls.ToolTip.visible: containsMouse
-                Controls.ToolTip.delay: 350
-                Controls.ToolTip.text: Accessible.name
-                onClicked: bar.pinTray(ti.modelData.pin)
+    }
+    Loader {
+        id: linuxTrayMenu
+        active: false
+        property real centerX: 0
+        sourceComponent: TrayMenu {
+            host: bar
+            paletteRef: gp
+            onFinished: Qt.callLater(linuxTrayMenu.unload)
+        }
+        function unload() { active = false }
+        Connections {
+            target: ActiveWindowBackend
+            ignoreUnknownSignals: true
+            function onTrayMenuReady(key, rows) {
+                const app = bar.trayItems.find(entry => entry.id === key)
+                if (!app || !bar.hasTray) return
+                linuxTrayMenu.active = true
+                linuxTrayMenu.item?.present(Object.assign({}, app, {menu: JSON.parse(rows)}), linuxTrayMenu.centerX)
             }
         }
     }
@@ -510,7 +510,8 @@ Window {
             Item {
                 id: panel
                 x: 16; y: 16 + (bar.atBottom ? 10 : -10) * (1 - trayWin.t)
-                width: icons.width + 16; height: icons.height + 16
+                width: (empty.visible ? empty.implicitWidth : icons.width) + 16
+                height: (empty.visible ? empty.implicitHeight : icons.height) + 16
                 opacity: Math.min(1, trayWin.t * 1.6)
                 transform: Scale {
                     origin.x: panel.width / 2; origin.y: bar.atBottom ? panel.height : 0
@@ -519,6 +520,13 @@ Window {
                 Keys.onEscapePressed: trayWin.dismiss()
                 Shadow { anchors.fill: bg; radius: bg.radius; on: Look.shadows && Look.shadowPanels; size: Look.shadowSize * 0.8; strength: Look.shadowStrength }
                 Rectangle { id: bg; anchors.fill: parent; radius: Look.sq ? 0 : 14; color: gp.surface; border.width: 1; border.color: gp.line }
+                Text {
+                    id: empty
+                    anchors.centerIn: parent
+                    visible: !bar.trayItems.length
+                    text: Tr.t("No tray icons available")
+                    color: gp.fg; font.family: Fonts.main; font.pixelSize: bar.traySize
+                }
                 Grid {
                     id: icons
                     x: 8; y: 8
@@ -531,12 +539,13 @@ Window {
     Component {
         id: mTray
         Row {
-            readonly property bool shown: bar.trayItems.length > 0
+            readonly property bool shown: bar.hasTray
             height: bar.barH; spacing: 10
             Item {
                 width: 24; height: bar.barH
                 function toggle() {
                     if (trayFlyout.active) { trayFlyout.item?.dismiss(); return }
+                    if (!bar.trayItems.length) ActiveWindowBackend.refreshTray(true)
                     trayFlyout.centerX = mapToItem(bar.contentItem, width / 2, 0).x
                     isl.closeCards()
                     popLoader.item?.popup?.close()
@@ -756,8 +765,28 @@ Window {
     function desktopCommand(command) {
         if (command === 1) panel("launcher")
         else if (command === 2 || command === 3) nf.showSection(command === 3)
+        else if (command === 4) panel("gaming")
+        else if (command === 5) {
+            const menu = deskPanel.request("DeskMenu.qml")
+            if (menu) menu.present(ConfigBackend.cursorPosition())
+        }
+        else if (command === 6) panel("record")
+        else if (command === 7) ConfigBackend.runAction("snip_full")
     }
+    readonly property int notifCount: nf.count
+    Timer { id: delayedRecord; interval: 450; onTriggered: if (!ConfigBackend.recording) ConfigBackend.toggleRecord() }
     function panel(name, cx, cy, dockSpace) {
+        if (name === "record") {
+            if (ConfigBackend.recording) ConfigBackend.toggleRecord()
+            else if (delayedRecord.running) delayedRecord.stop()
+            else delayedRecord.start()
+            return
+        }
+        if (name === "gaming") {
+            const game = gamePanel.request("GamePanel.qml")
+            if (game) game.open = !game.open
+            return
+        }
         if (name === "wallpaper") {
             if (!ConfigBackend.wallpapers?.pickerEnabled) return
             const picker = wallpaperPanel.request("WallPicker.qml")
@@ -805,6 +834,15 @@ Window {
     }
     PanelLoader { id: launcherPanel; keep: 600000 }
     PanelLoader { id: wallpaperPanel }
+    PanelLoader { id: gamePanel }
+    PanelLoader { id: recCard }
+    PanelLoader { id: deskPanel }
+    Rectangle {
+        visible: bar.recOn && isl.ghost
+        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+        width: 9; height: 9; radius: 5; color: "#e5484d"; z: 100
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (bar.recOn) ConfigBackend.toggleRecord() }
+    }
     PanelLoader { id: powerPanel }
     Notifs {
         id: nf
@@ -832,6 +870,13 @@ Window {
     Connections {
         target: ConfigBackend
         function onPanelRequested(action) { bar.panel(action) }
+        function onRecordCard(file) {
+            const card = recCard.request("RecCard.qml")
+            if (card) card.present(file)
+        }
+        function onRecordingChanged() {
+            if (ConfigBackend.recording && recCard.item) recCard.item.open = false
+        }
         function onPanelCommand(name, line) {
             const parts = line.split(" ")
             const arg = parts[1]

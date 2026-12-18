@@ -231,7 +231,7 @@ impl Snapshot {
     }
 }
 
-// Only append. Configured workspaces are never removed or renumbered.
+// Older Komorebi versions can still append a spare without compaction.
 fn ensure_spare(data: &Value) -> Option<()> {
     let (monitor, m) = komorebi::focused_monitor(data)?;
     let state = komorebi::parse(data);
@@ -257,14 +257,15 @@ fn ensure_spare(data: &Value) -> Option<()> {
 
 // Komorebi would resize an F11 window to a scrolling column on activation.
 // Own only the tiling override we actually applied to the empty destination.
-pub(crate) struct RestoreTiling(usize, usize);
+pub(crate) struct RestoreTiling(usize, usize, Option<(usize, u32)>);
 impl Drop for RestoreTiling {
     fn drop(&mut self) {
-        ipc::request(
-            &json!({"type":"WorkspaceTiling","content":[self.0,self.1,true]}),
-            false,
-            1000,
-        );
+        let msg = if let Some((hwnd, pid)) = self.2 {
+            json!({"type":"FullscreenTiling","content":[self.0,hwnd,pid,true]})
+        } else {
+            json!({"type":"WorkspaceTiling","content":[self.0,self.1,true]})
+        };
+        ipc::request(&msg, false, 1000);
     }
 }
 
@@ -300,15 +301,24 @@ pub(crate) fn separate(id: usize, pid: u32, game: bool) -> Option<RestoreTiling>
     {
         return None;
     }
-    let restore = if !game && m["workspaces"]["elements"][dst]["tile"] == true {
+    let target = &m["workspaces"]["elements"][dst];
+    let restore = if game || target["tile"] != true {
+        None
+    } else if target.get("fullscreen_owner").is_some() {
+        ipc::request(
+            &json!({"type":"FullscreenTiling","content":[monitor,id,pid,false]}),
+            true,
+            1000,
+        )
+        .filter(|v| *v == true)
+        .map(|_| RestoreTiling(monitor, dst, Some((id, pid))))
+    } else {
         ipc::request(
             &json!({"type":"WorkspaceTiling","content":[monitor,dst,false]}),
             false,
             1000,
         )
-        .map(|_| RestoreTiling(monitor, dst))
-    } else {
-        None
+        .map(|_| RestoreTiling(monitor, dst, None))
     };
     ipc::request(
         &json!({"type":"FocusWorkspacePreview","content":[dst,id]}),
@@ -328,6 +338,7 @@ pub struct WmRust {
     clock: Instant,
     pipe: Option<ipc::Subscriber>,
     worker: Worker,
+    pending_cleanup: Option<usize>,
     previews: HashMap<i32, Preview>,
     snapshot: Option<Snapshot>,
     serial: u64,
@@ -354,6 +365,7 @@ impl Default for WmRust {
             clock: Instant::now(),
             pipe: None,
             worker: Worker::default(),
+            pending_cleanup: None,
             previews: HashMap::new(),
             snapshot: None,
             serial: 0,
@@ -363,6 +375,16 @@ impl Default for WmRust {
         }
     }
 }
+fn clean_up_workspaces(worker: &mut Worker, monitor: usize) {
+    worker.submit(move || {
+        ipc::request(
+            &json!({"type":"CleanUpWorkspaces","content":monitor}),
+            false,
+            1000,
+        );
+    });
+}
+
 impl ffi::Wm {
     fn apply(mut self: Pin<&mut Self>, state: State) {
         if self.tick > 0
@@ -393,11 +415,20 @@ impl ffi::Wm {
         let thread = self.qt_thread();
         let mut previous = None;
         let mut last_game = None;
+        let mut rules = crate::workspace_tools::Observer::default();
         let pipe = ipc::Subscriber::start(move |data| {
             let state = komorebi::parse(&data);
+            let changes = rules.observe(&data);
+            let cleanup = komorebi::focused_monitor(&data)
+                .filter(|(_, m)| {
+                    m["workspaces"]["elements"][0].get("fullscreen_owner").is_some()
+                        && state.needs_cleanup()
+                })
+                .map(|(monitor, _)| monitor);
             let game = komorebi::game(&data).map(|id| (id, win::pid(id)));
-            let opened = komorebi::newly_opened(&mut last_game, game);
-            if previous.as_ref() == Some(&state) && opened.is_none() {
+            let opened = komorebi::newly_opened(&mut last_game, game)
+                .filter(|(id,_)| changes.isolate(*id));
+            if previous.as_ref() == Some(&state) && opened.is_none() && changes.empty() {
                 return;
             }
             let extend = state.spare() > state.total
@@ -407,6 +438,9 @@ impl ffi::Wm {
             previous = Some(state.clone());
             let _ = thread.queue(move |mut s| {
                 if s.running {
+                    if !changes.empty() {
+                        s.as_mut().rust_mut().worker.submit(move || changes.apply());
+                    }
                     if let Some((id, pid)) = opened {
                         s.as_mut().rust_mut().worker.submit(move || {
                             separate(id, pid, true);
@@ -415,6 +449,14 @@ impl ffi::Wm {
                         s.as_mut().rust_mut().worker.submit(move || {
                             ensure_spare(&data);
                         });
+                    }
+                    if let Some(monitor) = cleanup {
+                        if s.previews.is_empty() && s.snapshot.is_none() {
+                            clean_up_workspaces(&mut s.as_mut().rust_mut().worker, monitor);
+                        } else {
+                            // A drag still refers to the indices in this snapshot.
+                            s.as_mut().rust_mut().pending_cleanup = Some(monitor);
+                        }
                     }
                     s.apply(state)
                 }
@@ -501,7 +543,8 @@ impl ffi::Wm {
         if dest == 0 {
             return variant(json!({}));
         }
-        self.as_mut().release_overview();
+        self.as_mut().rust_mut().previews.clear();
+        self.as_mut().rust_mut().serial = self.serial.wrapping_add(1);
         self.as_mut().apply(next.state);
         let wallpaper = format!(
             "image://frozen/wallpaper/{}-{}",
@@ -583,6 +626,9 @@ impl ffi::Wm {
         let mut s = self.rust_mut();
         s.previews.clear();
         s.snapshot = None;
+        if let Some(monitor) = s.pending_cleanup.take() {
+            clean_up_workspaces(&mut s.worker, monitor);
+        }
         s.serial = s.serial.wrapping_add(1)
     }
     fn select_preview(mut self: Pin<&mut Self>, index: i32, id: i32) {

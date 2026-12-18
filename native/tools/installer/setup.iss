@@ -44,7 +44,7 @@ OutputDir={#Output}
 
 [Messages]
 WelcomeLabel1=Install PonieWinShell {#Version}
-WelcomeLabel2=For personal use on Windows 11 x64. Sign in as an administrator and accept UAC with the same account.%n%nSetup includes PonieShell and builds the custom Komorebi from source. It downloads AutoHotkey 2, a temporary Rust toolchain and dependencies. Allow several minutes, an Internet connection and 8 GB of temporary space.%n%nTwo high-priority logon tasks will start the shell normally and Komorebi with elevated hotkeys. Your rice profile is preserved.
+WelcomeLabel2=Windows 11 x64. Use your original administrator account for UAC. Setup includes FFmpeg. Recording requires NVIDIA NVENC.%n%nAllow several minutes, Internet and 8 GB free to download AutoHotkey and build Komorebi locally.%n%nUpgrading from Setup? Finish recording and save your work. Setup restarts PonieShell, Komorebi and hotkeys, backs up their old files and keeps your layout and rice profile. Review custom hotkeys in the backup after upgrading.
 FinishedLabel=PonieWinShell is installed. Open PonieWinShell Settings from Start. Use Win + Left or Right for columns and Win + Up or Down for workspaces.
 
 [Files]
@@ -67,6 +67,7 @@ Name: "{userprograms}\PonieWinShell"; Filename: "{#UserShell}\PonieShell.exe"; P
 [Code]
 var
   Ready: Boolean;
+  Completed: Boolean;
   Busy: TOutputMarqueeProgressWizardPage;
 
 function RunScript(Script, Args: String): Boolean;
@@ -102,7 +103,7 @@ begin
   ExtractTemporaryFile('startup.ps1');
 #ifndef Smoke
   if not Startup(ExpandConstant('{tmp}'), 'Check') then begin
-    Result := 'A clean installation and the same administrator account are required. ' + Details;
+    Result := 'Use the same administrator account as the original Setup. Check for conflicting installations or active recordings. ' + Details;
     exit;
   end;
 #endif
@@ -118,6 +119,15 @@ begin
     ExtractTemporaryFile('komorebi-source.zip');
     Ready := RunScript(ExpandConstant('{tmp}\build-wm.ps1'), ExpandConstant('-Destination "{app}\Komorebi"'));
     if not Ready then Result := 'The local build failed. ' + Details;
+#ifndef Smoke
+    if Ready then begin
+      Ready := Startup(ExpandConstant('{tmp}'), 'Prepare');
+      if not Ready then begin
+        Startup(ExpandConstant('{tmp}'), 'Restore');
+        Result := 'Could not prepare the upgrade. ' + Details;
+      end;
+    end;
+#endif
   finally
     Busy.Hide;
   end;
@@ -128,9 +138,23 @@ begin
 #ifdef Smoke
   if not Startup(ExpandConstant('{app}'), 'Test') then
 #else
-  if not Startup(ExpandConstant('{app}'), 'Install') then
+  if not Startup(ExpandConstant('{tmp}'), 'Install') then
 #endif
     RaiseException('Startup validation failed. ' + Details);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssDone then Completed := True;
+end;
+
+procedure DeinitializeSetup;
+begin
+#ifndef Smoke
+  if not Completed and FileExists(ExpandConstant('{tmp}\upgrade.id')) then
+    if not Startup(ExpandConstant('{tmp}'), 'Restore') then
+      MsgBox('Automatic restore failed. Keep the backups. ' + Details, mbError, MB_OK);
+#endif
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

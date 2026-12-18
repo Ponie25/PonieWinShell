@@ -86,14 +86,14 @@ impl Spectrum {
         bands.map(|v| (120. * v / self.peak).round_ties_even().min(100.) as u8)
     }
 }
-struct Mix {
+pub(crate) struct Mix {
     tag: u32,
     width: usize,
     stride: usize,
     rate: u32,
 }
 impl Mix {
-    unsafe fn read(p: *const WAVEFORMATEX) -> Option<Self> {
+    pub(crate) unsafe fn read(p: *const WAVEFORMATEX) -> Option<Self> {
         let f = *p;
         let tag = if f.wFormatTag == 0xfffe && f.cbSize >= 22 {
             (*p.cast::<WAVEFORMATEXTENSIBLE>()).SubFormat.data1
@@ -115,6 +115,14 @@ impl Mix {
             stride,
             rate: f.nSamplesPerSec,
         })
+    }
+    pub(crate) fn pcm(&self) -> (&'static str, u32, usize, usize) {
+        let format = match (self.tag, self.width) {
+            (3, _) => "f32le",
+            (_, 2) => "s16le",
+            _ => "s32le",
+        };
+        (format, self.rate, self.stride / self.width, self.stride)
     }
     fn sample(&self, x: &[u8]) -> f64 {
         if self.width == 2 {

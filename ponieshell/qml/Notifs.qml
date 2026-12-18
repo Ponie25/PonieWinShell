@@ -8,13 +8,18 @@ Item {
     required property var host
     property bool history: false
     readonly property bool shellMode: ConfigBackend.ccConfig.engine === "shell"
-    readonly property bool dnd: ConfigBackend.ccConfig.dnd === true
+    readonly property bool dnd: ConfigBackend.ccConfig.dnd === true ||
+        (ConfigBackend.gaming === true && ConfigBackend.effectsConfig.dnd === true)
     readonly property var list: NotificationBackend.items
     readonly property int count: list.length
     readonly property bool watch: shellMode && !dnd
     Connections {
         target: ConfigBackend
         ignoreUnknownSignals: true
+        function onRecordNotice(title, body) {
+            if (nfy.watch) nfy.arrive({ appName: "PonieShell", summary: Tr.t(title),
+                                       body: body, created: Date.now(), urgency: 1 })
+        }
         function onUpdateAvailable(version) {
             if (nfy.dnd) return
             const p = nfy.pops.slice()
@@ -101,6 +106,7 @@ Item {
     function dismissPop(key) { leave(key, true) }
     // from the control center's list
     function dismiss(n) {
+        if (n.id === undefined) return
         for (let i = 0; i < pops.length; i++) if (pops[i].n.id === n.id) { leave(pops[i].key, true); return }
         NotificationBackend.dismiss(n.id)
     }
