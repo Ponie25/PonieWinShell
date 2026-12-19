@@ -1,0 +1,29 @@
+[
+  {
+    "name": "Rose Pine",
+    "themes": [
+      "rose-pine-hyprcursor"
+    ]
+  },
+  {
+    "name": "Catppuccin Mocha Dark",
+    "themes": [
+      "catppuccin-mocha-dark-cursors"
+    ]
+  },
+  {
+    "name": "Catppuccin Mocha Mauve",
+    "themes": [
+      "catppuccin-mocha-mauve-cursors"
+    ]
+  },
+  {
+    "name": "Phinger",
+    "themes": [
+      "phinger-cursors-dark-left",
+      "phinger-cursors-dark",
+      "phinger-cursors-light-left",
+      "phinger-cursors-light"
+    ]
+  }
+]

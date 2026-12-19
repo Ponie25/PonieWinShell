@@ -3,7 +3,7 @@ import QtQuick.Effects
 
 Item {
     id: page
-    property var ctl
+    readonly property var ctl: Window.window
     // the "Make it yours" cards (the Settings tour points at them)
     property alias quickArea: quick
 

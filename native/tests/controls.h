@@ -154,6 +154,9 @@ class ControlTest final: public QObject {
             else if(key=="windows-overrides")bindings<<"ConfigBackend.animationFps"<<"Look.fps";
             else if(key=="hypr")bindings<<"ConfigBackend.panelMotion"<<"ConfigBackend.overviewConfig";
             else if(key=="wallpapers")bindings<<"ConfigBackend.wallpapers.slideshow";
+            else if(key=="windows-tools")bindings<<"ConfigBackend.tools";
+            else if(key=="cursor")bindings<<"ConfigBackend.cursorState()";
+            else if(key=="update")bindings<<"ConfigBackend.updateWatch";
             else if(key=="lyrics" || key=="hotcorner")bindings<<"ConfigBackend.section('"+key+"')";
             else bindings<<"ConfigBackend."+key+"Config";
         }
@@ -167,7 +170,7 @@ class ControlTest final: public QObject {
             for(auto *o:window->findChildren<QObject *>()){
                 if(!QByteArray(o->metaObject()->className()).startsWith("WallpaperPage_"))continue;
                 QQmlExpression list(qmlContext(o),o,
-                    "JSON.stringify([st.manage,st.slideshow.minutes,st.slideshow.order,st.slideshow.on])");
+                    "JSON.stringify([st.picker,st.manage,st.slideshow.minutes,st.slideshow.order,st.slideshow.on])");
                 const auto settings=list.evaluate();
                 if(list.hasError()){qWarning()<<list.error();return {};}
                 return result.toString()+settings.toString();
@@ -175,6 +178,13 @@ class ControlTest final: public QObject {
             return {};
         }
         return result.toString();
+    }
+    static bool matches(const QVariant &actual,const QVariant &expected,const QString &property){
+        if(actual==expected)return true;
+        if(property!="value")return false;
+        bool a=false,b=false;
+        const double x=actual.toDouble(&a),y=expected.toDouble(&b);
+        return a && b && qFuzzyCompare(x,y);
     }
     void resumeRows(){
         gather(window->contentItem(),rows);
@@ -228,7 +238,7 @@ class ControlTest final: public QObject {
             QStringList diff;
             for(auto it=after.cbegin();it!=after.cend();++it)if(it.value()!=original[it.key()])diff<<it.key();
             const auto got=row?row->property(qPrintable(prop)):QVariant();
-            const bool ok=got==alt&&!diff.isEmpty();
+            const bool ok=matches(got,alt,prop)&&!diff.isEmpty();
             fprintf(stderr,"row %s %s %s %s %s -> %s got %s [%s]\n",ok?"PASS":"CHECK",
                     qPrintable(page),qPrintable(label),qPrintable(prop),qPrintable(before.toString()),
                     qPrintable(alt.toString()),qPrintable(got.toString()),qPrintable(diff.join(',')));
@@ -259,12 +269,12 @@ class ControlTest final: public QObject {
                                 current=item;break;
                             }
                         }
-                        const bool valid=current && current->property(qPrintable(prop))==alt;
+                        const bool valid=current && matches(current->property(qPrintable(prop)),alt,prop);
                         fprintf(stderr,"reopen %s %s %s\n",valid?"PASS":"CHECK",qPrintable(page),qPrintable(label));
                         if(!valid)++failed;
                         if(!current||!change(current,before,prop)){qGuiApp->exit(85);return;}
                         QTimer::singleShot(250,this,[=]{
-                            if(!current||current->property(qPrintable(prop))!=before){
+                            if(!current||!matches(current->property(qPrintable(prop)),before,prop)){
                                 fprintf(stderr,"restore CHECK %s %s\n",qPrintable(page),qPrintable(label));
                                 ++failed;
                             }
@@ -273,11 +283,11 @@ class ControlTest final: public QObject {
                             const auto normal=live(diff);
                             if(!external(written)){qGuiApp->exit(88);return;}
                             QTimer::singleShot(330,this,[=]{
-                                const bool observed=current && current->property(qPrintable(prop))==alt &&
+                                const bool observed=current && matches(current->property(qPrintable(prop)),alt,prop) &&
                                     !state.isEmpty() && live(diff)==state && state!=normal;
                                 if(!external(restored)){qGuiApp->exit(88);return;}
                                 QTimer::singleShot(330,this,[=]{
-                                    const bool passed=observed && current && current->property(qPrintable(prop))==before &&
+                                    const bool passed=observed && current && matches(current->property(qPrintable(prop)),before,prop) &&
                                         !normal.isEmpty() && live(diff)==normal;
                                     fprintf(stderr,"watch %s %s %s observed=%d delta=%d\n",
                                         passed?"PASS":"CHECK",qPrintable(page),qPrintable(label),observed,state!=normal);

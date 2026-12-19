@@ -85,7 +85,7 @@ Window {
 
     readonly property int barH: bc.height ? Number(bc.height) : 38
     readonly property int traySize: Math.min(barH - 8, bc.tray_size ? Number(bc.tray_size) : 18)
-    readonly property int nws: bc.workspaces ? Number(bc.workspaces) : 5
+    readonly property int nws: bc.workspaces ? Number(bc.workspaces) : 4
     readonly property string wsStyle: ["pacman", "letters", "numbers", "lines", "squares", "rings", "bubbles", "numpills"].indexOf(bc.ws_style) >= 0 ? bc.ws_style : "dots"
     readonly property string wsAnim: ["smooth", "snappy"].indexOf(bc.ws_anim) >= 0 ? bc.ws_anim : "bouncy"
     readonly property int wsEase: wsAnim === "bouncy" ? Easing.OutBack : (wsAnim === "snappy" ? Easing.OutQuint : Easing.OutCubic)
@@ -130,7 +130,11 @@ Window {
 
     // ---------- Window geometry (compact swapchain -> ultra-low RAM, 100% click-through below bar) ----------
     readonly property real windowStripH: Math.max(reservedDepth, barH + gap * 2 + 12)
-    visible: on || ghostOnly || barK > 0.01
+    // Yield the topmost HWND (including its hover strip) without changing
+    // the AppBar reservation or the configured bar/ghost state.
+    readonly property bool fullscreenActive: ActiveWindowBackend.fullScreen
+    visible: !fullscreenActive && (on || ghostOnly || barK > 0.01)
+    onFullscreenActiveChanged: if (fullscreenActive) { leaveT.stop(); peek = false }
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
     x: Math.round(screenX)
@@ -206,7 +210,7 @@ Window {
 
     readonly property bool recOn: ConfigBackend.recording === true
     readonly property string recTime: {
-        if (!recOn) return "00:00:00"
+        if (!recOn || !ConfigBackend.recordSince) return "00:00:00"
         const t = Math.max(0, Math.floor(now.getTime() / 1000 - ConfigBackend.recordSince))
         return two(Math.floor(t / 3600)) + ":" + two(Math.floor(t / 60) % 60) + ":" + two(t % 60)
     }
@@ -777,6 +781,7 @@ Window {
     Timer { id: delayedRecord; interval: 450; onTriggered: if (!ConfigBackend.recording) ConfigBackend.toggleRecord() }
     function panel(name, cx, cy, dockSpace) {
         if (name === "record") {
+            if (ConfigBackend.finalizing) return
             if (ConfigBackend.recording) ConfigBackend.toggleRecord()
             else if (delayedRecord.running) delayedRecord.stop()
             else delayedRecord.start()

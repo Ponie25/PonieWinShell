@@ -74,6 +74,9 @@ pub mod ffi {
         #[cxx_name = "requestOverview"]
         fn request_overview(self: Pin<&mut Wm>, refresh: bool);
         #[qinvokable]
+        #[cxx_name = "overviewWallpaper"]
+        fn overview_wallpaper(self: &Wm, x: i32, y: i32, width: i32, height: i32) -> QString;
+        #[qinvokable]
         #[cxx_name = "beginOverview"]
         fn begin_overview(self: Pin<&mut Wm>, window: &QVariant) -> QVariant;
         #[qinvokable]
@@ -400,6 +403,10 @@ impl ffi::Wm {
             return;
         }
         let tick = self.tick.wrapping_add(1);
+        crate::config::diagnostic(&format!(
+            "workspace focus={} total={} has_tiled_windows={} monitors={}",
+            state.focused, state.total, state.tiled, state.monitors
+        ));
         self.as_mut().rust_mut().state = state.clone();
         self.as_mut().set_total_workspaces(state.total);
         self.as_mut().set_tiled(state.tiled);
@@ -409,6 +416,13 @@ impl ffi::Wm {
         self.as_mut().set_focused_id(state.focused);
         self.state_changed();
     }
+    fn overview_wallpaper(&self, x: i32, y: i32, width: i32, height: i32) -> QString {
+        QString::from(format!(
+            "image://frozen/wallpaper/{x}/{y}/{width}x{height}-{}",
+            revision()
+        ))
+    }
+
     fn start(mut self: Pin<&mut Self>) {
         #[cfg(feature = "ui-tests")]
         if std::env::var_os("PONIE_TEST_OUTPUT").is_some() {
@@ -469,6 +483,7 @@ impl ffi::Wm {
             });
         });
         if pipe.is_none() {
+            crate::config::diagnostic("komorebi subscriber start failed");
             eprintln!("Cannot start KomorebiPipe");
         }
         // Direct requests still work if the subscription could not start.
@@ -503,7 +518,8 @@ impl ffi::Wm {
             .unwrap_or(false)
     }
     fn max_ws(&self, min: i32) -> i32 {
-        self.state.max_ws(min).min(self.state.reachable())
+        // Wm.qml @ f311fd2: the bar's minimum is independent of Overview.
+        self.state.max_ws(min)
     }
     fn go_ws(mut self: Pin<&mut Self>, target: &QVariant) {
         let raw = crate::config::ffi::asJson(target).to_string();
@@ -525,13 +541,26 @@ impl ffi::Wm {
         self.clock.elapsed().as_secs_f64() * 1000.
     }
     fn request_overview(mut self: Pin<&mut Self>, refresh: bool) {
+        if !refresh {
+            crate::config::diagnostic("overview requested");
+        }
         let serial = self.serial.wrapping_add(1);
         let tick = self.tick;
         self.as_mut().rust_mut().serial = serial;
         let thread = self.qt_thread();
         if !self.as_mut().rust_mut().worker.submit(move || {
-            let next =
-                ipc::request(&json!({"type":"State"}), true, 1200).and_then(|v| Snapshot::from(&v));
+            let read = || ipc::request(&json!({"type":"State"}), true, 1200);
+            let next = read().and_then(|data| {
+                // The first window on the spare can arrive just before the
+                // subscriber creates its successor. Only expose real targets.
+                let state = komorebi::parse(&data);
+                if state.spare() > state.total && ensure_spare(&data).is_some() {
+                    if let Some(updated) = read().and_then(|v| Snapshot::from(&v)) {
+                        return Some(updated);
+                    }
+                }
+                Snapshot::from(&data)
+            });
             let _ = thread.queue(move |mut s| {
                 if s.serial != serial {
                     return;
@@ -542,6 +571,8 @@ impl ffi::Wm {
                     if s.tick == tick {
                         s.as_mut().apply(snapshot.state.clone());
                     }
+                } else {
+                    crate::config::diagnostic("overview snapshot unavailable");
                 }
                 s.as_mut().rust_mut().snapshot = next;
                 s.overview_ready(refresh)
@@ -638,6 +669,9 @@ impl ffi::Wm {
     }
     fn release_overview(self: Pin<&mut Self>) {
         let mut s = self.rust_mut();
+        if !s.previews.is_empty() || s.snapshot.is_some() {
+            crate::config::diagnostic("overview released");
+        }
         s.previews.clear();
         s.snapshot = None;
         if let Some(monitor) = s.pending_cleanup.take() {
@@ -718,6 +752,25 @@ impl ffi::Wm {
 #[cfg(test)]
 mod dwm_tests {
     use super::*;
+    #[test]
+    fn bar_minimum_is_independent_of_the_overview_spare() {
+        let mut data = json!({"monitors":{"focused":0,"elements":[{
+            "size":{"left":0,"top":0,"right":3840,"bottom":2160},
+            "workspaces":{"focused":0,"elements":[{"containers":{"elements":[{}]}},{},{},{}]}
+        }]}});
+        let min = crate::bar::normalize(json!({}))["workspaces"].as_i64().unwrap() as i32;
+        assert_eq!(min, 4);
+        for (focus, used, expected) in [(0, false, 2), (1, false, 2), (1, true, 3), (0, false, 2)] {
+            let ws = &mut data["monitors"]["elements"][0]["workspaces"];
+            ws["focused"] = json!(focus);
+            ws["elements"][1] = if used { json!({"floating_windows":[{"hwnd":42}]}) } else { json!({}) };
+            let snapshot = Snapshot::from(&data).unwrap();
+            assert_eq!(snapshot.state.max_ws(min), 4);
+            assert_eq!(snapshot.spaces.len(), expected);
+            assert_eq!(snapshot.active, focus);
+        }
+    }
+
     struct Hidden(HWND);
     impl Hidden {
         fn new() -> Self {

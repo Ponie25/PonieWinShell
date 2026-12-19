@@ -310,7 +310,12 @@ impl ffi::Media {
                 Some(v) => v,
                 None => session.GetPlaybackInfo()?,
             };
-            let rate = info.PlaybackRate().and_then(|v| v.Value()).unwrap_or(1.);
+            let rate = info
+                .PlaybackRate()
+                .and_then(|v| v.Value())
+                .ok()
+                .filter(|rate| rate.is_finite() && *rate > 0.)
+                .unwrap_or(1.);
             let now = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap_or_default()
@@ -323,8 +328,10 @@ impl ffi::Media {
             (0., 1.)
         };
         let (length, pos) = position(start, end, line.Position()?.Duration, elapsed, rate);
-        if self.values["length"].as_f64() != Some(length) {
-            self.as_mut().publish(json!({"length":length}))
+        if self.values["length"].as_f64() != Some(length)
+            || self.values["playbackRate"].as_f64() != Some(rate)
+        {
+            self.as_mut().publish(json!({"length":length,"playbackRate":rate}))
         }
         self.set_position(pos);
         Ok(())

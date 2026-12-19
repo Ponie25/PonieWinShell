@@ -19,7 +19,7 @@ Item {
     function rec(mode) { Window.window.close(); SettingsBackend.runAction("record") }
     function stopRec() { SettingsBackend.toggleRecord() }
     readonly property int srcH: Math.round(Screen.height * Screen.devicePixelRatio)
-    readonly property string res: v("rec_res", "native")
+    readonly property string res: ["1440", "1080", "720"].includes(hc.rec_res) ? hc.rec_res : "native"
     readonly property int outH: res === "native" ? srcH : Math.min(srcH, parseInt(res))
     readonly property int fps: parseInt(v("rec_fps", "60"))
     readonly property string quality: v("rec_quality", "high")
@@ -37,7 +37,7 @@ Item {
         return m + ":" + (r < 10 ? "0" : "") + r
     }
     readonly property bool recording: info.recording === true
-    readonly property real elapsed: recording ? Math.max(0, tick - info.start) : 0
+    readonly property real elapsed: recording && info.start ? Math.max(0, tick - info.start) : 0
     readonly property string soundText: {
         const s = v("rec_sound", true) === true, m = v("rec_mic", false) === true
         return s && m ? "Computer + microphone" : s ? "Computer sound" : m ? "Microphone" : "No sound"
@@ -127,7 +127,7 @@ Item {
                 Row {
                     topPadding: 8
                     spacing: 8
-                    Btn { visible: !page.recording; primary: true; icon: ""; text: I18n.t("Record screen"); onClicked: page.rec("full") }
+                    Btn { visible: !page.recording; enabled: !SettingsBackend.finalizing; primary: true; icon: ""; text: I18n.t("Record screen"); onClicked: page.rec("full") }
                     Btn { visible: page.recording; primary: true; icon: ""; text: I18n.t("Stop recording"); onClicked: page.stopRec() }
                 }
                 T {
@@ -141,6 +141,13 @@ Item {
 
         // ---------- video ----------
         SectionTitle { text: "Desktop Duplication · NVENC"; sub: I18n.t("Full screen · Win + Shift + R") }
+        SegRow {
+            label: I18n.t("Resolution")
+            desc: I18n.t("Native keeps your screen's size; smaller is lighter")
+            options: [{ label: I18n.t("Native"), value: "native" }, { label: "1440p", value: "1440" }, { label: "1080p", value: "1080" }, { label: "720p", value: "720" }]
+            dflt: "native"; current: page.res
+            onChosen: function(x) { page.setv("rec_res", x) }
+        }
         SegRow {
             label: I18n.t("Frame rate")
             desc: I18n.t("60 fps is smoother for games and moving windows")

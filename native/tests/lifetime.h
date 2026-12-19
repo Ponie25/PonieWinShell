@@ -62,15 +62,14 @@ class LifetimeTest final : public QObject {
     }
     void check(){
         if(!done){
-            // The clock's first change in implicit width may lazily create
-            // DynIsland's NumberAnimation minutes after the initial sample.
-            // Materialize just this deferred Behavior before counting, then
-            // retain the exact class/owner checks throughout the test.
+            // A minute boundary can create DynIsland's width animation and
+            // ClockWidget's two hand animations, even in a digital style.
+            // Materialize those behaviors before taking the strict baseline.
             for(auto *b:parent()->findChildren<QObject*>()){
-                if(b->inherits("QQuickBehavior") && b->parent() &&
-                   QByteArray(b->parent()->metaObject()->className()).startsWith("DynIsland_")){
-                    qmlExecuteDeferred(b);
-                }
+                auto *owner=b->parent();
+                if(!owner || !b->inherits("QQuickBehavior"))continue;
+                if(QByteArray(owner->metaObject()->className()).startsWith("DynIsland_") ||
+                   owner->inherits("QQuickRotation"))qmlExecuteDeferred(b);
             }
         }
         track();
@@ -159,7 +158,9 @@ class LifetimeTest final : public QObject {
                     if(win->property("open").toBool())win->setProperty("open",false);
             }
             ++done;
-            QTimer::singleShot(340,this,[this]{check();});
+            // A panel may stay visible until PanelCloseTimer's 600 ms fallback.
+            // Use the shell journey's tick before testing the closed + hidden gate.
+            QTimer::singleShot(mode=="panels" ? 780 : 340,this,[this]{check();});
         });
     }
 public:

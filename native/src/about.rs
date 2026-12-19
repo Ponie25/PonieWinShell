@@ -25,6 +25,53 @@ pub(crate) fn read(key: &str, name: &str) -> String {
         .trim()
         .to_owned()
 }
+// UserCard.qml @ f311fd2 reads ~/.face. Windows stores the current picture
+// under the user's SID, alongside pictures for other accounts on the machine.
+pub(crate) fn account_picture() -> Option<std::path::PathBuf> {
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, LocalFree},
+        Security::{Authorization::ConvertSidToStringSidW, *},
+        System::Threading::{GetCurrentProcess, OpenProcessToken},
+    };
+
+    #[repr(C)]
+    struct UserBuffer {
+        user: TOKEN_USER,
+        sid: [u8; SECURITY_MAX_SID_SIZE as usize],
+    }
+    // TOKEN_USER points into the same aligned buffer. Convert the SID while
+    // that buffer is alive and release the string allocated by Windows.
+    let sid = unsafe {
+        let mut token = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return None;
+        }
+        let mut buffer = std::mem::MaybeUninit::<UserBuffer>::uninit();
+        let mut bytes = 0;
+        let ok = GetTokenInformation(
+            token,
+            TokenUser,
+            buffer.as_mut_ptr().cast(),
+            std::mem::size_of::<UserBuffer>() as u32,
+            &mut bytes,
+        );
+        CloseHandle(token);
+        let mut text = std::ptr::null_mut();
+        if ok == 0 || ConvertSidToStringSidW((*buffer.as_ptr()).user.User.Sid, &mut text) == 0 {
+            return None;
+        }
+        let sid = windows::core::PCWSTR(text).to_string();
+        LocalFree(text.cast());
+        sid.ok()?
+    };
+    let key = format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\AccountPicture\Users\{sid}");
+    // RoundImage requests 256 px. Prefer a medium rendition when available.
+    [448, 424, 240, 208, 192, 1080, 96, 64, 48, 40, 32]
+        .into_iter()
+        .map(|size| std::path::PathBuf::from(read(&key, &format!("Image{size}"))))
+        .find(|path| path.is_file())
+}
+
 pub fn info(os: &str, kernel: &str, qt: &str) -> Value {
     let cpu = read(
         r"HARDWARE\DESCRIPTION\System\CentralProcessor\0",

@@ -1,0 +1,101 @@
+[
+  {
+    "id": "Bibata-Modern-Classic",
+    "name": "Bibata Modern Classic",
+    "preview": {
+      "default": "cursors/Bibata-Modern-Classic/default.png",
+      "pointer": "cursors/Bibata-Modern-Classic/pointer.png",
+      "text": "cursors/Bibata-Modern-Classic/text.png",
+      "wait": "cursors/Bibata-Modern-Classic/wait.png",
+      "grab": "cursors/Bibata-Modern-Classic/grab.png"
+    }
+  },
+  {
+    "id": "Bibata-Modern-Ice",
+    "name": "Bibata Modern Ice",
+    "preview": {
+      "default": "cursors/Bibata-Modern-Ice/default.png",
+      "pointer": "cursors/Bibata-Modern-Ice/pointer.png",
+      "text": "cursors/Bibata-Modern-Ice/text.png",
+      "wait": "cursors/Bibata-Modern-Ice/wait.png",
+      "grab": "cursors/Bibata-Modern-Ice/grab.png"
+    }
+  },
+  {
+    "id": "catppuccin-mocha-dark-cursors",
+    "name": "Catppuccin Mocha Dark",
+    "preview": {
+      "default": "cursors/catppuccin-mocha-dark-cursors/default.png",
+      "pointer": "cursors/catppuccin-mocha-dark-cursors/pointer.png",
+      "text": "cursors/catppuccin-mocha-dark-cursors/text.png",
+      "wait": "cursors/catppuccin-mocha-dark-cursors/wait.png",
+      "grab": "cursors/catppuccin-mocha-dark-cursors/grab.png"
+    }
+  },
+  {
+    "id": "catppuccin-mocha-mauve-cursors",
+    "name": "Catppuccin Mocha Mauve",
+    "preview": {
+      "default": "cursors/catppuccin-mocha-mauve-cursors/default.png",
+      "pointer": "cursors/catppuccin-mocha-mauve-cursors/pointer.png",
+      "text": "cursors/catppuccin-mocha-mauve-cursors/text.png",
+      "wait": "cursors/catppuccin-mocha-mauve-cursors/wait.png",
+      "grab": "cursors/catppuccin-mocha-mauve-cursors/grab.png"
+    }
+  },
+  {
+    "id": "phinger-cursors-dark-left",
+    "name": "Phinger Cursors (dark left handed)",
+    "preview": {
+      "default": "cursors/phinger-cursors-dark-left/default.png",
+      "pointer": "cursors/phinger-cursors-dark-left/pointer.png",
+      "text": "cursors/phinger-cursors-dark-left/text.png",
+      "wait": "cursors/phinger-cursors-dark-left/wait.png",
+      "grab": "cursors/phinger-cursors-dark-left/grab.png"
+    }
+  },
+  {
+    "id": "phinger-cursors-dark",
+    "name": "Phinger Cursors (dark)",
+    "preview": {
+      "default": "cursors/phinger-cursors-dark/default.png",
+      "pointer": "cursors/phinger-cursors-dark/pointer.png",
+      "text": "cursors/phinger-cursors-dark/text.png",
+      "wait": "cursors/phinger-cursors-dark/wait.png",
+      "grab": "cursors/phinger-cursors-dark/grab.png"
+    }
+  },
+  {
+    "id": "phinger-cursors-light-left",
+    "name": "Phinger Cursors (light left handed)",
+    "preview": {
+      "default": "cursors/phinger-cursors-light-left/default.png",
+      "pointer": "cursors/phinger-cursors-light-left/pointer.png",
+      "text": "cursors/phinger-cursors-light-left/text.png",
+      "wait": "cursors/phinger-cursors-light-left/wait.png",
+      "grab": "cursors/phinger-cursors-light-left/grab.png"
+    }
+  },
+  {
+    "id": "phinger-cursors-light",
+    "name": "Phinger Cursors (light)",
+    "preview": {
+      "default": "cursors/phinger-cursors-light/default.png",
+      "pointer": "cursors/phinger-cursors-light/pointer.png",
+      "text": "cursors/phinger-cursors-light/text.png",
+      "wait": "cursors/phinger-cursors-light/wait.png",
+      "grab": "cursors/phinger-cursors-light/grab.png"
+    }
+  },
+  {
+    "id": "rose-pine-hyprcursor",
+    "name": "Rose Pine Hyprcursor",
+    "preview": {
+      "default": "cursors/rose-pine-hyprcursor/default.svg",
+      "pointer": "cursors/rose-pine-hyprcursor/pointer.svg",
+      "text": "cursors/rose-pine-hyprcursor/text.svg",
+      "wait": "cursors/rose-pine-hyprcursor/wait.png",
+      "grab": "cursors/rose-pine-hyprcursor/grab.svg"
+    }
+  }
+]

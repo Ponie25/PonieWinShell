@@ -98,7 +98,10 @@ impl State {
             );
         }
         let n = s.parse::<i32>().ok()?;
-        (1..=self.total)
+        // A direct bar click can address a default slot not allocated yet.
+        // Monitor::focus_workspace creates it. Wheel navigation stays bounded.
+        let minimum = crate::store::DEFAULTS["bar_defaults"]["workspaces"].as_i64()? as i32;
+        (1..=self.total.max(minimum))
             .contains(&n)
             .then(|| json!({"type":"FocusWorkspaceNumber","content":n-1}))
     }
@@ -278,6 +281,11 @@ mod tests {
             monitors: 1,
         };
         assert_eq!(s.reachable(), 2);
+        s.total = 2;
+        assert_eq!(s.max_ws(4), 4);
+        assert_eq!(s.go("4", &mut None, Instant::now()).unwrap()["content"], 3);
+        assert!(s.go("5", &mut None, Instant::now()).is_none());
+        s.total = 4;
         s.focused = 2;
         assert!(s.go("e+1", &mut None, Instant::now()).is_none());
         assert!(s.go("e-1", &mut None, Instant::now()).is_some());

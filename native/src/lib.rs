@@ -10,6 +10,7 @@ pub mod capture;
 pub mod colors;
 pub mod config;
 pub mod controls;
+mod cursor;
 pub mod desktop;
 pub mod focus;
 mod ipc;

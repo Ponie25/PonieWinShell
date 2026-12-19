@@ -153,6 +153,8 @@ Window {
         syncPreviews()
         show()
         requestActivate()
+        // Create the native overlay swap chains before the first zoom sample.
+        if (!positionHelpers) searchWindow.preflight = true
         searchInput.forceActiveFocus()
     }
     onAfterAnimating: {
@@ -162,13 +164,7 @@ Window {
             readyFrame = true
     }
     onFrameSwapped: {
-        if (!readyFrame) {
-            // Let Qt create the search swap chain while the native shell waits
-            // for the wallpaper. The first desktop frame is already submitted.
-            if (preparing && opened && typeof WmBackend.requestOverview === "function")
-                searchWindow.preflight = true
-            return
-        }
+        if (!readyFrame) return
         if (closingFrame) {
             Qt.callLater(view.finishClose)
             return
@@ -491,7 +487,9 @@ Window {
         transientParent: view
         flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput
         color: "transparent"
-        visible: view.visible && view.opened && !!view.hoverTile && !view.hoverTile.dragging && view.hoverTile.width > 50
+        readonly property bool hovered: !!view.hoverTile && !view.hoverTile.dragging && view.hoverTile.width > 50
+        visible: view.visible && view.opened && ((!view.positionHelpers && view.preparing) || hovered)
+        opacity: hovered ? 1 : 0
         width: 22; height: 22
         Binding on x {
             when: view.positionHelpers

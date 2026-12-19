@@ -36,6 +36,7 @@
 #include <QKeySequence>
 #include <QQuickItem>
 #include <QPointer>
+#include <QRegularExpression>
 #include <qt_windows.h>
 #ifdef PONIE_UI_TESTS
 #include "../tests/ui.h"
@@ -223,6 +224,33 @@ bool trashRecording(const QString &file) { return QFile::moveToTrash(file); }
 
 #include "shell_windows.h"
 #include "frozen.h"
+
+// Qt messages may contain URLs, notifications or user-entered text. Only
+// persist source coordinates, diagnostic categories and recognized errors.
+static QtMessageHandler previousHandler = nullptr;
+static void diagnosticMessage(QtMsgType type, const QMessageLogContext &context, const QString &message) {
+    if (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg) {
+        static const QRegularExpression source(
+            R"(([A-Za-z_][A-Za-z0-9_]*\.qml)(?::\d+){0,2})");
+        static const QRegularExpression reason(
+            R"(\b(ReferenceError|TypeError|SyntaxError|RangeError|Binding loop detected|Cannot assign|Unable to assign|Cannot read property|Cannot load|Cannot open|Failed to load component|Failed to create|No such file or directory|is not a type|is not installed|is not a function|is not defined|Cannot find font directory|device lost|DXGI_ERROR_[A-Z_]+|0x[0-9a-fA-F]{8})\b)");
+        const auto origin = source.match(QString::fromUtf8(context.file)).captured();
+        const auto file = origin.isEmpty() ? source.match(message).captured() : origin;
+        const QString level = type == QtFatalMsg ? "fatal" : type == QtCriticalMsg ? "critical" : "warning";
+        const auto entry = QStringLiteral("qt %1 category=%2 source=%3 line=%4 reason=%5")
+            .arg(level, QString::fromUtf8(context.category).left(64), file)
+            .arg(context.line).arg(reason.match(message).captured());
+        // A single broken binding can warn on every frame.
+        static thread_local QString lastWarning;
+        static thread_local QElapsedTimer lastWrite;
+        if (type != QtWarningMsg || lastWarning != entry || !lastWrite.isValid() || lastWrite.hasExpired(10000)) {
+            qt_diagnostic(entry);
+            lastWarning = entry;
+            lastWrite.start();
+        }
+    }
+    if (previousHandler) previousHandler(type, context, message);
+}
 namespace {
 QMutex artMutex;
 QImage art;
@@ -268,6 +296,7 @@ static bool testPlatform() {
 #endif
 
 static int shell(const QString &qml,Config &config,Launcher &launcher,Wallpapers &walls,const QJsonObject &options) {
+    qt_diagnostic(QStringLiteral("shell initializing services"));
     qGuiApp->setQuitOnLastWindowClosed(false);
     AppBar appbar;
     ActiveWindow active;
@@ -355,10 +384,12 @@ static int shell(const QString &qml,Config &config,Launcher &launcher,Wallpapers
 #endif
     audio.start();
     wm.start();
+    qt_diagnostic(QStringLiteral("shell loading Shell.qml"));
     engine.load(QUrl::fromLocalFile(qml+"/Shell.qml"));
     auto *root=engine.rootObjects().value(0);
     if (!root) return 1;
     windows.bind(root);
+    qt_diagnostic(QStringLiteral("shell ready"));
 #ifdef PONIE_MEASURE
     if (qEnvironmentVariableIsSet("PONIE_MEASURE_PANELS")) {
         const auto dir=qEnvironmentVariable("PONIE_MEASURE");
@@ -373,8 +404,9 @@ static int shell(const QString &qml,Config &config,Launcher &launcher,Wallpapers
     wallTimer.start(15000);
 #endif
     QTimer::singleShot(0,&engine,[&]{
-        for (auto name:{"Overview","Launcher","ControlCenter","IslandCardWindow","PowerMenu","BarPop","VolumeMenu","Snip"})
-            new QQmlComponent(&engine,QUrl::fromLocalFile(qml+"/"+name+".qml"),QQmlComponent::Asynchronous,&engine);
+        for (auto name:{"Overview","Launcher","ControlCenter","IslandCardWindow","PowerMenu","BarPop","VolumeMenu","Snip",
+                        "settings/Settings","settings/HomePage","settings/MotionPage"})
+            warmQml(&engine,qml+"/"+name+".qml");
     });
     if (options.value("autostart").toBool() && !SetPriorityClass(GetCurrentProcess(),NORMAL_PRIORITY_CLASS))
         qWarning()<<"Could not restore process priority";
@@ -415,8 +447,23 @@ int run(const QString &qml, const QString &page,const QString &args) {
         fprintf(stderr, "PonieShell lock error %d\n", int(lock.error()));
         return 1;
     }
+    start_diagnostics(page.isEmpty());
+    previousHandler = qInstallMessageHandler(diagnosticMessage);
+    const auto restoreHandler = qScopeGuard([] { qInstallMessageHandler(previousHandler); });
+    qt_diagnostic(QStringLiteral("qt=%1 windows=%2 autostart=%3")
+        .arg(qtVersion(), kernelVersion()).arg(options.value("autostart").toBool()));
     QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
+    // A separate short Win32 timer for every widget can exhaust the pool of
+    // precise timers. Coalesce queued requests and leave pacing to vsync/Look.
+    if (!qEnvironmentVariableIsSet("QT_QPA_UPDATE_IDLE_TIME"))
+        qputenv("QT_QPA_UPDATE_IDLE_TIME","0");
     QGuiApplication app(argc, argv);
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, [] {
+        qt_diagnostic(QStringLiteral("qt quitting"));
+    });
+    QObject::connect(&app, &QGuiApplication::focusWindowChanged, [](QWindow *window) {
+        if (window) qt_diagnostic(QStringLiteral("focus ") + window->metaObject()->className());
+    });
     app.setOrganizationName(name);
     app.setApplicationName(name);
     for (const auto &[family, file] : std::initializer_list<std::pair<QString, QString>>{
@@ -465,7 +512,10 @@ int run(const QString &qml, const QString &page,const QString &args) {
     QObject::connect(&config, &Config::animationFpsChanged, &filter, [&]{
         filter.configure(config.getAnimationFps());
     });
-    if (!config.reload()) return 1;
+    if (!config.reload()) {
+        qt_diagnostic(QStringLiteral("profile load failed"));
+        return 1;
+    }
     QFileSystemWatcher watcher;
     QDir cache(command_path());
     QFileSystemWatcher commands;
@@ -504,14 +554,20 @@ int run(const QString &qml, const QString &page,const QString &args) {
     QObject::connect(&watcher, &QFileSystemWatcher::directoryChanged, &debounce, [&] { debounce.start(); });
     QObject::connect(&debounce, &QTimer::timeout, &config, [&] {
         watch();
-        if (!profiles.getSwitching()) { walls.reload(); config.reload(); }
+        if (!profiles.getSwitching()) {
+            walls.reload();
+            qt_diagnostic(config.reload() ? QStringLiteral("profile reloaded") : QStringLiteral("profile reload failed"));
+        }
     });
     QObject::connect(&app, &QGuiApplication::primaryScreenChanged, &config, [&] { config.reload(); });
     qmlRegisterModule("PonieShell.Backend", 1, 0);
 #ifdef PONIE_UI_TESTS
     if (qEnvironmentVariableIsSet("PONIE_TEST_OVERVIEW")) return testOverview(qml,config);
 #endif
-    if (page.isEmpty()) return shell(qml,config,launcher,walls,options);
+    if (page.isEmpty()) {
+        config.restore_cursor();
+        return shell(qml,config,launcher,walls,options);
+    }
     const auto loadStart = elapsed.nsecsElapsed();
     Settings settings(qml,config,launcher,nullptr);
     auto *window=settings.show(page);

@@ -8,9 +8,9 @@ $ErrorActionPreference = 'Stop'
 $assets = (Resolve-Path -LiteralPath $Assets).Path
 $base = [IO.Path]::GetTempPath().TrimEnd('\')
 $stage = Join-Path $base ("stage-" + [guid]::NewGuid().ToString('N'))
-$pkg = 'PonieWinShell-1.4.0-windows-x64'
+$pkg = 'PonieWinShell-1.4.1-windows-x64'
 $inputs = @{
-    "$pkg.zip" = 'CFA5A0FBB00F957071962A63C4F567C6BE672473DA004C21EF3D8D13CEEAC3E6'
+    "$pkg.zip" = 'FB0E8CFE6455250E1F6EF5637AE8B4FC78932AAC32B095B2F8F25636EA73792E'
     'komorebi-source.zip' = '2DE23748382F14AE278E342505CDDE963EE601B4A8F444279E41564C79BD7DF0'
 }
 foreach ($file in $inputs.Keys) {

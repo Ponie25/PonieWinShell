@@ -295,6 +295,7 @@ impl Subscriber {
                 let startup = Instant::now();
                 let mut first = true;
                 let mut subscribed = false;
+                let mut offline = false;
                 while !wait(&quit, 0) {
                     let mut retry = 1500;
                     {
@@ -331,6 +332,8 @@ impl Subscriber {
                                 subscribed = true;
                                 if transfer(&pipe, &quit, &ready, None).is_some() && !wait(&quit, 0)
                                 {
+                                    crate::config::diagnostic("komorebi connected");
+                                    offline = false;
                                     first = false;
                                     if let Some(state) = exchange(
                                         &path,
@@ -355,6 +358,10 @@ impl Subscriber {
                                 }
                             }
                         }
+                    }
+                    if !offline && !wait(&quit, 0) {
+                        crate::config::diagnostic("komorebi unavailable, retrying");
+                        offline = true;
                     }
                     if wait(&quit, retry) {
                         break;

@@ -128,6 +128,7 @@ fn launch() -> Result<u8> {
     unsafe {
         RoUninitialize();
     }
+    config::diagnostic(&format!("exit code={result}"));
     Ok(result as u8)
 }
 fn main() -> ExitCode {

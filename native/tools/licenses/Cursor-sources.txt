@@ -1,0 +1,35 @@
+Windows cursor resources for PonieShell
+Converted on 2026-12-19 from the upstream packs selected by PonieShadowShell
+f311fd2, bin/rice-cursor. No upstream endorsement is implied.
+
+Bibata Modern Ice and Classic by Kaiz, ful1e5/Bibata_Cursor, v2.0.7.
+GPL v3. See Bibata.txt.
+https://github.com/ful1e5/Bibata_Cursor/releases/tag/v2.0.7
+Ice.tar.xz = Bibata-Modern-Ice.tar.xz
+Classic.pack = Bibata-Modern-Classic.tar.xz
+
+Catppuccin Mocha Dark and Mauve by Catppuccin contributors, based on Volantes.
+GPL v2. See Catppuccin.txt.
+https://github.com/catppuccin/cursors/releases/tag/v2.0.0
+dark.pack = catppuccin-mocha-dark-cursors.zip
+mauve.pack = catppuccin-mocha-mauve-cursors.zip
+
+Phinger Cursors by Philipp Schaffrath (phisch), v2.2.
+Dark, light, left-handed dark and left-handed light. The converted Phinger
+assets are shared under CC BY-SA 4.0. See Phinger.txt and
+https://creativecommons.org/licenses/by-sa/4.0/
+https://github.com/phisch/phinger-cursors/releases/tag/v2.2
+phinger.pack = phinger-cursors-variants.tar.bz2
+
+Rose Pine Hyprcursor by ndom91 and contributors, based on BreezeX.
+GPL v3. See Rose-Pine.txt.
+https://github.com/ndom91/rose-pine-hyprcursor/tree/4b02963d0baf0bee18725cf7c5762b3b3c1392f1
+rose.pack = main.zip from that revision.
+
+Conversion uses the original Xcursor or Hyprcursor images and hotspots,
+scales them for 16 to 64 pixels in steps of 2 and encodes Windows CUR or ANI
+with delays quantized to Windows ticks. PNG or SVG previews accompany the
+themes. Rose Pine uses Bibata Modern Ice for missing busy and progress roles.
+No Linux executable is run by the application. Rebuild with native/tools/cursors.py
+and the listed archives matching the SHA-256 pins. The upstream licenses and
+attribution for each asset continue to apply.

@@ -5,6 +5,8 @@ import PonieShell.Backend 1.0
 Window {
     required property var host
     title: "PonieShell Game Bar"
+    // A hidden transient parent would also hide the panel opened by Win+G.
+    transientParent: host.visible ? host : null
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     x: host.screenX; y: host.screenY; width: host.screenW; height: host.screenH
     visible: open || t > 0.01
@@ -56,6 +58,7 @@ Window {
     Timer { interval: 1000; running: gp.open; repeat: true; onTriggered: gp.refresh() }
     function two(n) { return n < 10 ? "0" + n : "" + n }
     readonly property string recTime: {
+        if (!recStart) return "00:00:00"
         const t = Math.max(0, Math.floor(now.getTime() / 1000 - recStart))
         return two(Math.floor(t / 3600)) + ":" + two(Math.floor(t / 60) % 60) + ":" + two(t % 60)
     }

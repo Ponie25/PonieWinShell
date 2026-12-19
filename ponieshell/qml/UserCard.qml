@@ -7,7 +7,7 @@ Item {
     property var pal: null
     property date now: new Date()
     readonly property string user: ConfigBackend.desktopUser
-    readonly property string face: ""
+    readonly property string face: typeof ConfigBackend.desktopFace === "function" ? ConfigBackend.desktopFace() : ""
     function greeting() {
         const h = now.getHours()
         return h < 5 ? "Good Night" : (h < 12 ? "Good Morning" : (h < 18 ? "Good Afternoon" : "Good Evening"))

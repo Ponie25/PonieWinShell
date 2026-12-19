@@ -9,6 +9,13 @@ class ServiceTest final : public QObject {
     QPointer<QObject> nf;
     QVariant original;
     int step=0;
+    ActiveWindow *active=nullptr;
+    HWND desktopBar=nullptr;
+    LRESULT desktopReply=0;
+
+    LRESULT desktopRequest(WPARAM command=0) const {
+        return SendMessageW(desktopBar,RegisterWindowMessageW(L"PonieShell.Desktop.v1"),command,0);
+    }
 
     static QObject *surface(const QByteArray &name){
         for(auto *w:qGuiApp->allWindows())
@@ -129,6 +136,27 @@ class ServiceTest final : public QObject {
         }
         case 4:return menu(true);
         case 5:return menu(false);
+        case 6:{
+            active=qmlEngine(parent())->singletonInstance<ActiveWindow *>(
+                qmlTypeId("PonieShell.Backend",1,0,"ActiveWindowBackend"));
+            if(!active || !bar || !bar->isVisible())return false;
+            desktopBar=reinterpret_cast<HWND>(bar->winId());
+            desktopReply=desktopRequest();
+            if(!(desktopReply & 1) || desktopRequest(8))return false;
+            active->setFullScreen(true);
+            return !bar->isVisible() && desktopRequest()==desktopReply && desktopRequest(4)==desktopReply;
+        }
+        case 7:{
+            auto *game=surface("GamePanel_");
+            return !bar->isVisible() && check(game,"open && visible") && desktopRequest(4)==desktopReply;
+        }
+        case 8:{
+            if(!check(surface("GamePanel_"),"!open && !visible"))return false;
+            active->setFullScreen(false);
+            if(!bar->isVisible() || desktopRequest()!=desktopReply)return false;
+            fprintf(stderr,"Fullscreen PASS desktop probe, game panel open/close and return\n");
+            return true;
+        }
         default:
             power->setControls(original);
             fprintf(stderr,"Services PASS notification, DND, replacement, dismissal, wifi, bluetooth, stale responses\n");
@@ -137,9 +165,10 @@ class ServiceTest final : public QObject {
         }
     }
     void next(){
+        if(step==6 && QGuiApplication::platformName()!="windows")step=9;
         if(!advance()){qWarning()<<"Service test failed at step"<<step;qGuiApp->exit(118);return;}
         ++step;
-        if(step<=6)QTimer::singleShot(850,this,[this]{next();});
+        if(step<=9)QTimer::singleShot(850,this,[this]{next();});
     }
 public:
     ServiceTest(QObject *root,Config &c):QObject(root),config(c){

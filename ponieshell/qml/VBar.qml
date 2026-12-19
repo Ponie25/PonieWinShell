@@ -53,7 +53,7 @@ Window {
     readonly property color dim: goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
     readonly property color bg: Look.sq ? gp.minSurface : (goo ? gp.surface : Qt.rgba(0.05, 0.05, 0.05, alpha))
     readonly property color line: goo ? "transparent" : Qt.rgba(1, 1, 1, 0.07)
-    readonly property int nws: bc.workspaces ? bc.workspaces : 5
+    readonly property int nws: bc.workspaces ? bc.workspaces : 4
     function noClock(l) { return (l || []).map(function(m) { return m === "clock" ? "island" : m }) }
     readonly property var lay: bc.layout ? ({ top: noClock(bc.layout.left), mid: noClock(bc.layout.center), bottom: noClock(bc.layout.right) })
         : ({ top: ["launcher", "workspaces"], mid: ["island"], bottom: ["music", "tray", "volume", "bluetooth", "network", "battery", "notifications", "power"] })
@@ -102,7 +102,7 @@ Window {
     readonly property string logoKey: host.logoKey
 
     // ---------- the window ----------
-    visible: on || t > 0.01
+    visible: !host.fullscreenActive && (on || t > 0.01)
     color: "transparent"
     readonly property var player: Player.has ? Player : null
     readonly property real vol: Vol.level

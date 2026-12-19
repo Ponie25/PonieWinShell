@@ -49,6 +49,14 @@ Tải `PonieWinShell-X.Y.Z-windows-x64.zip` từ [Releases](https://github.com/P
 
 </details>
 
+### Điểm mới trong 1.4.1
+
+- Lời bài hát tiếp tục chạy theo tốc độ phát khi ứng dụng gửi mốc thời gian thưa. Khi phát lại sau lúc tạm dừng, đồng hồ lời bỏ qua thời gian nghỉ. Đổi bài sẽ xóa ngay lời cũ.
+- Settings tải trang đang mở trước. Overview chuẩn bị hình nền và lớp tìm kiếm trước khi zoom. Visualizer đánh thức cửa sổ trong suốt khi có phổ âm thanh mới.
+- Recorder cho chọn độ phân giải trong Settings. Shell giữ kích thước con trỏ khi kết thúc quay và có thêm trang chọn con trỏ.
+- Widget Profile lấy ảnh tài khoản Windows. Thanh workspace mặc định có bốn ô. Overview thêm một ô trống sau workspace cuối có cửa sổ.
+- Bản Setup cập nhật cách xử lý phím Win khi mở Overview. Bản ZIP giữ nguyên bộ phím tắt riêng của bạn.
+
 ### Điểm mới trong 1.4.0
 
 - **Settings → Desktop → Komorebi** có 5 nhóm chỉnh bố cục, viền, màu viền, thanh thẻ và chuyển động. Số cột chỉ áp dụng cho workspace Scrolling đang chọn. Các thay đổi khác lưu trong `windows-tools.json` thuộc hồ sơ rice.
@@ -128,9 +136,9 @@ Script tải và kiểm tra FFmpeg tự động. Có thể truyền `-FFmpegArch
 
 Để tạo thêm gói `PonieWinShell-X.Y.Z-delta-x64.zip`, truyền `-DeltaBase $base0,$base1` cho `package.ps1` với các thư mục giải nén từ ZIP chính thức đã kiểm tra. Gói chỉ dùng lại các tệp giống hệt nhau ở mọi thư mục gốc và bản mới. Đăng gói delta cùng ZIP đầy đủ. Kiểm tra các tệp sau khi dựng lại có SHA-256 khớp ZIP đầy đủ và thử trường hợp tệp cũ bị sửa.
 
-### Đóng gói Setup 1.4.0
+### Đóng gói Setup 1.4.1
 
-Dùng Inno Setup 6.7.3, tải hai tệp `PonieWinShell-1.4.0-windows-x64.zip` và `komorebi-source.zip` từ bản phát hành 1.4.0 vào cùng thư mục. Script xác minh hai mã SHA-256 trước khi đóng gói. Khi nâng phiên bản, cập nhật tên và mã băm trong `package-setup.ps1`, danh sách phiên bản và giới hạn nâng cấp trong `startup.ps1`. Đăng cả `Setup.exe` và ZIP trong cùng bản phát hành.
+Dùng Inno Setup 6.7.3, tải hai tệp `PonieWinShell-1.4.1-windows-x64.zip` và `komorebi-source.zip` từ bản phát hành 1.4.1 vào cùng thư mục. Script xác minh hai mã SHA-256 trước khi đóng gói. Khi nâng phiên bản, cập nhật tên và mã băm trong `package-setup.ps1`, danh sách phiên bản và giới hạn nâng cấp trong `startup.ps1`. Đăng cả `Setup.exe` và ZIP trong cùng bản phát hành.
 
 ```powershell
 .\native\tools\installer\package-setup.ps1 -Assets C:\Build\Assets

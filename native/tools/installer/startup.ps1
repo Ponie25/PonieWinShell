@@ -60,7 +60,7 @@ function Remove-OwnedStartup($indexes) {
 }
 
 function Test-OwnedUpgrade($tasks, $version) {
-    if ($version -notin '1.1.0','1.2.0','1.3.0','1.3.1','1.3.2','1.4.0' -or $tasks.Count -ne 2) { return $false }
+    if ($version -notin '1.1.0','1.2.0','1.3.0','1.3.1','1.3.2','1.4.0','1.4.1' -or $tasks.Count -ne 2) { return $false }
     foreach ($i in 0,1) {
         $item = @($tasks | Where-Object Name -eq $names[$i])
         if ($item.Count -ne 1) { return $false }
@@ -106,7 +106,7 @@ function Confirm-Installation {
     if ((Get-InstalledProcess "$Shell\tools\ffmpeg.exe") -or (Get-InstalledProcess "$env:LOCALAPPDATA\PonieShell\tools\ffmpeg.exe")) {
         throw 'Finish recording or exporting before upgrading.'
     }
-    if ([version](Get-Content -LiteralPath "$Shell\VERSION" -Raw).Trim() -gt [version]'1.4.0') {
+    if ([version](Get-Content -LiteralPath "$Shell\VERSION" -Raw).Trim() -gt [version]'1.4.1') {
         throw 'A newer shell is already installed.'
     }
     return $true

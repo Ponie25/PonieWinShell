@@ -2,6 +2,17 @@
 #include <QAbstractNativeEventFilter>
 #include <QQmlComponent>
 
+// Keep the engine's compiled QML cache warm. The temporary component is never
+// used to create an item and only needs to live until compilation completes.
+static void warmQml(QQmlEngine *engine,const QString &path) {
+    auto *component=new QQmlComponent(engine,engine);
+    QObject::connect(component,&QQmlComponent::statusChanged,component,[component](QQmlComponent::Status status){
+        if (status==QQmlComponent::Ready || status==QQmlComponent::Error)
+            component->deleteLater();
+    });
+    component->loadUrl(QUrl::fromLocalFile(path),QQmlComponent::Asynchronous);
+}
+
 // QML engines own their component trees and image providers.
 class Settings final: public QObject {
     const QString qml;
@@ -17,6 +28,7 @@ public:
         },Qt::QueuedConnection);
     }
     QQuickWindow *show(const QString &page) {
+        qt_diagnostic(QStringLiteral("settings open"));
         if (!window) {
             auto engine=new QQmlApplicationEngine(this);
             engine->addImageProvider("winicon",new WinIcons);
@@ -27,6 +39,7 @@ public:
             ctx->setContextProperty("DockLauncher",&launcher);
             ctx->setContextProperty("DockWindows",active);
             ctx->setContextProperty("inShell",active!=nullptr);
+            ctx->setContextProperty("initialSettingsPage",page);
             engine->load(QUrl::fromLocalFile(qml+"/settings/Settings.qml"));
             window=qobject_cast<QQuickWindow *>(engine->rootObjects().value(0));
             if (!window) {engine->deleteLater(); return nullptr;}
@@ -34,15 +47,17 @@ public:
             window->setPersistentSceneGraph(false);
             connect(window,&QWindow::visibleChanged,engine,[this,engine,w=window](bool visible) {
                 if (visible || !w || w!=window) return;
+                qt_diagnostic(QStringLiteral("settings close"));
                 config.captureShortcut(QVariant());
                 window.clear();
                 w->releaseResources();
                 engine->deleteLater();
             });
-            QTimer::singleShot(0,engine,[engine,dir=QDir(qml+"/settings")] {
+            // Let the requested page submit a frame before warming other tabs.
+            connect(window,&QQuickWindow::frameSwapped,engine,[engine,dir=QDir(qml+"/settings")] {
                 for (const auto &file:dir.entryList({"*Page.qml"},QDir::Files))
-                    new QQmlComponent(engine,QUrl::fromLocalFile(dir.filePath(file)),QQmlComponent::Asynchronous,engine);
-            });
+                    warmQml(engine,dir.filePath(file));
+            },Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
         }
         QMetaObject::invokeMethod(window,"navigate",Q_ARG(QVariant,page));
         if (window->visibility()==QWindow::Minimized) window->showNormal();
@@ -108,6 +123,14 @@ public:
     void bind(QObject *root) {
         appbar.bind(root->property("barWindow"));
         sync();
+#ifdef PONIE_UI_TESTS
+        // Exercise the desktop messages without registering system hotkeys
+        // or starting WinEvent hooks on the private test desktop.
+        if (qEnvironmentVariableIsSet("PONIE_TEST_SERVICES")) {
+            started=true;
+            qGuiApp->installNativeEventFilter(this);
+        }
+#endif
     }
     void stop() {
         if (!started) return;
@@ -127,10 +150,16 @@ public:
         // The resident hotkey script probes the live Qt event loop. A process
         // name alone cannot distinguish Settings, a hung shell or a failed bar.
         if (desktop && m.message==desktop && started && bar && bar->handle()
-            && m.hwnd==reinterpret_cast<HWND>(bar->winId()) && bar->isVisible()) {
+            && m.hwnd==reinterpret_cast<HWND>(bar->winId())) {
+            // Bar.qml intentionally hides its window while the foreground
+            // client covers the monitor. Keep desktop ownership through F11.
+            if (!bar->isVisible() && !(bar->property("fullscreenActive").toBool()
+                && (bar->property("on").toBool() || bar->property("ghostOnly").toBool())))
+                return false;
             const bool history=bar->property("desktopHistory").toBool();
             if (m.wParam>7 || (m.wParam==3 && !history)) return false;
             if (m.wParam) {
+                qt_diagnostic(QStringLiteral("desktop command=%1").arg(quint64(m.wParam)));
                 QTimer::singleShot(0,this,[command=int(m.wParam)]{
                     if (bar) QMetaObject::invokeMethod(bar,"desktopCommand",Q_ARG(QVariant,command));
                 });

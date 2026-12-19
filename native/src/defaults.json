@@ -630,7 +630,7 @@
     "style": "dynamic",
     "position": "top",
     "height": 38,
-    "workspaces": 5,
+    "workspaces": 4,
     "seconds": false,
     "opacity": 0.72,
     "ws_style": "dots",

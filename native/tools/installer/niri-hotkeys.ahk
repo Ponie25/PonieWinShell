@@ -84,7 +84,9 @@ DesktopRequest(hwnd, command := 0) {
     global desktopMessage, desktopBar
     static serial := 0
     result := 0
-    if !desktopMessage || !hwnd || !DllCall("IsWindowVisible", "Ptr", hwnd)
+    ; Fullscreen hides the Bar but keeps its HWND and command handler alive.
+    ; Only a reply from the Qt event loop confirms that the shell is ready.
+    if !desktopMessage || !hwnd || !DllCall("IsWindow", "Ptr", hwnd)
         return 0
     if command {
         origin := DllCall("GetForegroundWindow", "Ptr")
@@ -173,8 +175,11 @@ RestoreExplorer(*) {
 }
 
 CheckDesktop() {
-    global desktopPaused, desktopBar, desktopHistory, hiddenTaskbars
+    global desktopPaused, desktopBar, desktopHistory, hiddenTaskbars, pendingWin
     static misses := 0
+    ; A missed Win-up must not leave the suppressing InputHook armed indefinitely.
+    if pendingWin && !GetKeyState(pendingWin, "P")
+        WinPrefixUp(pendingWin, false)
     if desktopPaused
         return
     hwnd := desktopBar
@@ -184,7 +189,13 @@ CheckDesktop() {
     if !ready {
         if hwnd
             RestoreExplorer()
-        for candidate in WinGetList("ahk_exe PonieShell.exe") {
+        ; Also find the Bar when the script starts during fullscreen. Keep
+        ; normal visibility filtering for panel activation and Explorer.
+        previous := A_DetectHiddenWindows
+        DetectHiddenWindows true
+        try candidates := WinGetList("ahk_exe PonieShell.exe")
+        finally DetectHiddenWindows previous
+        for candidate in candidates {
             ready := DesktopRequest(candidate)
             if ready {
                 hwnd := candidate
@@ -1130,41 +1141,59 @@ WinPrefixDown(key) {
 
 WinPrefixKey(ih, vk, sc) {
     global pendingWin, winForwarded, desktopBar, winGameDown
+    Critical "On"
     if !pendingWin || winForwarded
         return
+    key := pendingWin
+    code := Format("vk{:02X}sc{:03X}", vk, sc)
+    ; The hook already suppressed this key. If Win was released before
+    ; its up callback ran, pass the key through without inventing Win+key.
+    if !GetKeyState(key, "P") {
+        WinPrefixUp(key, false)
+        SendEvent "{Blind}{" code "}"
+        return
+    }
     ; Only the explicit Xbox shortcut sends the native chord, at level 0.
     if vk = 0x47 && !GetKeyState("Ctrl") && !GetKeyState("Alt") {
         if winGameDown
             return
         winGameDown := true
+        Critical "Off"
         if GetKeyState("Shift")
             SendEvent "#g"
         else
             DesktopRequest(desktopBar, 4)
         return
     }
-    key := pendingWin
     ih.Stop()
-    winForwarded := true
+    ; A second press of the same Win key can interrupt KeyWait. Only the
+    ; callback that owns this chord may release it or restart the hook.
+    chord := {}
+    winForwarded := chord
     SetKeyDelay -1
-    SendEvent "{Blind}{" pendingWin " downR}{vkE8}"
-    ; Let our existing hook hotkeys see the suffix, never the synthetic Win.
-    SendLevel 1
-    code := Format("vk{:02X}sc{:03X}", vk, sc)
-    SendEvent "{Blind}{" code " down}"
-    SendLevel 0
-    ; Only Send accepts a combined VK/SC. Wait on the VK alone before
-    ; re-arming for another chord on the same held Win.
-    try KeyWait Format("vk{:02X}", vk)
-    catch
-        return  ; WinPrefixUp still releases the modifier.
-    ; The input hook can also swallow the physical release for the key
-    ; it intercepted. Balance the synthetic press for downstream hooks.
-    SendEvent "{Blind}{" code " up}"
-    if pendingWin = key && winForwarded {
-        winForwarded := false
-        SendEvent "{Blind}{" key " up}"
-        ih.Start()
+    try {
+        SendEvent "{Blind}{" key " downR}{vkE8}"
+        ; Let our existing hook hotkeys see the suffix, never the synthetic Win.
+        SendLevel 1
+        SendEvent "{Blind}{" code " down}"
+        SendLevel 0
+        Critical "Off"
+        ; KeyWait accepts a VK, not a combined VK/SC.
+        try KeyWait Format("vk{:02X}", vk)
+    } finally {
+        Critical "On"
+        SendLevel 0
+        ; Balance the suffix even if its physical release was swallowed.
+        SendEvent "{Blind}{" code " up}"
+        if pendingWin = key && winForwarded == chord {
+            if GetKeyState(key, "P") {
+                SendEvent "{Blind}{" key " up}"
+                winForwarded := false
+                ih.Start()
+            } else {
+                WinPrefixUp(key, false)
+            }
+        }
     }
 }
 
@@ -1217,7 +1246,8 @@ DesktopBackground() {
 
 ; Win+L is reserved by Windows. The arrow and Alt+L both focus right.
 #^+F11::ToggleDesktop()
-#HotIf desktopBar
+; Input can evaluate these conditions while the startup code is still running.
+#HotIf IsSet(desktopBar) && desktopBar
 *LWin::WinPrefixDown("LWin")
 *RWin::WinPrefixDown("RWin")
 *LWin Up::WinPrefixUp("LWin")
@@ -1226,7 +1256,7 @@ DesktopBackground() {
 #a::DesktopRequest(desktopBar, 2)
 $#+r::DesktopRequest(desktopBar, 6)
 ; A pending Win is invisible to the regular # mouse bindings below.
-#HotIf pendingWin && !winForwarded
+#HotIf IsSet(pendingWin) && pendingWin && !winForwarded
 WheelUp::WheelWorkspace("previous")
 WheelDown::WheelWorkspace("next")
 ^WheelUp::WheelWorkspace("previous", true)
@@ -1242,9 +1272,9 @@ WheelRight::FocusColumn("Right")
 MButton::DragView()
 LButton::DragWindow()
 RButton::ResizeWindow()
-#HotIf desktopBar && DesktopBackground()
+#HotIf IsSet(desktopBar) && desktopBar && DesktopBackground()
 RButton::DesktopRequest(desktopBar, 5)
-#HotIf desktopBar && desktopHistory
+#HotIf IsSet(desktopBar) && desktopBar && desktopHistory
 #n::DesktopRequest(desktopBar, 3)
 #HotIf
 

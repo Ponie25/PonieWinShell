@@ -12,6 +12,8 @@ pub mod ffi {
         type FramePacer;
         fn request_settings(page: &QString) -> bool;
         fn command_path() -> QString;
+        fn start_diagnostics(shell: bool);
+        fn qt_diagnostic(message: &QString);
         fn new_pacer() -> Box<FramePacer>;
         fn configure(self: &mut FramePacer, fps: i32);
         fn delay(self: &mut FramePacer, id: usize) -> i32;
@@ -220,6 +222,14 @@ pub mod ffi {
         #[cxx_name = "refreshLayout"]
         fn refresh_layout(self: Pin<&mut Config>);
         #[qinvokable]
+        #[cxx_name = "cursorState"]
+        fn cursor_state(self: &Config) -> QVariant;
+        #[qinvokable]
+        #[cxx_name = "applyCursor"]
+        fn apply_cursor(self: Pin<&mut Config>, theme: &QString, size: i32) -> bool;
+        #[qinvokable]
+        fn restore_cursor(self: Pin<&mut Config>);
+        #[qinvokable]
         #[cxx_name = "cursorPosition"]
         fn cursor_position(self: &Config) -> QVariant;
         #[qinvokable]
@@ -334,6 +344,9 @@ pub mod ffi {
         #[cxx_name = "desktopCommand"]
         fn desktop_command(self: Pin<&mut Config>, args: &QVariant) -> bool;
         #[qinvokable]
+        #[cxx_name = "desktopFace"]
+        fn desktop_face(self: &Config) -> QString;
+        #[qinvokable]
         #[cxx_name = "setVibe"]
         fn set_vibe(self: Pin<&mut Config>, key: &QString, value: &QString) -> bool;
         #[qsignal]
@@ -392,6 +405,7 @@ pub struct ConfigRust {
     last_checked: u64,
     sounds: crate::worker::Worker,
     last_ding: Option<std::time::Instant>,
+    cursor: crate::cursor::State,
     store: Store,
     profile: Value,
     bar_config: QVariant,
@@ -458,6 +472,89 @@ fn command_path() -> QString {
     let _ = std::fs::create_dir_all(&dir);
     QString::from(dir.to_string_lossy().as_ref())
 }
+
+// The AppBar lock serializes shell and standalone Settings instances. Short
+// commands that forward to the running shell must not rotate its log.
+static LOG_PATH: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+static LOG_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn start_diagnostics(shell: bool) {
+    let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|s| !s.is_empty()) else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(local).join("PonieShell/Diagnostics");
+    if !dir.is_absolute() || std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let file = if shell { "shell.log" } else { "settings.log" };
+    if LOG_PATH.set(dir.join(file)).is_err() {
+        return;
+    }
+    diagnostic(&format!(
+        "start version={} rust={}",
+        env!("CARGO_PKG_VERSION"),
+        env!("PONIE_RUSTC")
+    ));
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        // A panic payload can contain arbitrary user input. Record the source
+        // first in case resolving the stack fails during process teardown.
+        if let Some(location) = info.location() {
+            diagnostic(&format!("rust panic at {location}"));
+        } else {
+            diagnostic("rust panic");
+        }
+        diagnostic(&format!(
+            "backtrace {}",
+            std::backtrace::Backtrace::force_capture()
+        ));
+        previous(info);
+    }));
+}
+
+fn qt_diagnostic(message: &QString) {
+    diagnostic(&message.to_string());
+}
+
+pub fn diagnostic(message: &str) {
+    use std::io::Write;
+    use windows_sys::Win32::System::{
+        SystemInformation::GetSystemTime, Threading::GetCurrentThreadId,
+    };
+
+    let Some(path) = LOG_PATH.get() else { return };
+    // Avoid waiting on another thread if the panic hook runs during shutdown.
+    let guard = if std::thread::panicking() {
+        LOG_WRITE.try_lock().ok()
+    } else {
+        LOG_WRITE.lock().ok()
+    };
+    if guard.is_none() {
+        return;
+    }
+    let mut time = windows_sys::Win32::Foundation::SYSTEMTIME::default();
+    unsafe { GetSystemTime(&mut time) };
+    let thread = unsafe { GetCurrentThreadId() };
+    let message: String = message.chars().take(8192).collect();
+    let line = format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z pid={} tid={} {}\n",
+        time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond,
+        time.wMilliseconds, std::process::id(), thread, message.replace(['\n', '\r'], " ")
+    );
+    if std::fs::metadata(path).is_ok_and(|m| m.len() + line.len() as u64 > 1024 * 1024)
+        && std::fs::rename(path, path.with_extension("previous.log")).is_err()
+    {
+        return;
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = file.write_all(line.as_bytes());
+    }
+}
+
 impl ffi::Config {
     fn sample_care(mut self: Pin<&mut Self>) {
         use cxx_qt::Threading;
@@ -588,6 +685,36 @@ impl ffi::Config {
             self.set_release_error(QString::from("Worker unavailable"));
         }
     }
+    fn cursor_state(&self) -> QVariant {
+        map(&self.cursor.view())
+    }
+    fn apply_cursor(mut self: Pin<&mut Self>, theme: &QString, size: i32) -> bool {
+        let mut data = self.as_mut().rust_mut();
+        let root = data.store.root.clone();
+        let result = crate::cursor::Choice::new(theme.to_string(), size)
+            .and_then(|c| data.cursor.change(Some(c), Some(&root)));
+        match result {
+            Ok(()) => {
+                self.changed(QString::from("cursor"));
+                true
+            }
+            Err(e) => {
+                self.failed(QString::from(e.to_string()));
+                false
+            }
+        }
+    }
+    fn restore_cursor(self: Pin<&mut Self>) {
+        self.sync_cursor(true);
+    }
+    fn sync_cursor(mut self: Pin<&mut Self>, shell: bool) {
+        let root = self.store.root.clone();
+        match self.as_mut().rust_mut().cursor.reload(&root, shell) {
+            Ok(true) => self.changed(QString::from("cursor")),
+            Ok(false) => (),
+            Err(e) => self.failed(QString::from(e.to_string())),
+        }
+    }
     fn cursor_position(&self) -> QVariant { ffi::desktopCursor() }
     fn record_folder(&self) {
         let folder = crate::recorder::folder();
@@ -704,17 +831,24 @@ impl ffi::Config {
         if let Some(stop)=self.as_mut().rust_mut().record_stop.take(){
             self.as_mut().set_finalizing(true);
             let _=stop.send(());
+            // f311fd2 clears the shared recording state on Stop. Keep the
+            // finalizing guard until FFmpeg has closed the previous file.
+            self.as_mut().set_recording(false);
             return
         }
         let (tx,rx)=std::sync::mpsc::channel();
         let options=crate::recorder::options();
         let thread=self.qt_thread();
         self.as_mut().set_record_result(QString::default());
-        self.as_mut().set_record_since(crate::update::now() as f64);
+        self.as_mut().set_record_since(0.);
         self.as_mut().set_recording(true);
         self.as_mut().rust_mut().record_stop=Some(tx);
         if !self.as_mut().rust_mut().recorder.submit(move || {
-            let result=crate::recorder::record(rx,options);
+            let result=crate::recorder::record(rx,options,|started| {
+                let _=thread.queue(move |mut s| {
+                    if s.recording {s.as_mut().set_record_since(started);}
+                });
+            });
             let _=thread.queue(move |mut s| {
                 s.as_mut().rust_mut().record_stop.take();
                 s.as_mut().set_recording(false);
@@ -778,7 +912,8 @@ impl ffi::Config {
         self.settings_requested(page.clone())
     }
     fn run_action(self: Pin<&mut Self>, action: &QString) {
-        match action.to_string().as_str() {
+        let name = action.to_string();
+        match name.as_str() {
             "settings" => self.open_settings(&QString::from("home")),
             "snip" => self.capture_requested(false),
             "snip_full" => self.capture_requested(true),
@@ -786,8 +921,9 @@ impl ffi::Config {
             "launcher" | "power" | "notifications" | "wallpaper" | "gaming" | "record" => {
                 self.panel_requested(action.clone())
             }
-            _ => (),
+            _ => return,
         }
+        diagnostic(&format!("action {name}"));
     }
     fn open_task_manager(&self) {
         if let Some(root) = std::env::var_os("SystemRoot") {
@@ -1071,6 +1207,13 @@ impl ffi::Config {
     fn copy_color(&self, color: &QString) {
         ffi::copyText(color)
     }
+    fn desktop_face(&self) -> QString {
+        let Some(path) = crate::about::account_picture() else {
+            return QString::default();
+        };
+        cxx_qt_lib::QUrl::from_local_file(&QString::from(path.to_string_lossy().as_ref()))
+            .to_qstring()
+    }
     fn read_note(&self) -> QString {
         let text = std::fs::read_to_string(self.store.root.join("note.txt"))
             .unwrap_or_default()
@@ -1144,6 +1287,8 @@ impl ffi::Config {
         (unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() } / 1000) as f64
     }
     fn reload(mut self: Pin<&mut Self>) -> bool {
+        let shell = self.live_keys;
+        self.as_mut().sync_cursor(shell);
         if let Ok(data) = crate::workspace_tools::load(&self.store.root) {
             self.as_mut().set_tools(map(&data));
         }

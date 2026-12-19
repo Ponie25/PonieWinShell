@@ -31,13 +31,14 @@ Window {
         target: SettingsBackend
         function onFailed(message) { win.status = message }
     }
-    readonly property var aliases: ({niri: "komorebi", window_rules: "rules", record: "recorder", barlayout: "bar_layout", styles: "bar_styles", rofi: "launcher", notifs: "notifications", sound: "sounds", language: "languages", appearance: "colors", shortcuts: "keybinds", update_center: "update"})
-    readonly property var supported: Object.assign(typeof SettingsBackend.saveTool === "function" ? {komorebi:4, rules:36, gaming:16, recorder:5} : {}, typeof SettingsBackend.sampleCare === "function" ? {"care": 41, "update": 35} : {}, {"home": 0, "wallpaper": 18, "about": 17, "profiles": 43, "widgets": 12, "vibe": 42, "dock": 14, "sounds": 1, "bar": 2, "bar_layout": 3, "island": 6, "launcher": 7, "notifications": 10, "fonts": 19, "motion": 20, "colors": 21, "components": 22, "shapes": 24, "region": 26, "look_feel": 29, "bar_styles": 45, "windows": 25, "languages": 31, "keybinds": 30})
-    function navigate(key) {
+    readonly property var aliases: ({cursor: "cursors", niri: "komorebi", window_rules: "rules", record: "recorder", barlayout: "bar_layout", styles: "bar_styles", rofi: "launcher", notifs: "notifications", sound: "sounds", language: "languages", appearance: "colors", shortcuts: "keybinds", update_center: "update"})
+    readonly property var supported: Object.assign(typeof SettingsBackend.applyCursor === "function" ? {cursors:9} : {}, typeof SettingsBackend.saveTool === "function" ? {komorebi:4, rules:36, gaming:16, recorder:5} : {}, typeof SettingsBackend.sampleCare === "function" ? {"care": 41, "update": 35} : {}, {"home": 0, "wallpaper": 18, "about": 17, "profiles": 43, "widgets": 12, "vibe": 42, "dock": 14, "sounds": 1, "bar": 2, "bar_layout": 3, "island": 6, "launcher": 7, "notifications": 10, "fonts": 19, "motion": 20, "colors": 21, "components": 22, "shapes": 24, "region": 26, "look_feel": 29, "bar_styles": 45, "windows": 25, "languages": 31, "keybinds": 30})
+    function pageIndex(key) {
         const k = key.replace(/-/g, "_")
         const n = supported[aliases[k] ?? k] ?? Number(k)
-        page = Object.values(supported).includes(n) ? n : 0
+        return Object.values(supported).includes(n) ? n : 0
     }
+    function navigate(key) { page = pageIndex(key) }
     property bool searchWanted: false
     property string lastQuery: ""
     function pageLoaded(slot) {
@@ -201,7 +202,7 @@ Window {
                 ' SequentialAnimation on opacity { running: true; NumberAnimation { to: 1; duration: 220 } PauseAnimation { duration: 500 } NumberAnimation { to: 0.35; duration: 260 } NumberAnimation { to: 1; duration: 260 } PauseAnimation { duration: 500 } NumberAnimation { to: 0; duration: 600 } ScriptAction { script: destroy() } } }', it, "searchFlash")
         }
     }
-    property int page: 0
+    property int page: typeof initialSettingsPage === "string" ? pageIndex(initialSettingsPage) : 0
     readonly property int railW: 80
     readonly property var pages: [
         { name: "Home", icon: "\uf015" },
@@ -731,7 +732,7 @@ Window {
             clip: true
 
 
-            PageSlot { nav: win; idx: 0; cur: win.page; HomePage { id: homePage; anchors.fill: parent; ctl: win } }
+            PageSlot { nav: win; idx: 0; cur: win.page; page: "HomePage.qml" }
             PageSlot { nav: win; idx: 1; cur: win.page; page: "SoundsPage.qml" }
             PageSlot { nav: win; idx: 2; cur: win.page; page: "BarPage.qml" }
             PageSlot { nav: win; idx: 3; cur: win.page; page: "BarLayoutPage.qml" }
@@ -741,6 +742,7 @@ Window {
             PageSlot { nav: win; idx: 5; cur: win.page; page: supported.recorder ? "RecorderPage.qml" : "" }
             PageSlot { nav: win; idx: 6; cur: win.page; page: "IslandPage.qml" }
             PageSlot { nav: win; idx: 7; cur: win.page; page: "RofiPage.qml" }
+            PageSlot { nav: win; idx: 9; cur: win.page; page: supported.cursors ? "CursorsPage.qml" : "" }
             PageSlot { nav: win; idx: 10; cur: win.page; page: "NotificationsPage.qml" }
             PageSlot { nav: win; idx: 14; cur: win.page; page: "InterfacePage.qml" }
             PageSlot { nav: win; idx: 17; cur: win.page; page: "AboutPage.qml" }

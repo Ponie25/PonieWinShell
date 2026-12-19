@@ -17,7 +17,13 @@ QtObject {
     property string songKey: ""
     readonly property bool on: users > 0
     readonly property string want: Player.has && on ? Player.artist + "|" + Player.title : ""
-    onWantChanged: lookT.restart()
+    onWantChanged: {
+        // Don't display the previous song or accept its reply during the lookup delay.
+        if (want && want !== songKey) {
+            songKey = ""; lines = []; plain = ""; loading = true
+        }
+        lookT.restart()
+    }
     property Timer lookT: Timer { interval: 500; onTriggered: ly.look() }
     readonly property bool hasSong: Player.has
     onHasSongChanged: if (!hasSong) { lines = []; plain = ""; songKey = ""; loading = false }
@@ -46,14 +52,26 @@ QtObject {
     // ---------- the time, smooth ----------
     property real now: 0
     property double stamp: 0
+    readonly property real rate: Player.p?.playbackRate > 0 ? Player.p.playbackRate : 1
+    function anchor() {
+        stamp = Date.now()
+        now = Player.pos
+    }
+    onOnChanged: if (on) anchor()
+    onRateChanged: anchor()
     property Connections pc: Connections {
         target: Player
-        function onPosChanged() { ly.stamp = Date.now(); ly.now = Player.pos }
+        function onPosChanged() { ly.anchor() }
+        function onPlayingChanged() { ly.anchor() }
     }
     property Timer tick: Timer {
         interval: 33; repeat: true
         running: ly.on && Player.playing && ly.lines.length > 0
-        onTriggered: ly.now = Player.pos + Math.min(1.5, (Date.now() - ly.stamp) / 1000)
+        onTriggered: {
+            if (!ly.stamp) ly.anchor()
+            const time = Player.pos + Math.max(0, Date.now() - ly.stamp) * ly.rate / 1000
+            ly.now = Player.length > 0 ? Math.min(time, Player.length) : time
+        }
     }
     readonly property int cur: {
         const l = lines, t = now + 0.15

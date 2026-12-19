@@ -95,6 +95,8 @@ Item {
             vz.quiet = loud < 0.5
             vz.bars = q
             cv.requestPaint()
+            // Wake the transparent widget's swap chain after an idle period.
+            vz.Window.window?.update()
         }
     }
 

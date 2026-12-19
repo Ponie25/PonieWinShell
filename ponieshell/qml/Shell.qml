@@ -128,7 +128,7 @@ QtObject {
         width: 1
         height: 1
         color: "#101114"
-        visible: ConfigBackend.overviewConfig.enabled
+        visible: !mainBar.fullscreenActive && ConfigBackend.overviewConfig.enabled
         property bool inside: false
         onVisibleChanged: if (!visible) inside = false
         MouseArea {
@@ -144,6 +144,18 @@ QtObject {
             }
             onExited: corner.inside = WmBackend.atCorner(corner.x, corner.y)
         }
+    }
+    // Prime the same cached PaintDesktop image that Overview uses on first open.
+    // Drop this reference once Overview owns it. Never capture application windows.
+    property Image overviewBackdrop: Image {
+        visible: false
+        asynchronous: true
+        cache: true
+        fillMode: Image.PreserveAspectCrop
+        sourceSize.width: Math.ceil(mainBar.screenW * 0.5)
+        source: typeof WmBackend.overviewWallpaper === "function" && ConfigBackend.overviewConfig.enabled
+                && !root.overview?.item?.wallpaperReady
+                ? WmBackend.overviewWallpaper(mainBar.screenX, mainBar.screenY, mainBar.screenW, mainBar.screenH) : ""
     }
     property Loader overview: Loader {
         id: overview

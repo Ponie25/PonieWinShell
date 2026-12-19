@@ -24,6 +24,12 @@ Item {
     property bool pinned: false
     property bool hovering: false
     readonly property bool on: config.enabled === true
+    readonly property bool fullscreenActive: host.fullscreenActive
+    onFullscreenActiveChanged: if (fullscreenActive) {
+        hideTimer.stop()
+        hovering = false
+        overPanelItems = false
+    }
     readonly property bool autoHide: config.hover !== false
     readonly property bool hoverOnly: autoHide && !pinned && !editing
     readonly property bool reveal: on && (!autoHide || pinned || hovering || apps.open || edit.open || editing)
@@ -301,8 +307,9 @@ Item {
     // Both rice-dock surfaces use WlrLayer.Top. At logon Windows can leave
     // a hidden topmost tool behind normal windows. Restack after Qt shows it.
     function stackDock() {
-        if (strip.visible) strip.raise()
         if (dockWin.visible && !apps.open && !edit.open) dockWin.raise()
+        // The two windows overlap briefly at the end of the slide.
+        if (strip.visible) strip.raise()
     }
 
     // ---------------- the strip that brings the dock back ----------------
@@ -312,16 +319,32 @@ Item {
         x: host.screenX + (dock.vert ? (dock.edge === "left" ? 0 : host.screenW - width) : (host.screenW - width) / 2)
         y: host.screenY + (dock.vert ? (host.screenH - height) / 2 : host.screenH - height)
         id: strip
-        visible: dock.on && dock.autoHide && !dock.reveal && dock.t < 0.05
+        visible: !dock.fullscreenActive && dock.on && dock.autoHide && !dock.reveal && dock.t < 0.05
         color: "transparent"
         objectName: "dockStrip"
-        onVisibleChanged: if (visible) Qt.callLater(dock.stackDock)
+        onVisibleChanged: if (visible) Qt.callLater(arm)
+        function arm() {
+            if (!visible) return
+            dock.stackDock()
+            // Windows may deliver the last move to the closing dock and no
+            // enter to the strip if the pointer is already resting on it.
+            if (!visible || typeof ConfigBackend.cursorPosition !== "function") return
+            const p = ConfigBackend.cursorPosition()
+            if (p.x >= x && p.x < x + width && p.y >= y && p.y < y + height)
+                enterEdge()
+        }
+        function enterEdge() {
+            if (!visible) return
+            hideTimer.stop()
+            dock.hovering = true
+        }
         width: dock.vert ? 3 : Math.max(200, panel.width)
         height: dock.vert ? Math.max(200, panel.height) : 3
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true
-            onEntered: { hideTimer.stop(); dock.hovering = true }
+            onEntered: strip.enterEdge()
+            onPositionChanged: strip.enterEdge()
         }
     }
 
@@ -332,7 +355,7 @@ Item {
         x: host.screenX + (dock.vert ? (dock.edge === "left" ? dock.edgeInset : host.screenW - width - dock.edgeInset) : (host.screenW - width) / 2)
         y: host.screenY + (dock.vert ? (host.screenH - height) / 2 : host.screenH - height - dock.edgeInset)
         id: dockWin
-        visible: dock.on && (dock.reveal || dock.t > 0.01)
+        visible: !dock.fullscreenActive && dock.on && (dock.reveal || dock.t > 0.01)
         color: "transparent"
         objectName: "dockWindow"
         onVisibleChanged: if (visible) Qt.callLater(dock.stackDock)
@@ -426,6 +449,9 @@ Item {
             Transition { id: slideT; enabled: Look.motionEnabled; NumberAnimation { properties: "x,y"; duration: Look.motionDuration(420); easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
             Grid {
                 id: list
+                // A hidden Qt window doesn't polish its grids. Resolve the
+                // panel size for the edge strip before the first reveal.
+                onChildrenChanged: if (!dockWin.visible) Qt.callLater(forceLayout)
                 anchors.centerIn: parent
                 spacing: dock.grouped ? dock.groupSpacing : dock.gap
                 columns: dock.vert ? 1 : 1000
@@ -470,6 +496,8 @@ Item {
                         Frame { visible: dock.groupBackground && Look.sq && Look.frameIn > 0 }
                         Grid {
                             id: pillRow
+                            onChildrenChanged: if (!dockWin.visible) Qt.callLater(forceLayout)
+                            onPositioningComplete: if (!dockWin.visible) Qt.callLater(list.forceLayout)
                             anchors.centerIn: parent
                             columns: dock.vert ? 1 : Math.max(1, pill.names.length)
                             spacing: dock.gap
@@ -533,6 +561,7 @@ Item {
                     border.width: pill && !dock.grouped ? 1 : 0; border.color: pal.line
                 Grid {
                     id: mediaG
+                    onChildrenChanged: if (!dockWin.visible) Qt.callLater(forceLayout)
                     anchors.centerIn: parent
                     spacing: 8
                     columns: dock.vert ? 1 : 3
@@ -567,6 +596,8 @@ Item {
             Component { id: appsC
                 Grid {
                     id: appsRow
+                    onChildrenChanged: if (!dockWin.visible) Qt.callLater(forceLayout)
+                    onPositioningComplete: if (!dockWin.visible) Qt.callLater(list.forceLayout)
                     spacing: dock.grouped ? dock.groupSpacing : dock.gap
                     columns: dock.vert ? 1 : 1000
                     horizontalItemAlignment: Grid.AlignHCenter

@@ -62,6 +62,7 @@ try {
         throw 'Unexpected FFmpeg executable'
     }
     Copy-Item -LiteralPath "$PSScriptRoot\prepare-hotkeys.ps1" -Destination "$dist\tools"
+    Copy-Item -LiteralPath "$PSScriptRoot\installer\niri-hotkeys.ahk" -Destination "$dist\tools"
     Copy-Item -LiteralPath "$PSScriptRoot\apply-update.ps1" -Destination "$dist\tools"
     $version=(cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
     [IO.File]::WriteAllText("$dist\VERSION",$version)

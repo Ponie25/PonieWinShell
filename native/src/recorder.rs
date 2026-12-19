@@ -1,9 +1,9 @@
 //! RecorderPage.qml @ f311fd2. D3D11 desktop duplication -> NVENC.
-//! No frame readback, background recording or resident encoder.
+//! Native resolution stays on the GPU. Only downscaling reads frames back.
 use crate::{spectrum::Mix, win};
 use serde_json::Value;
 use std::{
-    io::Write,
+    io::{Read, Seek, Write},
     os::windows::process::CommandExt,
     path::PathBuf,
     process::{Command, Stdio},
@@ -14,6 +14,10 @@ use windows::Win32::{Media::Audio::*, System::Com::*};
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
 
 pub fn folder() -> PathBuf {
+    #[cfg(feature = "ui-tests")]
+    if let Some(out) = std::env::var_os("PONIE_TEST_OUTPUT") {
+        return PathBuf::from(out).join("Recordings");
+    }
     PathBuf::from(crate::config::ffi::moviesFolder().to_string()).join("PonieShell/Recordings")
 }
 pub struct Options {
@@ -46,6 +50,22 @@ fn encoder() -> Result<PathBuf, String> {
         "Install FFmpeg with ddagrab and h264_nvenc in %LOCALAPPDATA%\\PonieShell\\tools".into()
     })
 }
+// rice-hotcorner::video_args @ f311fd2. Match FFmpeg scale=-2:H
+// (nearest even width) for the bitrate, without cropping the capture.
+fn output_size(config: &Value, w: i32, h: i32) -> (i32, i32) {
+    let height = match config["rec_res"].as_str() {
+        Some("1440") => 1440,
+        Some("1080") => 1080,
+        Some("720") => 720,
+        _ => return (w, h),
+    };
+    if height >= h {
+        return (w, h);
+    }
+    let width = (w as f64 * height as f64 / (2. * h as f64)).round() as i32 * 2;
+    (width, height)
+}
+
 fn bitrate(config: &Value, w: i32, h: i32, fps: i32) -> u64 {
     let mbps = match config["rec_quality"].as_str() {
         Some("best") => 35.,
@@ -102,7 +122,10 @@ fn audio(
                 let (mut p, mut count, mut flags) = (std::ptr::null_mut(), 0, 0);
                 capture.GetBuffer(&mut p, &mut count, &mut flags, None, None)?;
                 let len = count as usize * stride;
-                if p.is_null() || flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 {
+                if cfg!(feature = "ui-tests")
+                    || p.is_null()
+                    || flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0
+                {
                     bytes.resize(bytes.len() + len, 0)
                 } else {
                     bytes.extend_from_slice(std::slice::from_raw_parts(p, len))
@@ -126,7 +149,7 @@ fn audio(
         client.Stop()
     }
 }
-pub fn record(stop: Receiver<()>, opt: Options) -> Result<String, String> {
+pub fn record(stop: Receiver<()>, opt: Options, started: impl FnOnce(f64)) -> Result<String, String> {
     let (w, h) = opt.size;
     let config = &opt.config;
     let fps = if config["rec_fps"] == "30" { 30 } else { 60 };
@@ -140,6 +163,13 @@ pub fn record(stop: Receiver<()>, opt: Options) -> Result<String, String> {
     }
     filter.push_str(":output_fmt=8bit");
     let mut c = Command::new(encoder()?);
+    // The isolated UI build drives the actual stop buttons and PCM pipe
+    // without saving desktop pixels or samples from the user's audio devices.
+    #[cfg(feature = "ui-tests")]
+    {
+        filter = format!("testsrc2=size={w}x{h}:rate={fps}");
+        c.arg("-re");
+    }
     c.creation_flags(0x08000000).args([
         "-hide_banner",
         "-loglevel",
@@ -185,40 +215,52 @@ pub fn record(stop: Receiver<()>, opt: Options) -> Result<String, String> {
             "160k",
         ]);
     }
-    let rate = bitrate(config, w, h, fps).to_string();
-    c.args([
-        "-c:v",
-        "h264_nvenc",
-        "-preset",
-        "p4",
-        "-tune",
-        "hq",
-        "-b:v",
-        &rate,
-        "-g",
-        &(fps * 2).to_string(),
-        "-movflags",
-        "+frag_keyframe+empty_moov",
-    ]);
+    let (out_w, out_h) = output_size(config, w, h);
+    if out_h < h {
+        // ddagrab supplies D3D11 textures. The UI test source is already in RAM.
+        let input = if cfg!(feature = "ui-tests") {
+            ""
+        } else {
+            "hwdownload,format=bgra,"
+        };
+        c.arg("-vf")
+            .arg(format!("{input}scale=-2:{out_h}:flags=lanczos,format=yuv420p"));
+    }
+    video_args(&mut c, bitrate(config, out_w, out_h, fps), fps);
     std::fs::create_dir_all(&opt.dir).map_err(|e| e.to_string())?;
     let stamp = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis();
     let file = opt.dir.join(format!("PonieShell-{stamp}.mp4"));
+    // As in run_ffmpeg, diagnostics must not fill a pipe while we wait for EOF.
+    let mut log = tempfile::tempfile().map_err(|e| e.to_string())?;
     let mut child = c
         .arg(&file)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
-        .stderr(Stdio::piped())
+        .stderr(log.try_clone().map_err(|e| e.to_string())?)
         .spawn()
         .map_err(|e| e.to_string())?;
     let mut stdin = child.stdin.take();
     if sound {
         let _ = input.send(stdin.take().unwrap());
     }
+    // Like REC_INFO in rice-hotcorner, count from the encoder start, not
+    // from the button press. Windows may take a while to open the output.
+    let mut started = Some(started);
     let mut requested = false;
-    while child.try_wait().ok().flatten().is_none() {
+    while child.try_wait().map_err(|e| e.to_string())?.is_none() {
+        if let Some(notify) = started.take() {
+            match file.metadata() {
+                Ok(meta) => {
+                    let created = meta.created().unwrap_or_else(|_| SystemTime::now());
+                    let elapsed = created.duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
+                    notify(elapsed.as_secs_f64());
+                }
+                Err(_) => started = Some(notify),
+            }
+        }
         if !matches!(
             stop.recv_timeout(Duration::from_millis(100)),
             Err(RecvTimeoutError::Timeout)
@@ -227,25 +269,35 @@ pub fn record(stop: Receiver<()>, opt: Options) -> Result<String, String> {
             break;
         }
     }
+    // With WASAPI, EOF on the PCM input ends -shortest. Only a silent
+    // recording accepts the interactive quit command on stdin.
     let _ = end.send(());
     if let Some(mut pipe) = stdin {
         let _ = pipe.write_all(b"q\n");
     }
     let wait = Instant::now();
-    while child.try_wait().ok().flatten().is_none() {
+    let mut timed_out = false;
+    while child.try_wait().map_err(|e| e.to_string())?.is_none() {
         if wait.elapsed() > Duration::from_secs(6) {
+            timed_out = true;
             let _ = child.kill();
             break;
         }
         std::thread::sleep(Duration::from_millis(25));
     }
-    let output = child.wait_with_output().map_err(|e| e.to_string())?;
+    let status = child.wait().map_err(|e| e.to_string())?;
     if let Some(worker) = audio_worker {
         let _ = worker.join();
     }
-    if !output.status.success() || !requested || file.metadata().map_or(true, |m| m.len() < 1024) {
-        let error = String::from_utf8_lossy(&output.stderr);
-        return Err(error
+    if timed_out {
+        return Err("FFmpeg timed out while finishing the recording".into());
+    }
+    if !status.success() || !requested || file.metadata().map_or(true, |m| m.len() < 1024) {
+        let mut bytes = Vec::new();
+        log.rewind()
+            .and_then(|_| log.take(65536).read_to_end(&mut bytes))
+            .map_err(|e| e.to_string())?;
+        return Err(String::from_utf8_lossy(&bytes)
             .lines()
             .next()
             .unwrap_or("Encoder stopped unexpectedly")
@@ -254,6 +306,33 @@ pub fn record(stop: Receiver<()>, opt: Options) -> Result<String, String> {
             .collect());
     }
     Ok(file.to_string_lossy().into_owned())
+}
+
+fn video_args(c: &mut Command, rate: u64, fps: i32) {
+    // rice-hotcorner video_args uses the selected output rate. With live
+    // PCM and -shortest, delayed/reordered NVENC frames can stall both inputs.
+    c.args([
+        "-fps_mode",
+        "cfr",
+        "-r",
+        &fps.to_string(),
+        "-c:v",
+        "h264_nvenc",
+        "-preset",
+        "p4",
+        "-tune",
+        "hq",
+        "-bf",
+        "0",
+        "-delay",
+        "0",
+        "-b:v",
+        &rate.to_string(),
+        "-g",
+        &(fps * 2).to_string(),
+        "-movflags",
+        "+frag_keyframe+empty_moov",
+    ]);
 }
 // rice-hotcorner @ f311fd2: rec-strip, rec-trim and gif. Work only on the
 // current recording and never overwrite the source or an earlier export.
@@ -521,12 +600,54 @@ mod tests {
     }
 
     #[test]
+    fn recorder_resolution_preserves_aspect_and_never_upscales() {
+        let size = |res: &str, w, h| output_size(&serde_json::json!({"rec_res":res}), w, h);
+        assert_eq!(output_size(&Value::Null, 3840, 2160), (3840, 2160));
+        for res in ["native", "invalid", "0", "900"] {
+            assert_eq!(size(res, 3840, 2160), (3840, 2160));
+        }
+        assert_eq!(size("1440", 3840, 2160), (2560, 1440));
+        assert_eq!(size("1080", 3840, 2160), (1920, 1080));
+        assert_eq!(size("720", 3840, 2160), (1280, 720));
+        assert_eq!(size("1080", 3440, 1440), (2580, 1080));
+        assert_eq!(size("720", 1366, 768), (1280, 720));
+        assert_eq!(size("1440", 1920, 1080), (1920, 1080));
+        assert_eq!(size("1080", 1920, 1080), (1920, 1080));
+    }
+
+    #[test]
     fn rate_matches_recorder_page() {
         assert_eq!(bitrate(&Value::Null, 1920, 1080, 60), 18_000_000);
         assert_eq!(
             bitrate(&serde_json::json!({"rec_quality":"small"}), 3840, 2160, 30),
             13_950_000
         );
+    }
+    #[test]
+    #[ignore = "requires the bundled FFmpeg and NVENC"]
+    fn audio_eof_finishes_live_video() {
+        // An endless video source must stop when the audio stream ends.
+        // No desktop, playback device, or microphone is needed for this test.
+        let dir = tempfile::tempdir().unwrap();
+        let owner = std::sync::Arc::new(());
+        let weak = std::sync::Arc::downgrade(&owner);
+        for fps in [30, 60] {
+            let file = dir.path().join(format!("test-{fps}.mp4"));
+            let mut c = ffmpeg().unwrap();
+            c.args(["-re", "-f", "lavfi", "-i", &format!("testsrc2=s=640x360:r={fps}")])
+                .args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=2"])
+                .args(["-shortest", "-c:a", "aac", "-b:a", "160k"]);
+            video_args(&mut c, bitrate(&Value::Null, 640, 360, fps), fps);
+            run_ffmpeg(c.arg(&file), 6, &weak).unwrap();
+            let log = run_ffmpeg(
+                ffmpeg().unwrap().arg("-i").arg(&file).args(["-f", "null", "-"]),
+                6,
+                &weak,
+            )
+            .unwrap();
+            assert!((duration(&log).unwrap() - 2.).abs() < 0.1, "{log}");
+            assert!(log.contains("Audio: aac") && log.contains(&format!("{fps} fps")), "{log}");
+        }
     }
     #[test]
     fn isolated_region() {
@@ -546,6 +667,7 @@ mod tests {
                 region: Some((640, 540)),
                 config: serde_json::json!({"rec_sound":false}),
             },
+            |_| {},
         );
         println!("{result:?}");
         assert!(result.is_ok());
