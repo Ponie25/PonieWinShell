@@ -3,10 +3,7 @@
     windows_subsystem = "windows"
 )]
 use cxx_qt_lib::QString;
-use ponieshell::{
-    config,
-    store::{Store, DEFAULTS},
-};
+use ponieshell::{config, store::Store};
 use serde_json::{json, Value};
 use std::process::ExitCode;
 use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_SINGLETHREADED};
@@ -53,13 +50,8 @@ fn edit(args: &[String]) -> Result<u8> {
             json!({"section":section,"key":key,"value":val,"saved":true,"rice_dir":store.root})
         }
         [cmd] if cmd == "reset-ponie" => {
-            for (name, seed) in DEFAULTS["seeds"].as_object().unwrap() {
-                if name != "control_center" {
-                    store.save(name, seed.clone())?;
-                }
-            }
-            store.save("color_mode", json!("auto"))?;
-            json!({"restored":"ponie-f311fd2","rice_dir":store.root})
+            store.reset_ponie()?;
+            json!({"restored":"ponie-f311fd2","workspace_rules_reset":true,"rice_dir":store.root})
         }
         _ => return Err("PonieShell set SECTION KEY VALUE | reset-ponie".into()),
     };

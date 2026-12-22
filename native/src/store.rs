@@ -118,6 +118,58 @@ pub fn merge(mut base: Value, other: &Value) -> Value {
     base
 }
 
+// Keep archived and newly edited rules within the WM desktop_rules schema.
+// Existing malformed entries can still be repaired one slot at a time.
+pub(crate) fn validate_workspace_rules(rules: &Value) -> io::Result<()> {
+    let Some(entries) = rules.as_object() else {
+        return Err(io::Error::other("komorebiWorkspaces must be an object"));
+    };
+    for (key, rule) in entries {
+        if key != "default"
+            && !key
+                .parse::<u8>()
+                .is_ok_and(|n| (1..=20).contains(&n) && key == &n.to_string())
+        {
+            return Err(io::Error::other(format!(
+                "Workspace {key}: expected 1–20 or default"
+            )));
+        }
+        let Some(fields) = rule.as_object() else {
+            return Err(io::Error::other(format!("Workspace {key}: invalid rule")));
+        };
+        for (field, value) in fields {
+            let valid = match field.as_str() {
+                "columns" => matches!(value.as_u64(), Some(1..=8)),
+                "layout" => matches!(
+                    value.as_str(),
+                    Some(
+                        "Scrolling"
+                            | "Floating"
+                            | "BSP"
+                            | "Grid"
+                            | "Columns"
+                            | "Rows"
+                            | "VerticalStack"
+                            | "HorizontalStack"
+                            | "RightMainVerticalStack"
+                            | "UltrawideVerticalStack"
+                    )
+                ),
+                "align" => matches!(value.as_str(), Some("Left" | "Center" | "Right")),
+                "insert" => matches!(value.as_str(), Some("Left" | "Focused" | "Right")),
+                _ => false,
+            };
+            if !valid {
+                let range = if field == "columns" { " (1–8)" } else { "" };
+                return Err(io::Error::other(format!(
+                    "Workspace {key}: invalid {field}{range}"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn normalize(name: &str, mut data: Value) -> Value {
     let seeds = &DEFAULTS["seeds"];
     let mut result = match name {
@@ -296,7 +348,55 @@ impl Store {
         Ok(result)
     }
 
+    // Serialize shell and CLI writers across the complete read/modify/replace sequence.
+    fn settings_lock(&self) -> io::Result<fs::File> {
+        fs::create_dir_all(&self.root)?;
+        let lock = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(self.root.join(".settings-app.lock"))?;
+        lock.lock()?;
+        Ok(lock)
+    }
+
+    // Edit just one slot against the current disk value, not the QML snapshot.
+    // Null means unpin. An unrelated edit must survive an Undo.
+    pub fn edit_workspace(&self, key: &str, expected: &Value, next: &Value) -> io::Result<bool> {
+        let desired = if next.is_null() {
+            json!({})
+        } else {
+            next.clone()
+        };
+        validate_workspace_rules(&json!({(key):desired}))?;
+        let _lock = self.settings_lock()?;
+        let path = self.root.join(filename("settings_app")?);
+        let mut settings = read(&path)?.unwrap_or_else(|| json!({}));
+        let rules = settings
+            .as_object_mut()
+            .unwrap()
+            .entry("komorebiWorkspaces")
+            .or_insert_with(|| json!({}));
+        let rules = rules
+            .as_object_mut()
+            .ok_or_else(|| io::Error::other("Invalid workspace map"))?;
+        if rules.get(key).unwrap_or(&Value::Null) != expected {
+            return Ok(false);
+        }
+        if next.is_null() {
+            rules.remove(key);
+        } else {
+            rules.insert(key.to_owned(), next.clone());
+        }
+        self.write_section(&path, &settings)?;
+        Ok(true)
+    }
+
     pub fn save(&self, name: &str, mut patch: Value) -> io::Result<bool> {
+        let _lock = (name == "settings_app")
+            .then(|| self.settings_lock())
+            .transpose()?;
         let file = filename(name)?;
         let path = self.root.join(&file);
         if name == "color_mode" {
@@ -320,14 +420,37 @@ impl Store {
             map.remove("prev_style");
             map.remove("prev_ws");
         }
-        let bytes = encode(&next)?;
-        let changed = atomic(&path, &bytes, false)?;
+        self.write_section(&path, &next)
+    }
+
+    fn write_section(&self, path: &Path, next: &Value) -> io::Result<bool> {
+        let file = path
+            .file_name()
+            .ok_or_else(|| io::Error::other("Missing section file"))?;
+        let bytes = encode(next)?;
+        let changed = atomic(path, &bytes, false)?;
         if changed {
             if let Err(e) = atomic(&self.root.join("last-good").join(file), &bytes, false) {
                 eprintln!("last-good: {e}")
             }
         }
         Ok(changed)
+    }
+
+    pub fn reset_ponie(&self) -> io::Result<()> {
+        for (name, seed) in DEFAULTS["seeds"].as_object().unwrap() {
+            if name == "control_center" {
+                continue;
+            }
+            let mut initial = seed.clone();
+            if name == "settings_app" {
+                initial["komorebiWorkspaces"] = json!({});
+                initial["extendedWorkspaceKeys"] = json!(false);
+            }
+            self.save(name, initial)?;
+        }
+        self.save("color_mode", json!("auto"))?;
+        Ok(())
     }
 
     pub fn update(&self, name: &str, key: &str, raw: &str) -> io::Result<()> {
@@ -378,5 +501,74 @@ impl Store {
         }
         self.save(name, patch)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod workspace_tests {
+    use super::*;
+    #[test]
+    fn archived_rules_validate_each_field_and_report_the_offending_slot() {
+        assert!(validate_workspace_rules(&json!({"default": {}, "20":{"layout":"Floating"}, "1":{"columns":8,"insert":"Focused"}})).is_ok());
+        for bad in [
+            json!(null),
+            json!({"columns":0}),
+            json!({"columns":9}),
+            json!({"layout":"Rows2"}),
+            json!({"insert":"Center"}),
+            json!({"align":"Focused"}),
+            json!({"unknown":0}),
+        ] {
+            let err = validate_workspace_rules(&json!({"1":{},"9":bad})).unwrap_err();
+            assert!(err.to_string().contains("Workspace 9"));
+        }
+        assert!(validate_workspace_rules(&json!({"09":{}})).is_err());
+    }
+    #[test]
+    fn stale_undo_cannot_overwrite_a_newer_rule() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store {
+            root: dir.path().into(),
+        };
+        let old = json!({"columns":3});
+        let new = json!({"columns":4});
+        let outside = json!({"layout":"Floating"});
+        assert!(store.edit_workspace("1", &Value::Null, &old).unwrap());
+        assert!(store.edit_workspace("1", &old, &new).unwrap());
+        assert!(store.edit_workspace("5", &Value::Null, &outside).unwrap());
+        assert!(store.edit_workspace("1", &new, &old).unwrap());
+        assert!(store.edit_workspace("1", &old, &outside).unwrap());
+        assert!(!store.edit_workspace("1", &old, &Value::Null).unwrap());
+        let pins = &store.load().unwrap()["settings_app"]["komorebiWorkspaces"];
+        assert_eq!(pins["5"], outside);
+        assert_eq!(pins["1"], outside);
+        assert!(store.edit_workspace("21", &Value::Null, &old).is_err());
+    }
+    #[test]
+    fn reset_clears_pins_defaults_and_keeps_unrelated_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store {
+            root: dir.path().into(),
+        };
+        store
+            .save(
+                "settings_app",
+                json!({"komorebiWorkspaces":{"default":{},"1":{},"9":{"layout":"Floating"}},
+            "extendedWorkspaceKeys":true,"unrelated":123}),
+            )
+            .unwrap();
+        store.reset_ponie().unwrap();
+        let file = read(&dir.path().join("settings-app.json"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(file["komorebiWorkspaces"], json!({}));
+        assert_eq!(file["extendedWorkspaceKeys"], false);
+        assert_eq!(file["unrelated"], 123);
+        assert_eq!(
+            file,
+            read(&dir.path().join("last-good/settings-app.json"))
+                .unwrap()
+                .unwrap()
+        );
     }
 }

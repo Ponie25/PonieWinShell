@@ -136,9 +136,17 @@ Script tải và kiểm tra FFmpeg tự động. Có thể truyền `-FFmpegArch
 
 Để tạo thêm gói `PonieWinShell-X.Y.Z-delta-x64.zip`, truyền `-DeltaBase $base0,$base1` cho `package.ps1` với các thư mục giải nén từ ZIP chính thức đã kiểm tra. Gói chỉ dùng lại các tệp giống hệt nhau ở mọi thư mục gốc và bản mới. Đăng gói delta cùng ZIP đầy đủ. Kiểm tra các tệp sau khi dựng lại có SHA-256 khớp ZIP đầy đủ và thử trường hợp tệp cũ bị sửa.
 
-### Đóng gói Setup 1.4.1
+### Đóng gói Setup
 
-Dùng Inno Setup 6.7.3, tải hai tệp `PonieWinShell-1.4.1-windows-x64.zip` và `komorebi-source.zip` từ bản phát hành 1.4.1 vào cùng thư mục. Script xác minh hai mã SHA-256 trước khi đóng gói. Khi nâng phiên bản, cập nhật tên và mã băm trong `package-setup.ps1`, danh sách phiên bản và giới hạn nâng cấp trong `startup.ps1`. Đăng cả `Setup.exe` và ZIP trong cùng bản phát hành.
+Để dựng lại Setup 1.4.1, dùng mã và tài sản của tag `v1.4.1`. Nhánh `main` có thay đổi chưa phát hành. Shell và fork Komorebi trên nhánh này dùng chung giao thức workspace v1.
+
+Khi đóng gói từ `main`, dùng Inno Setup 6.7.3 và đặt ba tệp vào thư mục `-Assets`.
+
+- `PonieWinShell-1.4.1-windows-x64.zip` từ bản phát hành 1.4.1 cho runtime.
+- [komorebi-source.zip](../native/tools/installer/komorebi-source.zip) từ cùng commit với shell. Giải nén vào thư mục riêng nếu cần chỉnh sửa hoặc chạy các bài kiểm thử Rust của fork.
+- `PonieShell.exe` được build từ mã native tương ứng.
+
+Script xác minh SHA-256 của cả ba tệp. Khi build lại, đối chiếu và cập nhật mã băm trong `package-setup.ps1` cho các tệp đã thay đổi.
 
 ```powershell
 .\native\tools\installer\package-setup.ps1 -Assets C:\Build\Assets

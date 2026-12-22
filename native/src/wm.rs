@@ -37,6 +37,7 @@ pub mod ffi {
         #[qproperty(i32, total_workspaces, cxx_name = "totalWorkspaces")]
         #[qproperty(i32, tick)]
         #[qproperty(bool, tiled)]
+        #[qproperty(i32, reserved_until, cxx_name = "reservedUntil")]
         type Wm = super::WmRust;
         #[qsignal]
         #[cxx_name = "stateChanged"]
@@ -63,7 +64,7 @@ pub mod ffi {
         fn max_ws(self: &Wm, min: i32) -> i32;
         #[qinvokable]
         #[cxx_name = "goWs"]
-        fn go_ws(self: Pin<&mut Wm>, target: &QVariant);
+        fn go_ws(self: Pin<&mut Wm>, target: &QVariant, min: i32);
         #[qinvokable]
         #[cxx_name = "atCorner"]
         fn at_corner(self: &Wm, x: i32, y: i32) -> bool;
@@ -212,8 +213,58 @@ fn revision() -> u64 {
 fn variant(v: Value) -> QVariant {
     crate::config::ffi::mapFromJson(&QString::from(v.to_string()))
 }
+/// Frozen with the DWM thumbnails. Subscription updates may already describe
+/// a different monitor or different physical slots than the ones on screen.
+struct OverviewTargets {
+    count: usize,
+    guard: Option<Value>,
+}
+impl OverviewTargets {
+    fn from(monitor: &Value, protocol: u64, count: usize) -> Option<Self> {
+        let guard = match protocol {
+            0 => None,
+            1 => {
+                let monitor_id = monitor["id"].as_i64()?;
+                // Keep even hidden gaps and the unprojected tail. The WM
+                // compares this exact sequence under the command lock.
+                let ids = monitor["workspaces"]["elements"].as_array()?.iter()
+                    .map(|ws| ws["workspace_id"].as_str().filter(|s| !s.is_empty()))
+                    .collect::<Option<Vec<_>>>()?;
+                if ids.len() < count || ids.iter().collect::<std::collections::HashSet<_>>().len() != ids.len() {
+                    return None;
+                }
+                Some(json!({"monitor_id":monitor_id,"workspace_ids":ids}))
+            }
+            _ => return None,
+        };
+        Some(Self { count, guard })
+    }
+
+    fn move_command(&self, src: i32, dst: i32, hwnd: i32, pid: u32) -> Option<Value> {
+        if src == dst || src as usize >= self.count || dst as usize >= self.count || hwnd == 0 || pid == 0 {
+            return None;
+        }
+        Some(match &self.guard {
+            Some(guard) => json!({"type":"MoveWorkspacePreviewChecked","content":[src,dst,hwnd,pid,guard]}),
+            None => json!({"type":"MoveWorkspacePreview","content":[src,dst,hwnd,pid]}),
+        })
+    }
+
+    fn select_command(&self, index: i32, hwnd: i32, pid: Option<u32>) -> Option<Value> {
+        if index as usize >= self.count {
+            return None;
+        }
+        // A vanished thumbnail is not a request to focus an empty workspace.
+        let pid = if hwnd == 0 { 0 } else { pid.filter(|&p| p != 0)? };
+        Some(match &self.guard {
+            Some(guard) => json!({"type":"FocusWorkspacePreviewChecked","content":[index,hwnd,pid,guard]}),
+            None => json!({"type":"FocusWorkspacePreview","content":[index,hwnd]}),
+        })
+    }
+}
 struct Snapshot {
     state: State,
+    targets: OverviewTargets,
     spaces: Vec<Vec<Value>>,
     width: i64,
     height: i64,
@@ -228,6 +279,7 @@ impl Snapshot {
         let mut spaces = komorebi::overview_layout(m)?;
         spaces.truncate(state.reachable() as usize);
         Some(Self {
+            targets: OverviewTargets::from(m, state.protocol, spaces.len())?,
             state,
             spaces,
             width: m["size"]["right"].as_i64()?,
@@ -340,6 +392,7 @@ pub struct WmRust {
     total_workspaces: i32,
     tick: i32,
     tiled: bool,
+    reserved_until: i32,
     state: State,
     last_go: Option<Instant>,
     clock: Instant,
@@ -347,6 +400,7 @@ pub struct WmRust {
     worker: Worker,
     pending_cleanup: Option<usize>,
     previews: HashMap<i32, Preview>,
+    preview_targets: Option<OverviewTargets>,
     snapshot: Option<Snapshot>,
     serial: u64,
     running: bool,
@@ -361,7 +415,10 @@ impl Default for WmRust {
             total_workspaces: 4,
             tick: 0,
             tiled: false,
+            reserved_until: 0,
             state: State {
+                protocol: 0,
+                reserved: 0,
                 focused: 1,
                 total: 4,
                 tiled: false,
@@ -374,6 +431,7 @@ impl Default for WmRust {
             worker: Worker::default(),
             pending_cleanup: None,
             previews: HashMap::new(),
+            preview_targets: None,
             snapshot: None,
             serial: 0,
             running: false,
@@ -394,12 +452,7 @@ fn clean_up_workspaces(worker: &mut Worker, monitor: usize) {
 
 impl ffi::Wm {
     fn apply(mut self: Pin<&mut Self>, state: State) {
-        if self.tick > 0
-            && self.state.focused == state.focused
-            && self.state.occupied == state.occupied
-            && self.state.tiled == state.tiled
-            && self.state.total == state.total
-        {
+        if self.tick > 0 && self.state == state {
             return;
         }
         let tick = self.tick.wrapping_add(1);
@@ -408,6 +461,7 @@ impl ffi::Wm {
             state.focused, state.total, state.tiled, state.monitors
         ));
         self.as_mut().rust_mut().state = state.clone();
+        self.as_mut().set_reserved_until(state.reserved);
         self.as_mut().set_total_workspaces(state.total);
         self.as_mut().set_tiled(state.tiled);
         // WsStrip.place() checks fi < count on the focusedId change.
@@ -434,21 +488,19 @@ impl ffi::Wm {
         }
         let thread = self.qt_thread();
         let mut previous = None;
-        let mut last_game = None;
         let mut rules = crate::workspace_tools::Observer::default();
-        let pipe = ipc::Subscriber::start(move |data| {
+        let mut timers = crate::worker::Timers::default();
+        let pipe = ipc::Subscriber::start(move |data, connected| {
             let state = komorebi::parse(&data);
-            let changes = rules.observe(&data);
+            rules.observe(&data, connected).schedule(&mut timers);
             let cleanup = komorebi::focused_monitor(&data)
                 .filter(|(_, m)| {
                     m["workspaces"]["elements"][0].get("fullscreen_owner").is_some()
                         && state.needs_cleanup()
                 })
                 .map(|(monitor, _)| monitor);
-            let game = komorebi::game(&data).map(|id| (id, win::pid(id)));
-            let opened = komorebi::newly_opened(&mut last_game, game)
-                .filter(|(id,_)| changes.isolate(*id));
-            if previous.as_ref() == Some(&state) && opened.is_none() && changes.empty() {
+            if connected { previous = None; }
+            if previous.as_ref() == Some(&state) {
                 return;
             }
             let extend = state.spare() > state.total
@@ -458,14 +510,7 @@ impl ffi::Wm {
             previous = Some(state.clone());
             let _ = thread.queue(move |mut s| {
                 if s.running {
-                    if !changes.empty() {
-                        s.as_mut().rust_mut().worker.submit(move || changes.apply());
-                    }
-                    if let Some((id, pid)) = opened {
-                        s.as_mut().rust_mut().worker.submit(move || {
-                            separate(id, pid, true);
-                        });
-                    } else if extend {
+                    if extend {
                         s.as_mut().rust_mut().worker.submit(move || {
                             ensure_spare(&data);
                         });
@@ -521,12 +566,12 @@ impl ffi::Wm {
         // Wm.qml @ f311fd2: the bar's minimum is independent of Overview.
         self.state.max_ws(min)
     }
-    fn go_ws(mut self: Pin<&mut Self>, target: &QVariant) {
+    fn go_ws(mut self: Pin<&mut Self>, target: &QVariant, min: i32) {
         let raw = crate::config::ffi::asJson(target).to_string();
         let mut last = self.last_go;
         if let Some(v) = self
             .state
-            .go(raw.trim_matches('"'), &mut last, Instant::now())
+            .go(raw.trim_matches('"'), min, &mut last, Instant::now())
         {
             self.as_mut().rust_mut().last_go = last;
             self.rust_mut().worker.submit(move || {
@@ -597,6 +642,8 @@ impl ffi::Wm {
             next.revision
         );
         let mut s = self.rust_mut();
+        let ids = next.targets.guard.as_ref().map(|v| v["workspace_ids"].clone());
+        s.preview_targets = Some(next.targets);
         for space in &mut next.spaces {
             space.retain(|tile| {
                 let Some(id) = tile["hwnd"].as_i64().map(|id| id as i32) else {
@@ -611,7 +658,9 @@ impl ffi::Wm {
             })
         }
         variant(
-            json!({"active":next.active,"spaces":next.spaces,"width":next.width,"height":next.height,"wallpaper":wallpaper}),
+            json!({"active":next.active,"spaces":next.spaces,"width":next.width,"height":next.height,
+                "wallpaper":wallpaper,"workspaceIds":ids,"occupied":next.state.occupied,
+                "reservedUntil":next.state.reserved}),
         )
     }
     fn owner(&self, id: i32) -> Option<u32> {
@@ -624,19 +673,13 @@ impl ffi::Wm {
         let Some(pid) = self.owner(id) else {
             return false;
         };
-        if src == dest
-            || !(0..self.total_workspaces).contains(&src)
-            || !(0..self.total_workspaces).contains(&dest)
-        {
+        let Some(command) = self.preview_targets.as_ref()
+            .and_then(|targets| targets.move_command(src, dest, id, pid)) else {
             return false;
-        }
+        };
         let thread = self.qt_thread();
         self.rust_mut().worker.submit(move || {
-            let ok = ipc::request(
-                &json!({"type":"MoveWorkspacePreview","content":[src,dest,id,pid]}),
-                true,
-                1200,
-            ) == Some(json!(true));
+            let ok = ipc::request(&command, true, 1200) == Some(json!(true));
             let _ = thread.queue(move |s| {
                 if s.running {
                     s.preview_moved(ok)
@@ -673,6 +716,7 @@ impl ffi::Wm {
             crate::config::diagnostic("overview released");
         }
         s.previews.clear();
+        s.preview_targets = None;
         s.snapshot = None;
         if let Some(monitor) = s.pending_cleanup.take() {
             clean_up_workspaces(&mut s.worker, monitor);
@@ -680,7 +724,11 @@ impl ffi::Wm {
         s.serial = s.serial.wrapping_add(1)
     }
     fn select_preview(mut self: Pin<&mut Self>, index: i32, id: i32) {
-        let id = if self.owner(id).is_some() { id } else { 0 };
+        let Some(command) = self.preview_targets.as_ref()
+            .and_then(|targets| targets.select_command(index, id, self.owner(id))) else {
+            self.preview_selected(variant(json!({"stale":true})));
+            return;
+        };
         let thread = self.qt_thread();
         #[cfg(feature = "ui-tests")]
         if std::mem::take(&mut self.as_mut().rust_mut().reject_selection) {
@@ -691,20 +739,13 @@ impl ffi::Wm {
         if !self.as_mut().rust_mut().worker.submit(move || {
             #[cfg(feature = "measure")]
             let queued = posted.elapsed().as_nanos();
-            let targets = ipc::request(
-                &json!({"type":"FocusWorkspacePreview","content":[index,id]}),
-                true,
-                1200,
-            )
-            .filter(Value::is_object)
-            .unwrap_or_else(|| {
-                ipc::request(
-                    &json!({"type":"FocusWorkspaceNumber","content":index}),
-                    false,
-                    1200,
-                );
-                json!({})
-            });
+            // Never retry a stale index through FocusWorkspaceNumber. On
+            // timeout the original command could already have been applied.
+            let targets = match ipc::request(&command, true, 1200) {
+                Some(v) if v.is_object() => v,
+                Some(Value::Bool(false)) => json!({"stale":true}),
+                _ => json!({"unavailable":true}),
+            };
             #[cfg(feature = "measure")]
             let reply = posted.elapsed().as_nanos();
             let _ = thread.queue(move |s| {
@@ -722,7 +763,7 @@ impl ffi::Wm {
         }) {
             // Same completion as an unavailable IPC endpoint. Overview has
             // already stopped the frame clock and is waiting for this signal.
-            self.preview_selected(variant(json!({})));
+            self.preview_selected(variant(json!({"unavailable":true})));
         }
     }
     fn focus_preview(&self, id: i32) -> bool {
@@ -752,6 +793,45 @@ impl ffi::Wm {
 #[cfg(test)]
 mod dwm_tests {
     use super::*;
+    #[test]
+    fn overview_frozen_guard_keeps_hidden_and_truncated_physical_slots() {
+        let mut data = json!({"ponie_protocol":1,"monitors":{"focused":0,"elements":[{
+            "id":17,"size":{"left":0,"top":0,"right":1920,"bottom":1080},
+            "workspaces":{"focused":0,"elements":[
+                {"workspace_id":"a","reserved":true},{"workspace_id":"b","reserved":true},
+                {"workspace_id":"c","reserved":true,"pinned":true},
+                {"workspace_id":"d"},{"workspace_id":"e"}
+            ]}
+        }]}});
+        let snapshot = Snapshot::from(&data).unwrap();
+        assert_eq!(snapshot.spaces.len(), 4);
+        data["monitors"]["elements"][0]["workspaces"]["elements"][2]["workspace_id"] = json!("z");
+        let guard = json!({"monitor_id":17,"workspace_ids":["a","b","c","d","e"]});
+        let targets = snapshot.targets;
+        assert_eq!(targets.move_command(0, 2, 42, 123).unwrap(),
+            json!({"type":"MoveWorkspacePreviewChecked","content":[0,2,42,123,guard]}));
+        assert_eq!(targets.select_command(2, 42, Some(123)).unwrap(),
+            json!({"type":"FocusWorkspacePreviewChecked","content":[2,42,123,guard]}));
+        assert_eq!(targets.select_command(2, 0, None).unwrap()["content"], json!([2,0,0,guard]));
+        assert!(targets.select_command(4, 0, None).is_none());
+        assert!(targets.select_command(-1, 0, None).is_none());
+        assert!(targets.select_command(2, 42, None).is_none());
+        assert!(targets.move_command(0, 4, 42, 123).is_none());
+        assert!(targets.move_command(0, 1, 42, 0).is_none());
+    }
+
+    #[test]
+    fn overview_invalid_identity_never_downgrades_to_index_only() {
+        let mut m = json!({"id":1,"workspaces":{"elements":[{"workspace_id":"a"},{}]}});
+        assert!(OverviewTargets::from(&m, 1, 2).is_none());
+        m["workspaces"]["elements"][1]["workspace_id"] = json!("a");
+        assert!(OverviewTargets::from(&m, 1, 2).is_none());
+        assert!(OverviewTargets::from(&m, 2, 2).is_none());
+        let legacy = OverviewTargets::from(&m, 0, 2).unwrap();
+        assert_eq!(legacy.select_command(1, 0, None).unwrap(),
+            json!({"type":"FocusWorkspacePreview","content":[1,0]}));
+    }
+
     #[test]
     fn bar_minimum_is_independent_of_the_overview_spare() {
         let mut data = json!({"monitors":{"focused":0,"elements":[{

@@ -19,6 +19,8 @@ pub struct State {
     pub total: i32,
     pub tiled: bool,
     pub monitors: usize,
+    pub protocol: u64,
+    pub reserved: i32,
 }
 pub fn parse(data: &Value) -> State {
     let ring = &data["monitors"];
@@ -29,6 +31,8 @@ pub fn parse(data: &Value) -> State {
         total: 1,
         tiled: false,
         monitors: monitors.len(),
+        protocol: data["ponie_protocol"].as_u64().unwrap_or_default(),
+        reserved: 0,
     };
     let Some(m) = monitors
         .get(index(ring) as usize)
@@ -46,17 +50,24 @@ pub fn parse(data: &Value) -> State {
     }
     .saturating_add(1);
     for (i, ws) in spaces.iter().enumerate() {
-        let tiled = !elements(&ws["containers"]).is_empty()
-            || !ws["monocle_container"].is_null()
-            || !ws["maximized_window"].is_null();
+        let containers = !elements(&ws["containers"]).is_empty();
+        let special = !ws["monocle_container"].is_null() || !ws["maximized_window"].is_null();
+        // Reserved gaps are structural. They are neither occupied nor disposable.
+        let pinned = state.protocol == 1 && ws["pinned"] == true;
+        if pinned || (state.protocol == 1 && ws["reserved"] == true) {
+            state.reserved = i as i32 + 1;
+        }
         // niri keeps a named workspace even when its last window closes.
         // Komorebi's numeric preset names are only position labels.
         let named = ws["name"]
             .as_str()
             .is_some_and(|n| n.bytes().any(|c| !c.is_ascii_digit()));
-        state.occupied.push(tiled || !floating(ws).is_empty() || named);
+        state
+            .occupied
+            .push(containers || special || !floating(ws).is_empty() || named || pinned);
         if i as i32 + 1 == state.focused {
-            state.tiled = tiled
+            // Fullscreen-like modes still obscure desktop widgets, even on a floating workspace.
+            state.tiled = special || (containers && ws["tile"] != false)
         }
     }
     state
@@ -66,7 +77,7 @@ impl State {
         let spare = self.spare().max(self.focused);
         self.occupied.iter().enumerate().any(|(i, &used)| {
             let number = i as i32 + 1;
-            !used && number != self.focused && number != spare
+            !used && number > self.reserved && number != self.focused && number != spare
         })
     }
     // niri keeps one empty workspace after the last occupied one. An empty
@@ -81,9 +92,16 @@ impl State {
         self.spare().max(self.focused).min(self.total)
     }
     pub fn max_ws(&self, min: i32) -> i32 {
-        min.max(self.focused).max(self.spare() - 1).clamp(1, 20)
+        // Limit placeholders, not physical IDs. QML windows the visible button list.
+        min.clamp(1, 20).max(self.focused).max(self.spare() - 1)
     }
-    pub fn go(&self, target: &str, last: &mut Option<Instant>, now: Instant) -> Option<Value> {
+    pub fn go(
+        &self,
+        target: &str,
+        min: i32,
+        last: &mut Option<Instant>,
+        now: Instant,
+    ) -> Option<Value> {
         let s = target.trim();
         if s.starts_with('e') {
             if (s == "e-1" && self.focused <= 1)
@@ -100,8 +118,7 @@ impl State {
         let n = s.parse::<i32>().ok()?;
         // A direct bar click can address a default slot not allocated yet.
         // Monitor::focus_workspace creates it. Wheel navigation stays bounded.
-        let minimum = crate::store::DEFAULTS["bar_defaults"]["workspaces"].as_i64()? as i32;
-        (1..=self.total.max(minimum))
+        (1..=self.max_ws(min).max(self.total))
             .contains(&n)
             .then(|| json!({"type":"FocusWorkspaceNumber","content":n-1}))
     }
@@ -129,7 +146,7 @@ pub(crate) fn gaming_workspace(spaces: &[Value]) -> Option<usize> {
     // Named workspaces survive CleanUpWorkspaces, their indices do not.
     spaces
         .iter()
-        .position(|ws| ws["name"] == "Gaming" && ws["tile"] == false)
+        .position(|ws| ws["ponie_gaming"] == true && ws["tile"] == false)
 }
 
 pub fn game(data: &Value) -> Option<usize> {
@@ -142,6 +159,7 @@ pub fn game(data: &Value) -> Option<usize> {
 
 // A change of workspace, cloak or transient dialog may hide the game from
 // the focused workspace without ending the process. Never re-route on return.
+#[cfg(test)]
 pub fn newly_opened(
     last: &mut Option<(usize, u32)>,
     current: Option<(usize, u32)>,
@@ -259,6 +277,56 @@ pub fn overview_layout(monitor: &Value) -> Option<Vec<Vec<Value>>> {
 mod tests {
     use super::*;
     #[test]
+    fn rendering_and_clicks_share_the_configured_minimum() {
+        let s = parse(&json!({"monitors":{"elements":[{"workspaces":{"elements":[{},{},{}]}}]}}));
+        for min in [3, 4, 5, 6, 8, 10] {
+            for n in 1..=s.max_ws(min) {
+                assert_eq!(
+                    s.go(&n.to_string(), min, &mut None, Instant::now())
+                        .unwrap()["content"],
+                    n - 1
+                );
+            }
+            assert!(s
+                .go(&(min + 1).to_string(), min, &mut None, Instant::now())
+                .is_none());
+        }
+    }
+    #[test]
+    fn pin_gaps_are_not_cleanup_requests_and_focus_can_exceed_twenty() {
+        for n in [9, 20] {
+            let mut slots = vec![json!({"reserved":true}); n];
+            slots[0]["pinned"] = json!(true);
+            slots[n - 1]["pinned"] = json!(true);
+            slots.push(json!({}));
+            let mut data = json!({"ponie_protocol":1,"monitors":{"elements":[{"workspaces":{
+                "focused":n, "elements":slots}}]}});
+            let s = parse(&data);
+            assert_eq!(s.reserved, n as i32);
+            assert_eq!(s.max_ws(4), n as i32 + 1);
+            assert!(!s.needs_cleanup());
+            assert_eq!(s.spare(), n as i32 + 1);
+            data["monitors"]["elements"][0]["workspaces"]["elements"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({}));
+            assert!(parse(&data).needs_cleanup());
+            data["ponie_protocol"] = json!(0);
+            assert_eq!(parse(&data).reserved, 0);
+        }
+    }
+    #[test]
+    fn floating_containers_count_as_occupied_but_do_not_hide_widgets() {
+        let ws = json!({"tile":false,"containers":{"elements":[{}]}});
+        let mut data = json!({"monitors":{"elements":[{"workspaces":{"elements":[ws]}}]}});
+        let s = parse(&data);
+        assert_eq!(s.occupied, [true]);
+        assert!(!s.tiled);
+        data["monitors"]["elements"][0]["workspaces"]["elements"][0]["maximized_window"] =
+            json!({"hwnd":5});
+        assert!(parse(&data).tiled);
+    }
+    #[test]
     fn cleanup_keeps_focus_named_and_one_spare() {
         let mut data = json!({"monitors":{"focused":0,"elements":[{"workspaces":{
             "focused":0,"elements":[{"name":"1"},{"name":"Music"},
@@ -274,6 +342,8 @@ mod tests {
     #[test]
     fn trailing_workspace_depends_on_windows_not_visits() {
         let mut s = State {
+            protocol: 1,
+            reserved: 0,
             focused: 1,
             total: 4,
             occupied: vec![true, false, false, false],
@@ -283,12 +353,15 @@ mod tests {
         assert_eq!(s.reachable(), 2);
         s.total = 2;
         assert_eq!(s.max_ws(4), 4);
-        assert_eq!(s.go("4", &mut None, Instant::now()).unwrap()["content"], 3);
-        assert!(s.go("5", &mut None, Instant::now()).is_none());
+        assert_eq!(
+            s.go("4", 4, &mut None, Instant::now()).unwrap()["content"],
+            3
+        );
+        assert!(s.go("5", 4, &mut None, Instant::now()).is_none());
         s.total = 4;
         s.focused = 2;
-        assert!(s.go("e+1", &mut None, Instant::now()).is_none());
-        assert!(s.go("e-1", &mut None, Instant::now()).is_some());
+        assert!(s.go("e+1", 4, &mut None, Instant::now()).is_none());
+        assert!(s.go("e-1", 4, &mut None, Instant::now()).is_some());
         s.occupied[1] = true;
         assert_eq!(s.reachable(), 3);
         s.occupied[3] = true;
@@ -312,7 +385,7 @@ mod tests {
         assert_eq!(isolation(&data, 12), Some((0, 3)));
         assert_eq!(isolation(&data, 99), None);
         data["monitors"]["elements"][0]["workspaces"]["elements"][1] =
-            json!({"name":"Gaming","tile":false});
+            json!({"name":"Gaming","tile":false,"ponie_gaming":true});
         assert_eq!(isolation(&data, 17), None);
         assert_eq!(isolation(&data, 12), Some((0, 3)));
         let ring = &mut data["monitors"]["elements"][0]["workspaces"];
@@ -338,6 +411,8 @@ mod tests {
     #[test]
     fn throttle() {
         let s = State {
+            protocol: 1,
+            reserved: 0,
             focused: 1,
             total: 4,
             tiled: false,
@@ -346,16 +421,16 @@ mod tests {
         };
         let t = Instant::now();
         let mut last = None;
-        assert!(s.go("e-1", &mut last, t).is_none());
-        assert_eq!(s.go("e+1", &mut last, t).unwrap()["content"], "Next");
+        assert!(s.go("e-1", 4, &mut last, t).is_none());
+        assert_eq!(s.go("e+1", 4, &mut last, t).unwrap()["content"], "Next");
         assert!(s
-            .go("e+1", &mut last, t + Duration::from_millis(219))
+            .go("e+1", 4, &mut last, t + Duration::from_millis(219))
             .is_none());
         assert!(s
-            .go("e+1", &mut last, t + Duration::from_millis(220))
+            .go("e+1", 4, &mut last, t + Duration::from_millis(220))
             .is_some());
-        assert_eq!(s.go("4", &mut last, t).unwrap()["content"], 3);
-        assert!(s.go("5", &mut last, t).is_none());
+        assert_eq!(s.go("4", 4, &mut last, t).unwrap()["content"], 3);
+        assert!(s.go("5", 4, &mut last, t).is_none());
         assert_eq!(s.max_ws(1), 2);
         assert_eq!(s.max_ws(50), 20);
     }

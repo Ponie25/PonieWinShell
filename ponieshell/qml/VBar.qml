@@ -271,9 +271,9 @@ Window {
         Column {
             spacing: 4
             Repeater {
-                model: Wm.maxWs(vb.nws)
+                model: Wm.barIds(vb.nws)
                 delegate: Item {
-                    readonly property int wid: index + 1
+                    readonly property int wid: modelData
                     readonly property bool act: Wm.focusedId === wid
                     readonly property bool occ: Wm.occupied(wid)
                     width: vb.barW - 10; height: act ? 34 : 16
@@ -285,7 +285,7 @@ Window {
                         opacity: act ? 1 : (occ ? 0.75 : 0.35)
                         Behavior on height { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(260); easing.type: Easing.OutCubic } }
                     }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Wm.goWs(wid) }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Wm.goWs(wid, vb.nws) }
                 }
             }
             // the wheel over the dots: one workspace per notch

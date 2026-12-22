@@ -38,6 +38,30 @@ fn archive_switch_and_preserve_changes() {
 }
 
 #[test]
+fn broken_workspace_import_aborts_before_restoring_other_sections() {
+    let dir = tempfile::tempdir().unwrap();
+    let rice = dir.path().join("rice");
+    fs::create_dir_all(&rice).unwrap();
+    let profiles = Profiles::new(rice.clone(), dir.path(), dir.path());
+    let settings = rice.join("settings-app.json");
+    let bar = rice.join("bar.json");
+    fs::write(
+        &settings,
+        r#"{"komorebiWorkspaces":{"1":{},"9":{"columns":0}}}"#,
+    )
+    .unwrap();
+    fs::write(&bar, r#"{"height":39}"#).unwrap();
+    profiles.run("save", "Broken").unwrap();
+    let good = r#"{"komorebiWorkspaces":{"1":{"columns":3},"9":{"layout":"Floating"}}}"#;
+    fs::write(&settings, good).unwrap();
+    fs::write(&bar, r#"{"height":32}"#).unwrap();
+    let err = profiles.run("use", "Broken").unwrap_err();
+    assert!(err.to_string().contains("Workspace 9"), "{err}");
+    assert_eq!(fs::read_to_string(&settings).unwrap(), good);
+    assert_eq!(fs::read_to_string(&bar).unwrap(), r#"{"height":32}"#);
+}
+
+#[test]
 fn wallpaper_conflict_rolls_back_settings() {
     let root = tempfile::tempdir().unwrap();
     let rice = root.path().join("rice");

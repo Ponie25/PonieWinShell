@@ -7,7 +7,8 @@ CoordMode "Mouse", "Screen"
 ; Allow bursts from high-resolution wheels, retaining the runaway guard.
 A_HotkeyInterval := 150
 A_MaxHotkeysPerInterval := 1200
-movementDuration := 326
+pendingColumnSync := 0
+focusGeneration := 0
 
 if !ProcessExist("komorebi.exe") {
     EnvSet "PATH", A_ScriptDir "\bin;" EnvGet("PATH")
@@ -40,14 +41,12 @@ if !ProcessExist("komorebi.exe") {
     }
     if !ProcessExist("komorebi.exe")
         Komorebi('start --config "' A_ScriptDir '\komorebi.json"')
-    if ProcessExist("komorebi.exe") {
-        ; The live-pan release uses the global movement duration.
-        Komorebi("animation-duration " movementDuration)
-        Komorebi("animation-duration 291 --animation-type workspace")
-    }
+    ; Duration comes from komorebi.json and the active shell profile.
+    ; Do not overwrite a profile which connected during startup.
 }
 
-A_IconTip := "Komorebi Nightly"
+A_IconTip := "Komorebi · Ponie"
+SetTimer CheckPonieProtocol, -1500
 A_TrayMenu.Add("Stop Komorebi for this session", StopKomorebi)
 panBridge := 0
 draggingWindow := false
@@ -238,6 +237,41 @@ ToggleDesktop() {
         CheckDesktop()
 }
 
+CheckPonieProtocol() {
+    try {
+        reply := ReadKomorebi('{"type":"State"}')
+        if !reply || reply.Text = ""
+            return
+        offset := 1
+        state := ReadStateValue(reply.Text, &offset)
+        if state.Get("ponie_protocol", 0) != 1 {
+            path := "Unknown executable"
+            try path := ProcessGetPath("komorebi.exe")
+            A_IconTip := "Komorebi · Compatibility mode"
+            TrayTip "Workspace pins and checked commands are unavailable." Chr(10) path, "Komorebi · Compatibility mode", 2
+        }
+    }
+}
+
+ExtendedWorkspaceKeys() {
+    ; Read only on optional chords. Ordinary app shortcuts remain untouched
+    ; unless the user opted in. Never execute profile text.
+    static checked := -500, enabled := false
+    if A_TickCount >= checked && A_TickCount - checked < 400
+        return enabled
+    checked := A_TickCount
+    enabled := false
+    try {
+        root := EnvGet("PONIESHELL_RICE_DIR")
+        if root = ""
+            root := EnvGet("USERPROFILE") "\.config\rice"
+        offset := 1
+        prefs := ReadStateValue(FileRead(root "\settings-app.json", "UTF-8"), &offset)
+        enabled := prefs.Get("extendedWorkspaceKeys", false) = true
+    }
+    return enabled
+}
+
 LastReachableWorkspace(workspaces) {
     ; Match the Rust backend. Visiting the spare alone never allocates another.
     spaces := workspaces["elements"]
@@ -246,7 +280,7 @@ LastReachableWorkspace(workspaces) {
         ws := spaces[index]
         floats := ws["floating_windows"]
         if ws["containers"]["elements"].Length || ws["monocle_container"] || ws["maximized_window"]
-            || (ws.Has("name") && RegExMatch(ws["name"], "[^0-9]"))
+            || ws.Get("pinned", false) || (ws.Has("name") && RegExMatch(ws["name"], "[^0-9]"))
             || (floats is Array ? floats.Length : floats["elements"].Length)
             return Min(index, spaces.Length - 1) ; zero-based index of the spare
     }
@@ -271,7 +305,13 @@ MoveWindowToWorkspace(target, *) {
         monitors := ReadStateValue(reply.Text, &offset)["monitors"]
         spaces := monitors["elements"][monitors["focused"] + 1]["workspaces"]
         source := spaces["focused"]
-        target := Min(target, LastReachableWorkspace(spaces))
+        last := LastReachableWorkspace(spaces)
+        ; Never silently redirect a single window to an unrelated desktop.
+        if target > last {
+            ToolTip "Workspace " (target + 1) " unavailable. Last workspace: " (last + 1)
+            SetTimer DismissWorkspaceNotice, -1600
+            return
+        }
         if target = source || DllCall("GetForegroundWindow", "Ptr") != hwnd
             return
         ; Follow in the same WM command so the old workspace never reflows on screen.
@@ -280,6 +320,10 @@ MoveWindowToWorkspace(target, *) {
         ; The window or the WM may have disappeared during the request.
         return
     }
+}
+
+DismissWorkspaceNotice() {
+    ToolTip()
 }
 
 Komorebi(command, *) {
@@ -410,9 +454,37 @@ ReadKomorebi(message, timeout := 180, &sent := false) {
     }
 }
 
+MovementDelay() {
+    ; State exposes this field before the monitor tree. Read once per burst,
+    ; not on every wheel event. A zero duration still needs one event loop turn.
+    try {
+        reply := ReadKomorebi('{"type":"State"}', 90)
+        if reply && RegExMatch(reply.Text, '"movement_ms"\s*:\s*(\d+)', &match)
+            return Max(1, Min(60000, Integer(match[1])))
+    }
+    return 326 ; legacy WM or IPC timeout
+}
+
+CancelColumnSync() {
+    global pendingColumnSync, focusGeneration
+    focusGeneration += 1
+    if pendingColumnSync
+        SetTimer pendingColumnSync, 0
+    pendingColumnSync := 0
+}
+
+ScheduleColumnSync(origin, delay, generation) {
+    global pendingColumnSync, focusGeneration
+    if generation != focusGeneration
+        return
+    pendingColumnSync := SyncColumnFocus.Bind(origin, true, 0, delay, generation)
+    SetTimer pendingColumnSync, -delay
+}
+
 FocusColumn(direction) {
     global columnFocusQueue, columnFocusSocket
     Critical "On"
+    CancelColumnSync()
     columnFocusQueue.Push(direction)
     if columnFocusSocket = -1
         DispatchColumnFocus()
@@ -435,9 +507,13 @@ DispatchColumnFocus() {
         SetTimer DispatchColumnFocus, 0
         ; Windows can reject a foreground change even after IPC completed.
         ; Recheck once at the end of the burst, when the transition has settled.
-        SetTimer SyncColumnFocus, -movementDuration
+        generation := focusGeneration
         Critical "Off"
-        SyncColumnFocus(0, false, origin)
+        delay := MovementDelay()
+        if generation != focusGeneration
+            return
+        ScheduleColumnSync(0, delay, generation)
+        SyncColumnFocus(0, false, origin, delay, generation)
         return
     }
     if draggingWindow {
@@ -464,9 +540,11 @@ DispatchColumnFocus() {
     SetTimer DispatchColumnFocus, 8
 }
 
-SyncColumnFocus(panOrigin := 0, settled := true, origin := 0) {
+SyncColumnFocus(panOrigin, settled, origin, delay, generation) {
     global columnFocusQueue, columnFocusSocket, draggingWindow
     static atAck := 0
+    if generation != focusGeneration
+        return
     if !settled
         atAck := 0
     ; FocusStackWindow targets the pointer's monitor. Never redirect across screens.
@@ -487,7 +565,7 @@ SyncColumnFocus(panOrigin := 0, settled := true, origin := 0) {
             return
         }
         result := ReadKomorebi('{"type":"State"}')
-        if !result || !result.Text
+        if !result || !result.Text || generation != focusGeneration
             return
         offset := 1
         monitors := ReadStateValue(result.Text, &offset)["monitors"]
@@ -521,7 +599,7 @@ SyncColumnFocus(panOrigin := 0, settled := true, origin := 0) {
                 hidden := 0
                 if !columnFocusQueue.Length && columnFocusSocket = -1 && !draggingWindow
                     && active = atAck && WinActive(active)
-                    && (settled ? A_TimeIdlePhysical >= movementDuration // 2 : active = origin)
+                    && (settled ? A_TimeIdlePhysical >= delay // 2 : active = origin)
                     && !GetKeyState("LButton", "P") && !GetKeyState("RButton", "P")
                     && DllCall("IsWindowVisible", "Ptr", target) && !DllCall("IsIconic", "Ptr", target)
                     && !DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", target, "UInt", 14, "Int*", &hidden, "UInt", 4)
@@ -614,6 +692,8 @@ ClosePanBridge(*) {
 }
 
 DragView() {
+    CancelColumnSync()
+    generation := focusGeneration
     MouseGetPos &startX, &startY
     axis := ""
     stream := 0
@@ -638,6 +718,7 @@ DragView() {
                     frequency := 0
                     DllCall("QueryPerformanceFrequency", "Int64*", &frequency)
                     stamp := 0
+                    delay := MovementDelay()
                     stream := PanInput()
                     stream.WriteLine("begin")
                 }
@@ -664,7 +745,7 @@ DragView() {
                 stream.WriteLine("move dx=" Format("{:.6f}", travel) " t=" Format("{:.3f}", stamp * 1000 / frequency))
                 stream.WriteLine("end")
                 if origin
-                    SetTimer SyncColumnFocus.Bind(origin), -movementDuration
+                    ScheduleColumnSync(origin, delay, generation)
             }
         } else if axis = "vertical" && Abs(y - startY) >= 100 && !GetKeyState("Escape", "P")
             Komorebi("cycle-workspace " (y < startY ? "next" : "previous"))
@@ -1352,3 +1433,19 @@ Loop 10
 !2::Komorebi("focus-workspace 1")
 !3::Komorebi("focus-workspace 2")
 !4::Komorebi("focus-workspace 3")
+
+; Extra global shortcuts must be explicitly enabled in Settings > Keybinds.
+#HotIf ExtendedWorkspaceKeys()
+!5::Komorebi("focus-workspace 4")
+#^5::Komorebi("move-to-workspace 4")
+!6::Komorebi("focus-workspace 5")
+#^6::Komorebi("move-to-workspace 5")
+!7::Komorebi("focus-workspace 6")
+#^7::Komorebi("move-to-workspace 6")
+!8::Komorebi("focus-workspace 7")
+#^8::Komorebi("move-to-workspace 7")
+!9::Komorebi("focus-workspace 8")
+#^9::Komorebi("move-to-workspace 8")
+!0::Komorebi("focus-workspace 9")
+#^0::Komorebi("move-to-workspace 9")
+#HotIf

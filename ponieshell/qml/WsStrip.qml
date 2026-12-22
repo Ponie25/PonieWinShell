@@ -19,8 +19,9 @@ Item {
     readonly property color wMid: host && host.goo && gp ? gp.inkContainer : Qt.rgba(0.965, 0.961, 0.957, 0.62)
     readonly property color wFaint: host && host.goo && gp ? gp.track : Qt.rgba(0.965, 0.961, 0.957, 0.24)
     readonly property real cw: dots ? 16 : (pac ? 22 : (st === "lines" ? 12 : (st === "bubbles" ? 27 : (st === "numpills" ? 26 : (st === "rings" || st === "squares" ? 20 : 22)))))
-    readonly property int count: host ? host.maxWs() : 4
-    readonly property int fi: (host ? host.focusedId : 1) - 1
+    readonly property var ids: host ? Wm.barIds(host.nws) : [1,2,3,4]
+    readonly property int count: ids.length
+    readonly property int fi: ids.indexOf(host ? host.focusedId : 1)
     readonly property bool fiOk: fi >= 0 && fi < count
     width: wsRow.width
     height: wsm.h
@@ -76,7 +77,7 @@ Item {
             model: wsm.count
             delegate: Item {
                 id: cell
-                readonly property int wid: index + 1
+                readonly property int wid: wsm.ids[index] ?? -1
                 readonly property bool act: host ? host.focusedId === wid : false
                 readonly property bool occ: host ? host.occupied(wid) : false
                 width: (wsm.dots || wsm.st === "numpills") && act ? 40 : wsm.cw

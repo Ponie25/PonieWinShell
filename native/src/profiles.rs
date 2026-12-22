@@ -152,6 +152,57 @@ fn same(a: &Path, b: &Path) -> io::Result<bool> {
     }
 }
 
+// Old archives have no explicit flag for a complete backup. Require all of
+// the core files seeded by Store::load except the optional WM settings.
+fn stage_missing_layout_files(
+    root: &Path,
+    seen: &HashSet<String>,
+    staged: &mut Vec<(PathBuf, NamedTempFile)>,
+) -> io::Result<()> {
+    const CORE: &[&str] = &[
+        "color-mode",
+        "bar.json",
+        "palette.json",
+        "fonts.json",
+        "hypr.json",
+        "minimal.json",
+        "effects.json",
+        "shadows.json",
+        "rofi.json",
+        "notify.json",
+        "windows-overrides.json",
+    ];
+    let contains = |name: &str| seen.contains(&root.join(name).to_string_lossy().to_lowercase());
+    if !CORE.iter().all(|file| contains(file)) {
+        return Ok(());
+    }
+    for name in ["windows-tools.json", "settings-app.json"] {
+        if contains(name) {
+            continue;
+        }
+        let path = destination(root, name)?;
+        if !path.try_exists()? {
+            continue;
+        }
+        let mut current: Value = serde_json::from_reader(File::open(&path)?)?;
+        let changed = if name == "settings-app.json" {
+            current
+                .as_object_mut()
+                .and_then(|o| o.remove("komorebiWorkspaces"))
+                .is_some()
+        } else {
+            crate::workspace_tools::clear_layout_overrides(&mut current)
+        };
+        if changed {
+            // Commit and roll back with the other files in the restore.
+            let mut temp = tempfile::Builder::new().suffix(".tmp").tempfile_in(root)?;
+            serde_json::to_writer_pretty(&mut temp, &current)?;
+            staged.push((path, temp));
+        }
+    }
+    Ok(())
+}
+
 #[derive(Clone)]
 pub struct Profiles {
     pub rice: PathBuf,
@@ -289,6 +340,7 @@ impl Profiles {
         let meta = metadata(&mut entries)?;
         let mut staged = Vec::new();
         let mut seen = HashSet::new();
+        let mut rice_files = 0u64;
         let mut wall = None;
         let mut total = 0;
         for item in entries {
@@ -299,6 +351,7 @@ impl Profiles {
             total += item.size();
             let key = String::from_utf8(item.path_bytes().to_vec()).map_err(|_| invalid())?;
             let dest = if let Some(relative) = key.strip_prefix(PREFIX) {
+                rice_files += 1;
                 if matches!(
                     relative.to_ascii_lowercase().as_str(),
                     "version" | "repo" | "installed.sums"
@@ -339,7 +392,12 @@ impl Profiles {
                 .extension()
                 .is_some_and(|s| s.eq_ignore_ascii_case("json"))
             {
-                serde_json::from_reader::<_, Value>(File::open(temp.path())?)?;
+                let parsed = serde_json::from_reader::<_, Value>(File::open(temp.path())?)?;
+                if dest == self.rice.join("settings-app.json") {
+                    if let Some(rules) = parsed.get("komorebiWorkspaces") {
+                        crate::store::validate_workspace_rules(rules)?;
+                    }
+                }
             }
             staged.push((dest, temp));
         }
@@ -347,6 +405,9 @@ impl Profiles {
         io::copy(&mut tar.into_inner(), &mut io::sink())?;
         if staged.is_empty() {
             return Err(invalid());
+        }
+        if meta["files"].as_u64() == Some(rice_files) {
+            stage_missing_layout_files(&self.rice, &seen, &mut staged)?;
         }
         if !old.is_empty() && old != name && self.file(old)?.is_file() {
             self.save(old)?
@@ -423,5 +484,47 @@ impl Profiles {
             _ => return Err(invalid()),
         }
         Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_full_profile_clears_only_layout_overrides_and_partial_import_keeps_them() {
+        for full in [false, true] {
+            let temp = tempfile::tempdir().unwrap();
+            let root = temp.path().join("rice");
+            let profiles = Profiles::new(root.clone(), temp.path(), temp.path());
+            fs::create_dir_all(&profiles.folder).unwrap();
+            if full {
+                crate::store::Store { root: root.clone() }.load().unwrap();
+                fs::remove_file(root.join("settings-app.json")).unwrap();
+            } else {
+                fs::write(root.join("bar.json"), b"{}").unwrap();
+            }
+            profiles.save("old").unwrap();
+            let tools = json!({"record":{"fps":60},"isolate":false,"rules":[{"match":"x","float":true}],
+                "border":4,"border_single":"#aabbcc","gaps":{"inner":4,"outer":16},"movementMs":333});
+            let settings =
+                json!({"language":"vi","komorebiWorkspaces":{"9":{"layout":"Floating"}}});
+            fs::write(root.join("windows-tools.json"), tools.to_string()).unwrap();
+            fs::write(root.join("settings-app.json"), settings.to_string()).unwrap();
+            profiles.restore("old", "").unwrap();
+            let read = |name: &str| {
+                serde_json::from_reader::<_, Value>(File::open(root.join(name)).unwrap()).unwrap()
+            };
+            if full {
+                assert_eq!(
+                    read("windows-tools.json"),
+                    json!({"record":tools["record"],"isolate":false,"rules":tools["rules"]})
+                );
+                assert_eq!(read("settings-app.json"), json!({"language":"vi"}));
+            } else {
+                assert_eq!(read("windows-tools.json"), tools);
+                assert_eq!(read("settings-app.json"), settings);
+            }
+        }
     }
 }

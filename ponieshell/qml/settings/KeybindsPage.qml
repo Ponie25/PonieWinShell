@@ -7,6 +7,8 @@ Item {
     readonly property var actions: JSON.parse(SettingsBackend.shortcuts)
     property string q: ""
     ProfileSection { id: hotcorner; name: "hotcorner" }
+    ProfileSection { id: workspaceKeys; name: "settings_app" }
+    readonly property bool extendedKeys: workspaceKeys.data.extendedWorkspaceKeys === true
 
     property var editing: null
     onEnabledChanged: if (!enabled) editing = null
@@ -140,6 +142,20 @@ Item {
                     TapHandler { onTapped: page.editing = modelData }
                 }
             }
+        }
+        ToggleRow {
+            visible: !page.q || ("komorebi workspace alt win ctrl shift phím số " + label).toLowerCase().includes(page.q.toLowerCase())
+            label: I18n.lang === "vi" ? "Komorebi · Phím số 5–9 và 0" : "Komorebi · Number keys 5–9 and 0"
+            desc: (I18n.lang === "vi" ? "Alt chuyển ô, Win+Ctrl chuyển cột " : "Alt focuses, Win+Ctrl moves a column ")
+                  + (page.extendedKeys ? "(1–9, 0)" : "(1–4)")
+            checked: page.extendedKeys
+            dflt: false
+            onToggled: v => workspaceKeys.set("extendedWorkspaceKeys", v)
+        }
+        SettingRow {
+            visible: !page.q || ("komorebi workspace alt win ctrl shift phím số " + label).toLowerCase().includes(page.q.toLowerCase())
+            label: I18n.lang === "vi" ? "Win+Shift+1–9, 0 · Chuyển một cửa sổ và đi theo" : "Win+Shift+1–9, 0 · Move one window and follow"
+            desc: I18n.lang === "vi" ? "0 là ô 10. Nếu vượt ô dự phòng, lệnh sẽ dừng và báo số ô." : "0 is workspace 10. Beyond the spare, the shortcut reports the limit."
         }
         ToggleRow {
             visible: !page.q

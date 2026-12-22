@@ -322,6 +322,9 @@ pub mod ffi {
         #[qinvokable]
         fn save(self: Pin<&mut Config>, name: &QString, key: &QString, raw: &QString) -> bool;
         #[qinvokable]
+        #[cxx_name = "editWorkspace"]
+        fn edit_workspace(self: Pin<&mut Config>, slot: &QString, expected: &QString, next: &QString) -> bool;
+        #[qinvokable]
         #[cxx_name = "setAnimationFps"]
         fn save_fps(self: Pin<&mut Config>, fps: i32) -> bool;
         #[qinvokable]
@@ -890,14 +893,19 @@ impl ffi::Config {
             self.refresh_layout();
             return queued;
         }
-        match crate::workspace_tools::save(&self.store.root,&key,&raw.to_string()) {
+        let saved = if key == "retryLayout" {
+            crate::workspace_tools::load(&self.store.root).map(|(data, _)| data)
+        } else {
+            crate::workspace_tools::save(&self.store.root,&key,&raw.to_string())
+        };
+        match saved {
             Ok(data) => {
                 self.as_mut().set_tool_error(QString::default());
                 self.as_mut().set_tools(map(&data));
                 if !matches!(key.as_str(),"rules"|"isolate"|"record") {
                     let thread = self.qt_thread();
                     self.as_mut().rust_mut().layout_worker.submit(move || {
-                        if !crate::workspace_tools::apply_layout(&data, Some(&key)) {
+                        if !crate::workspace_tools::apply_layout(&data) {
                             let _ = thread.queue(|s| s.set_tool_error(QString::from("Komorebi did not respond")));
                         }
                     });
@@ -1289,8 +1297,23 @@ impl ffi::Config {
     fn reload(mut self: Pin<&mut Self>) -> bool {
         let shell = self.live_keys;
         self.as_mut().sync_cursor(shell);
-        if let Ok(data) = crate::workspace_tools::load(&self.store.root) {
-            self.as_mut().set_tools(map(&data));
+        match crate::workspace_tools::load(&self.store.root) {
+            Ok((data, replay)) => {
+                self.as_mut().set_tools(map(&data));
+                if replay {
+                    use cxx_qt::Threading;
+                    let thread = self.qt_thread();
+                    self.as_mut().rust_mut().layout_worker.submit(move || {
+                        let ok = crate::workspace_tools::apply_layout(&data);
+                        let _ = thread.queue(move |mut s| {
+                            s.as_mut().set_tool_error(if ok { QString::default() }
+                                else { QString::from("Komorebi did not respond") });
+                            s.refresh_layout();
+                        });
+                    });
+                }
+            }
+            Err(e) => self.as_mut().set_tool_error(QString::from(e.to_string())),
         }
         let watch = crate::update::preferences(&self.store.root)["watch"] != false;
         self.as_mut().set_update_watch(watch);
@@ -1303,6 +1326,11 @@ impl ffi::Config {
                 return false;
             }
         };
+        if let Some(rules) = data["settings_app"].get("komorebiWorkspaces") {
+            if let Err(error) = crate::store::validate_workspace_rules(rules) {
+                data["settings_app"]["workspaceRuleError"] = json!(error.to_string());
+            }
+        }
         data["settings_app"]
             .as_object_mut()
             .unwrap()
@@ -1471,6 +1499,18 @@ impl ffi::Config {
             .update(&name.to_string(), &key.to_string(), &raw.to_string());
         match result {
             Ok(()) => self.as_mut().reload(),
+            Err(e) => {
+                self.failed(QString::from(e.to_string()));
+                false
+            }
+        }
+    }
+    fn edit_workspace(mut self: Pin<&mut Self>, slot: &QString, expected: &QString, next: &QString) -> bool {
+        let (Ok(before), Ok(after)) = (serde_json::from_str(&expected.to_string()), serde_json::from_str(&next.to_string())) else {
+            return false;
+        };
+        match self.store.edit_workspace(&slot.to_string(), &before, &after) {
+            Ok(applied) => self.as_mut().reload() && applied,
             Err(e) => {
                 self.failed(QString::from(e.to_string()));
                 false

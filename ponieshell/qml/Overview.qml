@@ -42,7 +42,7 @@ Window {
     function hit(w) { return query === "" || (w.title + " " + w.cls).toLowerCase().indexOf(query.toLowerCase()) >= 0 }
     readonly property var found: query === "" ? [] : wins.filter(hit)
     function closeWindow(hwnd) {
-        if (!opened) return
+        if (!opened || recovering || movingTile) return
         WmBackend.closePreview(hwnd)
         reload.interval = 180
         reload.restart()
@@ -58,9 +58,25 @@ Window {
         return -1
     }
     property bool movingTile: false
-    function moveNow(w, to) {
-        if (movingTile || !opened || to < 0 || w.ws === to) return
-        if (!WmBackend.movePreview(w.ws, to, w.hwnd)) { reload.restart(); return }
+    property bool recovering: false
+    function refreshRejectedAction() {
+        // The visible list may have compacted while a thumbnail was held.
+        // Keep Overview open and wait for fresh IDs before accepting a retry.
+        recovering = true
+        targetWindow = 0
+        targets = ({})
+        opened = true
+        reload.interval = 0
+        reload.restart()
+    }
+    function moveNow(w, to, original = dataSet) {
+        if (movingTile || recovering || !opened || original !== dataSet ||
+                to < 0 || to >= dataSet.slots.length || w.ws === to) return
+        if (!WmBackend.movePreview(dataSet.slots[w.ws], dataSet.slots[to], w.hwnd)) {
+            refreshRejectedAction()
+            return
+        }
+        reload.stop()
         movingTile = true
         const nd = JSON.parse(JSON.stringify(dataSet))
         const there = nd.spaces[to]
@@ -89,14 +105,27 @@ Window {
         }
     }
     function reloadData() {
-            const next = WmBackend.beginOverview(view)
-            if (!next.spaces?.length) return
-            view.dataSet = next
-            if (view.selected >= next.spaces.length) {
-                view.switching = null
-                view.position = view.selected = next.active
+            const next = Wm.projectOverview(WmBackend.beginOverview(view))
+            const rejected = recovering
+            recovering = false
+            if (!next.spaces?.length) {
+                if (rejected) {
+                    opened = false
+                    selected = dataSet.active
+                    closeToTarget()
+                }
+                return
             }
-            view.syncPreviews()
+            const previous = dataSet.slots[selected]
+            const id = dataSet.workspaceIds?.[previous]
+            const row = next.slots.indexOf(id ? next.workspaceIds?.indexOf(id) : previous)
+            view.dataSet = next
+            if (rejected || row !== view.selected) {
+                view.switching = null
+                view.position = view.selected = row < 0 ? next.active : row
+            }
+            if (rejected) view.advance(WmBackend.overviewTimeMs())
+            else view.syncPreviews()
     }
     property double focusDeadline: 0
     property var opening: null
@@ -132,13 +161,14 @@ Window {
         ignoreUnknownSignals: true
         function onOverviewReady(refresh) {
             if (!refresh) view.presentData()
-            else if (view.opened) view.reloadData()
+            else if (view.opened && !view.movingTile) view.reloadData()
         }
     }
     function presentData() {
-        const next = WmBackend.beginOverview(view)
+        const next = Wm.projectOverview(WmBackend.beginOverview(view))
         if (!next.spaces?.length) { Qt.callLater(finished); return }
         preparing = true
+        recovering = movingTile = false
         searchInput.clear()
         readyFrame = false
         closingFrame = false
@@ -190,17 +220,18 @@ Window {
         return a.to + Math.exp(-a.beta * t) * (a.from - a.to) * f
     }
     function toggle(index = selected, hwnd = 0) {
-        if (selecting || !opened) return
+        if (selecting || recovering || movingTile || !opened) return
         preparing = opened = false
         reload.stop()
         targetWindow = hwnd
         selected = index
         // niri MoveGrab::on_ungrab activates the window in the same action
         // as closing Overview. Only this surface animates the transition.
-        if (hwnd || WmBackend.focusedId !== index + 1) {
+        const slot = dataSet.slots[index]
+        if (dataSet.workspaceIds?.length || hwnd || WmBackend.focusedId !== slot + 1) {
             clock.running = false
             selecting = true
-            WmBackend.selectPreview(index, hwnd)
+            WmBackend.selectPreview(slot, hwnd)
         } else closeToTarget()
     }
     Connections {
@@ -208,12 +239,24 @@ Window {
         function onPreviewMoved(ok) {
             view.movingTile = false
             if (!view.opened) return
-            reload.interval = ok ? 450 : 0
+            if (!ok) {
+                view.refreshRejectedAction()
+                return
+            }
+            reload.interval = 450
             reload.restart()
         }
         function onPreviewSelected(positions) {
             if (!view.selecting) return
             view.selecting = false
+            if (positions.stale) {
+                view.refreshRejectedAction()
+                return
+            }
+            if (positions.unavailable) {
+                view.targetWindow = 0
+                view.selected = view.dataSet.active
+            }
             view.targets = positions
             view.closeToTarget()
         }
@@ -264,7 +307,7 @@ Window {
         // Komorebi can still be animating a switch when shell motion is off.
         const moving = opening !== null || switching !== null || panning !== null
         const waiting = !moving && !opened && targetWindow !== 0 && now < focusDeadline &&
-            (WmBackend.focusedId !== selected + 1 || !WmBackend.focusPreview(targetWindow))
+            (WmBackend.focusedId !== dataSet.slots[selected] + 1 || !WmBackend.focusPreview(targetWindow))
         clock.running = moving || waiting
         if (clock.running || opened) return
         // The last spring sample restores the exact physical desktop rects.
@@ -451,7 +494,7 @@ Window {
                                     const to = view.wsAt(tile.screenX + tile.width / 2, tile.screenY + tile.height / 2)
                                     offset.x = 0; offset.y = 0
                                     tile.sync()
-                                    Qt.callLater(view.moveNow, tile.modelData, to)
+                                    Qt.callLater(view.moveNow, tile.modelData, to, view.dataSet)
                                 }
                             }
                             hoverEnabled: true

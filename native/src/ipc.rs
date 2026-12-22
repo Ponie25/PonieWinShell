@@ -177,6 +177,10 @@ pub fn request(v: &Value, reply: bool, ms: i32) -> Option<Value> {
             "State" => dir.join("state.json"),
             "GlobalState" => dir.join("global-state.json"),
             "GenerateStaticConfig" => dir.join("defaults.json"),
+            "PonieLayout" | "PonieWorkspaceColumns" if dir.join("global-state.json").is_file() => {
+                eprintln!("Fixture command {v}");
+                return Some(json!(true));
+            }
             _ if !reply && dir.join("global-state.json").is_file() => {
                 eprintln!("Fixture command {v}");
                 return Some(Value::Null);
@@ -272,7 +276,7 @@ pub struct Subscriber {
     task: Option<thread::JoinHandle<()>>,
 }
 impl Subscriber {
-    pub fn start(accept: impl FnMut(Value) + Send + 'static) -> Option<Self> {
+    pub fn start(accept: impl FnMut(Value, bool) + Send + 'static) -> Option<Self> {
         Self::listen(
             endpoint(),
             format!("ponieshell-wm-{}", std::process::id()),
@@ -282,7 +286,7 @@ impl Subscriber {
     fn listen(
         path: PathBuf,
         name: String,
-        mut accept: impl FnMut(Value) + Send + 'static,
+        mut accept: impl FnMut(Value, bool) + Send + 'static,
     ) -> Option<Self> {
         let stop = Arc::new(event()?);
         let quit = stop.clone();
@@ -335,13 +339,17 @@ impl Subscriber {
                                     crate::config::diagnostic("komorebi connected");
                                     offline = false;
                                     first = false;
+                                    // Even if the initial query times out, the first
+                                    // pipe notification begins a fresh WM session.
+                                    let mut initial = true;
+                                    let mut deliver = |state| accept(state, std::mem::take(&mut initial));
                                     if let Some(state) = exchange(
                                         &path,
                                         &json!({"type":"State","content":null}),
                                         true,
                                         1000,
                                     ) {
-                                        accept(state)
+                                        deliver(state)
                                     }
                                     let mut lines = Lines::default();
                                     while !wait(&quit, 0) {
@@ -353,7 +361,7 @@ impl Subscriber {
                                         if n == 0 {
                                             break;
                                         }
-                                        lines.push(&buf[..n], &mut accept);
+                                        lines.push(&buf[..n], &mut deliver);
                                     }
                                 }
                             }
@@ -416,7 +424,7 @@ mod tests {
         let sub = Subscriber::listen(
             path,
             format!("ponie-test-missing-{}", std::process::id()),
-            |_| panic!(),
+            |_, _| panic!(),
         )
         .unwrap();
         thread::sleep(Duration::from_millis(130));
@@ -509,7 +517,7 @@ mod tests {
         }
         let name = format!("ponie-test-pipe-{}", std::process::id());
         let (tx, rx) = mpsc::channel();
-        let sub = Subscriber::listen(path, name.clone(), move |v| tx.send(v).unwrap()).unwrap();
+        let sub = Subscriber::listen(path, name.clone(), move |v, first| tx.send((v, first)).unwrap()).unwrap();
         let next = |reply: Option<&[u8]>| unsafe {
             let mut set = FD_SET {
                 fd_count: 1,
@@ -554,12 +562,12 @@ mod tests {
             assert_eq!(next(Some(br#"{"initial":true}"#))["type"], "State");
             assert_eq!(
                 rx.recv_timeout(Duration::from_secs(2)).unwrap(),
-                json!({"initial":true})
+                (json!({"initial":true}), true)
             );
             writeln!(pipe, "{}", json!({"state":{"tick":i}})).unwrap();
             assert_eq!(
                 rx.recv_timeout(Duration::from_secs(2)).unwrap(),
-                json!({"tick":i})
+                (json!({"tick":i}), false)
             );
             if i == 1 {
                 pipes.push(pipe)

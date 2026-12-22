@@ -196,7 +196,7 @@ Window {
     readonly property int focusedId: Wm.focusedId
     function occupied(id) { return Wm.occupied(id) }
     function maxWs() { return Wm.maxWs(bar.nws) }
-    function goWs(id) { Wm.goWs(id) }
+    function goWs(id) { Wm.goWs(id, bar.nws) }
 
     readonly property var player: Player.playing ? Player : null
     readonly property string track: Player.playing ? ((Player.artist ? Player.artist + " - " : "") + (Player.title || "")) : ""
