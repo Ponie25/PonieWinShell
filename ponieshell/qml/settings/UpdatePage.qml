@@ -123,6 +123,7 @@ Item {
                 T { kind: "reading"; font.pixelSize: 13; color: M3.inkPrimaryC; opacity: 0.85; width: parent.width; wrapMode: Text.WordWrap
                     text: page.running ? (page.current ? page.current.t : I18n.t("Getting the newest version from GitHub..."))
                         : page.failed ? SettingsBackend.releaseError
+                        : page.hasUpdate && page.st.setup === "r3-horizontal-v2" ? I18n.t("Upgrade this installation to Setup. Save your work and approve UAC to update PonieShell, Komorebi and AutoHotkey.")
                         : page.hasUpdate && page.st.setup ? I18n.t("Setup V%1 · Updates PonieShell, Komorebi and AutoHotkey. Save your work and approve UAC.", page.st.setup)
                         : page.hasUpdate ? I18n.t("You have V%1.", page.st.installed)
                         : I18n.t("PonieShell V%1", page.st.installed || "?") + (page.st.checked ? "  ·  " + I18n.t("checked %1", page.ago(page.st.checked)) : "") }

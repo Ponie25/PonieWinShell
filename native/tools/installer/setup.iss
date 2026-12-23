@@ -44,7 +44,7 @@ OutputDir={#Output}
 
 [Messages]
 WelcomeLabel1=Install PonieWinShell {#Version}
-WelcomeLabel2=Windows 11 x64. Use your original administrator account for UAC. Setup includes FFmpeg. Recording requires NVIDIA NVENC.%n%nAllow several minutes, Internet and 8 GB free to download AutoHotkey and build Komorebi locally.%n%nUpgrading from Setup? Finish recording and save your work. Setup restarts PonieShell, Komorebi and hotkeys, backs up their old files and keeps your layout and rice profile. Review custom hotkeys in the backup after upgrading.
+WelcomeLabel2=Windows 11 x64. Use your original administrator account for UAC. Setup includes FFmpeg. Recording requires NVIDIA NVENC.%n%nAllow several minutes, Internet and 8 GB free to download AutoHotkey and build Komorebi locally.%n%nUpgrading from Setup? Finish recording and save your work. Setup restarts PonieShell, Komorebi and hotkeys, backs up their old files and keeps your layout and rice profile. Custom hotkeys are preserved. The original r3 installation is retained after migration.
 FinishedLabel=PonieWinShell is installed. Open PonieWinShell Settings from Start. Use Win + Left or Right for columns and Win + Up or Down for workspaces.
 
 [Files]
@@ -107,7 +107,7 @@ begin
   ExtractTemporaryFile('startup.ps1');
 #ifndef Smoke
   if not Startup(ExpandConstant('{tmp}'), 'Check') then begin
-    Result := 'Use the same administrator account as the original Setup. Check for conflicting installations or active recordings. ' + Details;
+    Result := 'Use the original administrator account for Setup or the r3 installation. Check for conflicting installations or active recordings. ' + Details;
     exit;
   end;
 #endif

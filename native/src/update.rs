@@ -62,8 +62,25 @@ fn version(s: &str) -> Option<[u32; 3]> {
     }
     numbers.next().is_none().then_some(parts)
 }
-// Only Setup owns the machine-wide installation. A development or portable
-// shell at a different path must never modify the elevated logon tasks.
+// The pre-Setup r3 package has no uninstall registration. Only offer
+// migration at the original pair of paths. Setup revalidates the owner,
+// both task definitions and the running processes before making changes.
+const LEGACY: &str = "r3-horizontal-v2";
+fn legacy_layout(programs: &Path) -> bool {
+    let old = programs.join("PonieShell").join(LEGACY).join("Komorebi");
+    !programs.join("PonieWinShell").exists()
+        && [
+            "bin/ponie/komorebi.exe",
+            "bin/AutoHotkey64.exe",
+            "bin/komorebic.exe",
+            "niri-hotkeys.ahk",
+            "komorebi.json",
+            "applications.json",
+        ]
+        .iter()
+        .all(|file| old.join(file).is_file())
+}
+
 fn installation() -> Result<Option<String>, &'static str> {
     const KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{9E422ED8-F654-498C-8301-229059605507}_is1";
     let Some(local) = std::env::var_os("LOCALAPPDATA") else {
@@ -77,7 +94,7 @@ fn installation() -> Result<Option<String>, &'static str> {
         .join("PonieWinShell");
     let location = crate::about::read(KEY, "InstallLocation");
     if location.is_empty() && !core.join("owner.sid").exists() {
-        return Ok(None);
+        return Ok(core.parent().filter(|p| legacy_layout(p)).map(|_| LEGACY.into()));
     }
     let installed = crate::about::read(KEY, "DisplayVersion");
     if Path::new(&location) != core
@@ -93,7 +110,8 @@ fn installation() -> Result<Option<String>, &'static str> {
 // observe the new process for five seconds. Capture that pair once at startup.
 // The helper also requires the old updater's success entry before elevation.
 pub fn legacy_handoff() -> Option<String> {
-    if cfg!(feature = "ui-tests") || version(&installation().ok()??)? >= version(VERSION)? {
+    let core = installation().ok()??;
+    if cfg!(feature = "ui-tests") || (core != LEGACY && version(&core)? >= version(VERSION)?) {
         return None;
     }
     let exe = std::env::current_exe().ok()?;
@@ -128,7 +146,10 @@ fn find_handoff(parent: &Path) -> Option<String> {
         let Ok(v) = fs::read_to_string(backup.join("VERSION")) else {
             continue;
         };
-        if !matches!(v.trim(), "1.1.0" | "1.2.0" | "1.3.0") {
+        if !matches!(
+            v.trim(),
+            "1.1.0" | "1.2.0" | "1.3.0" | "1.3.1" | "1.3.2" | "1.4.0" | "1.4.1"
+        ) {
             continue;
         }
         let Ok(script) = fs::read(backup.join("tools/apply-update.ps1")) else {
@@ -142,6 +163,8 @@ fn find_handoff(parent: &Path) -> Option<String> {
             digest.as_str(),
             "5E3AAF7BCFD330065DDB77C5DA548A976ACF583E5AE520CCC13036B20D43E903"
                 | "E29EC0536FBACEE109DB6804CCE68AB96FBF9AE243D2B5059EB85DBA427E1524"
+                | "BB7314506A20EF34EE2E50D3FF4831668579B319CD9D4EA7AC30F40C9E97CBD9"
+                | "580D98EE4733D16BA0A92D7842F66EDBAD018D7A615B0496478A07C0463DA107"
         ) {
             return Some(stamp.to_owned());
         }
@@ -161,7 +184,9 @@ impl Release {
         let latest = tag.strip_prefix('v').ok_or("Invalid version tag")?;
         let target = version(latest).ok_or("Invalid version")?;
         let shell = version(installed).ok_or("Unknown local version")?;
-        let newer = if let Some(core) = &setup {
+        let newer = if setup.as_deref() == Some(LEGACY) {
+            target >= shell && target >= [1, 5, 0]
+        } else if let Some(core) = &setup {
             let core = version(core).ok_or("Invalid Setup version")?;
             target >= shell && target >= core && (target > shell || target > core)
         } else {
@@ -368,6 +393,31 @@ mod tests {
             bad["assets"][1][field] = json!("bad");
             assert!(managed(&bad, "1.3.0", "1.3.0").is_err());
         }
+    }
+    #[test]
+    fn legacy_migration_requires_known_paths_and_matching_or_newer_setup() {
+        let temp = tempfile::tempdir().unwrap();
+        let old = temp.path().join("PonieShell").join(LEGACY).join("Komorebi");
+        fs::create_dir_all(old.join("bin/ponie")).unwrap();
+        for f in ["bin/ponie/komorebi.exe", "bin/komorebic.exe", "bin/AutoHotkey64.exe",
+                  "komorebi.json", "applications.json"] {
+            fs::write(old.join(f), b"").unwrap();
+        }
+        assert!(!legacy_layout(temp.path()));
+        fs::write(old.join("niri-hotkeys.ahk"), b"").unwrap();
+        assert!(legacy_layout(temp.path()));
+        fs::create_dir(temp.path().join("PonieWinShell")).unwrap();
+        assert!(!legacy_layout(temp.path()));
+        let mut data = sample();
+        let mut setup = data["assets"][0].clone();
+        setup["name"] = json!("Setup.exe");
+        data["assets"].as_array_mut().unwrap().push(setup);
+        let offer = |d: &Value, v: &str| Release::parse(d, v, Some(LEGACY.into())).unwrap();
+        data["tag_name"] = json!("v1.5.0");
+        assert!(offer(&data, "1.5.0").available);
+        assert!(!offer(&data, "1.5.1").available);
+        data["tag_name"] = json!("v1.4.1");
+        assert!(!offer(&data, "1.4.0").available);
     }
     #[test]
     fn delta_requires_a_smaller_verified_asset_and_a_full_zip() {

@@ -67,6 +67,7 @@ try {
     $version=(cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
     [IO.File]::WriteAllText("$dist\VERSION",$version)
     [IO.Compression.ZipFile]::CreateFromDirectory($dist,"$dist.zip",[IO.Compression.CompressionLevel]::Optimal,$true)
+    [IO.File]::WriteAllText("$dist.zip.sha256",(Get-FileHash -LiteralPath "$dist.zip").Hash)
     if ($DeltaBase) {
         # Only omit files identical in every supplied extracted release.
         $folder="PonieWinShell-$version-windows-x64"

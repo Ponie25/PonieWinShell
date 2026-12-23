@@ -99,13 +99,23 @@ try {
     $installed=[version]([IO.File]::ReadAllText("$root\VERSION").Trim())
     if ($Setup) {
         $core="$env:ProgramFiles\PonieWinShell"
-        $entry=Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{9E422ED8-F654-498C-8301-229059605507}_is1'
-        if ($root -ne "$env:LOCALAPPDATA\Programs\PonieWinShell" -or
-            $entry.InstallLocation.TrimEnd('\') -ne $core -or
-            (Get-Content -LiteralPath "$core\owner.sid" -Raw).Trim() -ne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) {
-            throw 'Update from the Windows account that installed PonieWinShell.'
+        $entry=Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{9E422ED8-F654-498C-8301-229059605507}_is1' -ErrorAction SilentlyContinue
+        if ($root -ne "$env:LOCALAPPDATA\Programs\PonieWinShell") {throw 'Unexpected shell path'}
+        if (!$entry -and !(Test-Path -LiteralPath $core) -and [version]$Version -ge [version]'1.5.0') {
+            # An old ZIP helper can already have installed this shell version.
+            # Elevated Setup independently verifies both original tasks and paths.
+            $legacy="$env:ProgramFiles\PonieShell\r3-horizontal-v2\Komorebi"
+            foreach ($file in 'bin\ponie\komorebi.exe','bin\AutoHotkey64.exe','bin\komorebic.exe','niri-hotkeys.ahk','komorebi.json','applications.json') {
+                if (!(Test-Path -LiteralPath "$legacy\$file" -PathType Leaf)) {throw 'Incomplete legacy installation'}
+            }
+            $machine=[version]'0.0.0'
+        } else {
+            if (!$entry -or $entry.InstallLocation.TrimEnd('\') -ne $core -or
+                (Get-Content -LiteralPath "$core\owner.sid" -Raw).Trim() -ne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) {
+                throw 'Update from the Windows account that installed PonieWinShell.'
+            }
+            $machine=[version]$entry.DisplayVersion
         }
-        $machine=[version]$entry.DisplayVersion
         if ([version]$Version -lt $installed -or [version]$Version -lt $machine -or
             ([version]$Version -eq $installed -and $installed -eq $machine)) {
             throw 'Expected a newer Setup release'

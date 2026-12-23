@@ -20,6 +20,9 @@ $paths = @($ahk,$rust)
 $created = @()
 $transaction = Join-Path $PSScriptRoot 'upgrade.id'
 $upgrading = $false
+$legacyWm = "$env:ProgramFiles\PonieShell\r3-horizontal-v2\Komorebi"
+$legacyFlag = Join-Path $PSScriptRoot 'upgrade.r3'
+$release = [version]'1.5.0'
 
 function New-StartupDefinition($name,$exe,$arguments,$cwd,$level) {
     $task = $service.NewTask(0)
@@ -59,8 +62,11 @@ function Remove-OwnedStartup($indexes) {
     Stop-InstalledStack
 }
 
-function Test-OwnedUpgrade($tasks, $version) {
-    if ($version -notin '1.1.0','1.2.0','1.3.0','1.3.1','1.3.2','1.4.0','1.4.1' -or $tasks.Count -ne 2) { return $false }
+function Test-OwnedUpgrade($tasks, $version, $previousWm = $wm) {
+    $legacy = $previousWm -eq $legacyWm
+    if ($version -notin '1.1.0','1.2.0','1.3.0','1.3.1','1.3.2','1.4.0','1.4.1','1.5.0' -or $tasks.Count -ne 2) { return $false }
+    $expectedPaths = @("$previousWm\bin\AutoHotkey64.exe",$rust)
+    $workingDirs = @($previousWm,$Shell)
     foreach ($i in 0,1) {
         $item = @($tasks | Where-Object Name -eq $names[$i])
         if ($item.Count -ne 1) { return $false }
@@ -71,9 +77,12 @@ function Test-OwnedUpgrade($tasks, $version) {
             try { $user = ([Security.Principal.NTAccount]$user).Translate([Security.Principal.SecurityIdentifier]).Value }
             catch { return $false }
         }
-        $expected = if ($i -eq 0) { '"' + $wm + '\niri-hotkeys.ahk"' } else { 'shell --autostart' }
-        if ($def.RegistrationInfo.Source -ne $owner -or $user -ne $sid -or
-            $def.Actions.Count -ne 1 -or $def.Actions.Item(1).Path -ne $paths[$i] -or
+        $expected = if ($i -eq 0) { '"' + $previousWm + '\niri-hotkeys.ahk"' } else { 'shell --autostart' }
+        if ($legacy) {
+            if ($def.RegistrationInfo.Source -or $def.Principal.LogonType -ne 3 -or
+                $def.Actions.Item(1).WorkingDirectory -ne $workingDirs[$i]) { return $false }
+        } elseif ($def.RegistrationInfo.Source -ne $owner) { return $false }
+        if ($user -ne $sid -or $def.Actions.Count -ne 1 -or $def.Actions.Item(1).Path -ne $expectedPaths[$i] -or
             $def.Actions.Item(1).Arguments -ne $expected -or $def.Principal.RunLevel -ne (1-$i) -or
             $def.Settings.Priority -ne 1 -or !$def.Settings.Enabled) { return $false }
     }
@@ -88,53 +97,155 @@ function Confirm-Installation {
     $entry = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{9E422ED8-F654-498C-8301-229059605507}_is1' -ErrorAction SilentlyContinue
     $active = @(Get-Process komorebi,PonieShell -ErrorAction SilentlyContinue)
     if (!$entry -and !$tasks.Count -and !$active.Count -and !(Test-Path -LiteralPath $Root) -and !(Test-Path -LiteralPath $Shell)) { return $false }
-    if (!$entry -or $entry.InstallLocation.TrimEnd('\') -ne $Root -or
+    $version = (Get-Content -LiteralPath "$Shell\VERSION" -Raw).Trim()
+    $previousWm = $wm
+    $files = @($Root,"$Root\startup.ps1")
+    if (!$entry -and !(Test-Path -LiteralPath $Root) -and (Test-Path -LiteralPath $legacyWm)) {
+        $previousWm = $legacyWm
+        if (!(Test-OwnedUpgrade $tasks $version $previousWm)) {
+            throw 'Unrecognized legacy tasks. No tasks or applications changed.'
+        }
+        $files = @("$env:ProgramFiles\PonieShell","$env:ProgramFiles\PonieShell\r3-horizontal-v2",
+            "$previousWm\bin\ponie","$previousWm\bin\ponie\komorebi.exe")
+    } elseif (!$entry -or $entry.InstallLocation.TrimEnd('\') -ne $Root -or
         !(Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne $sid -or
         !(Test-OwnedUpgrade $tasks $entry.DisplayVersion)) {
-        throw 'Only an existing Setup installation owned by this account can be upgraded.'
+        throw 'Only an installation owned by this account can be upgraded.'
     }
-    foreach ($file in $Root,$wm,$Shell,$rust,$ahk,"$wm\komorebi.json","$wm\niri-hotkeys.ahk","$Root\startup.ps1") {
+    $files += @($previousWm,$Shell,$rust,"$previousWm\bin","$previousWm\bin\AutoHotkey64.exe",
+        "$previousWm\bin\komorebic.exe","$previousWm\komorebi.json","$previousWm\niri-hotkeys.ahk","$previousWm\applications.json")
+    foreach ($file in $files) {
         if ((Get-Item -LiteralPath $file -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
             throw "Unexpected link at $file"
         }
     }
     foreach ($p in $active) {
-        if ($p.SessionId -ne $session -or $p.Path -notin $rust,"$wm\bin\komorebi.exe","$wm\bin\ponie\komorebi.exe") {
+        if ($p.SessionId -ne $session -or $p.Path -notin $rust,"$previousWm\bin\komorebi.exe","$previousWm\bin\ponie\komorebi.exe") {
             throw 'Another session or a separate Komorebi/PonieShell is running.'
         }
     }
     if ((Get-InstalledProcess "$Shell\tools\ffmpeg.exe") -or (Get-InstalledProcess "$env:LOCALAPPDATA\PonieShell\tools\ffmpeg.exe")) {
         throw 'Finish recording or exporting before upgrading.'
     }
-    if ([version](Get-Content -LiteralPath "$Shell\VERSION" -Raw).Trim() -gt [version]'1.4.1') {
+    if ([version]$version -gt $release) {
         throw 'A newer shell is already installed.'
     }
-    return $true
+    return $previousWm
 }
 
-function Stop-InstalledStack {
-    foreach ($exe in $paths) {
+function Stop-InstalledStack($dir = $wm) {
+    # Stop the subscriber before its pipe disappears. Only stop this installation.
+    foreach ($exe in $rust,"$dir\bin\AutoHotkey64.exe") {
         foreach ($p in Get-InstalledProcess $exe) {
             $p.Kill()
-            if (!$p.WaitForExit(8000)) { throw 'Please close PonieShell and retry.' }
+            if (!$p.WaitForExit(8000)) { throw "Please close $exe and retry." }
         }
     }
-    $managed = @(Get-InstalledProcess "$wm\bin\ponie\komorebi.exe") + @(Get-InstalledProcess "$wm\bin\komorebi.exe")
-    if ($managed.Count -and (Test-Path "$wm\bin\komorebic.exe")) {
-        & "$wm\bin\komorebic.exe" stop
-        foreach ($p in $managed) { if (!$p.WaitForExit(8000)) { throw 'Please close Komorebi and retry.' } }
+    $managed = @(Get-InstalledProcess "$dir\bin\ponie\komorebi.exe") + @(Get-InstalledProcess "$dir\bin\komorebi.exe")
+    if ($managed.Count) {
+        if (@(Get-Process komorebi -ErrorAction SilentlyContinue).Count -ne 1) { throw 'Unexpected Komorebi session.' }
+        # Send only the normal IPC Stop command. komorebic stop can force-kill
+        # before the old window manager finishes writing komorebi.state.json.
+        $cli = if (Test-Path -LiteralPath "$PSScriptRoot\payload\bin\komorebic.exe") {
+            "$PSScriptRoot\payload\bin\komorebic.exe"
+        } else { "$dir\bin\komorebic.exe" }
+        $client = Start-Process -FilePath $cli -ArgumentList 'stop --graceful' -WindowStyle Hidden -PassThru
+        if (!$client.WaitForExit(12000) -or !$managed[0].WaitForExit(8000)) { throw 'Komorebi did not stop.' }
     }
 }
 
-function Save-Installation($stamp) {
+function Test-WindowManager($dir, $requireProtocol) {
+    if (!(Get-InstalledProcess "$dir\bin\ponie\komorebi.exe") -and !(Get-InstalledProcess "$dir\bin\komorebi.exe")) { return $false }
+    $probe = New-Object Diagnostics.Process
+    $probe.StartInfo.FileName = "$dir\bin\komorebic.exe"
+    $probe.StartInfo.Arguments = 'state'
+    $probe.StartInfo.WorkingDirectory = $dir
+    $probe.StartInfo.UseShellExecute = $false
+    $probe.StartInfo.CreateNoWindow = $true
+    $probe.StartInfo.RedirectStandardOutput = $true
+    $probe.StartInfo.StandardOutputEncoding = [Text.Encoding]::UTF8
+    try {
+        [void]$probe.Start()
+        $read = $probe.StandardOutput.ReadToEndAsync()
+        if (!$probe.WaitForExit(2000)) { $probe.Kill(); return $false }
+        if ($probe.ExitCode -or !$read.Wait(1000)) { return $false }
+        $state = $read.Result | ConvertFrom-Json
+        return ($state.monitors.elements.Count -gt 0 -and (!$requireProtocol -or $state.ponie_protocol -eq 1))
+    } catch { return $false }
+    finally { $probe.Dispose() }
+}
+
+function Start-InstalledStack($dir, $requireProtocol) {
+    $hotkeys = "$dir\bin\AutoHotkey64.exe"
+    if (!(Get-InstalledProcess $hotkeys)) { [void]$folder.GetTask($names[0]).Run($null) }
+    $deadline = [DateTime]::UtcNow.AddSeconds(45)
+    do {
+        Start-Sleep -Milliseconds 500
+        if ((Get-InstalledProcess $hotkeys) -and (Test-WindowManager $dir $requireProtocol)) {
+            Add-Content -LiteralPath $log -Value 'Komorebi IPC ready. Starting PonieShell.'
+            if (!(Get-InstalledProcess $rust)) { [void]$folder.GetTask($names[1]).Run($null) }
+            $ready = 0
+            do {
+                Start-Sleep -Milliseconds 500
+                $shellProcess = Get-InstalledProcess $rust
+                if ($shellProcess -and $shellProcess.MainWindowHandle -ne 0 -and $shellProcess.Responding) {
+                    $ready++
+                    if ($ready -ge 6 -and (Get-InstalledProcess $hotkeys) -and (Test-WindowManager $dir $requireProtocol)) {
+                        Add-Content -LiteralPath $log -Value 'PonieShell is responding and Komorebi IPC is ready.'
+                        return
+                    }
+                } else { $ready = 0 }
+            } while ([DateTime]::UtcNow -lt $deadline)
+            throw 'PonieShell failed to respond after startup.'
+        }
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw 'Komorebi IPC did not become ready.'
+}
+
+function Copy-PreviousSettings($source,$destination) {
+    # Preserve unknown keys, the original encoding and JSON formatting.
+    foreach ($file in 'komorebi.json','applications.json') {
+        Copy-Item -LiteralPath "$source\$file" -Destination "$destination\$file" -Force
+    }
+    if ($source -eq $legacyWm) {
+        $path = "$destination\komorebi.json"
+        $text = [IO.File]::ReadAllText($path)
+        $previous = "$source\applications.json".Replace('\','\\')
+        $next = "$destination\applications.json".Replace('\','\\')
+        if ($text.Contains($previous)) {
+            [IO.File]::WriteAllText($path,$text.Replace($previous,$next))
+        }
+    }
+    # Upgrade only known stock scripts. Keep custom hotkeys byte for byte.
+    $shipped = @(
+        'DDA96AE59688316B2EA2FD57B198A0A7C987C314990AAA5ADF1A3D2F71305A1D',
+        'B2D2F87339D1579553B3BCD3665AA537D61FE34D1DCE97F73625E83A31CBBBEE',
+        '5D478B353388D5099E3B697A1633F65EA94F2B70F5645EA3826F7F0E554F068A',
+        'DC16413FF231B548622FCC8C7F508912B7E765CD6982904A66D182D11FD25CC9'
+    )
+    if ((Get-FileHash -LiteralPath "$source\niri-hotkeys.ahk").Hash -notin $shipped) {
+        Copy-Item -LiteralPath "$source\niri-hotkeys.ahk" -Destination "$destination\niri-hotkeys.ahk" -Force
+        Add-Content -LiteralPath $log -Value 'Kept custom hotkey script.'
+    }
+}
+
+function Save-Installation($stamp, $previousWm) {
     $coreBackup = "$Root-backup-$stamp"
     $userBackup = "$Shell-backup-$stamp"
     if ((Test-Path -LiteralPath $coreBackup) -or (Test-Path -LiteralPath $userBackup)) { throw 'Backup path exists.' }
     [void][IO.Directory]::CreateDirectory($coreBackup)
-    Copy-Item -LiteralPath "$Root\startup.ps1" -Destination $coreBackup
+    if ($previousWm -eq $legacyWm) {
+        foreach ($i in 0,1) {
+            [IO.File]::WriteAllText("$coreBackup\task$i.xml",$folder.GetTask($names[$i]).Xml)
+        }
+        [IO.File]::WriteAllText($legacyFlag,$stamp)
+    } else {
+        Copy-Item -LiteralPath "$Root\startup.ps1" -Destination $coreBackup
+    }
     [IO.File]::WriteAllText($transaction,$stamp)
-    Stop-InstalledStack
-    [IO.Directory]::Move($wm,"$coreBackup\Komorebi")
+    Stop-InstalledStack $previousWm
+    # The r3 installation stays intact in its original protected folder.
+    if ($previousWm -eq $wm) { [IO.Directory]::Move($wm,"$coreBackup\Komorebi") }
     [IO.Directory]::Move($Shell,$userBackup)
     Add-Content -LiteralPath $log -Value "Previous installation saved in $coreBackup and $userBackup"
 }
@@ -142,7 +253,9 @@ function Save-Installation($stamp) {
 function Restore-Installation($stamp) {
     $coreBackup = "$Root-backup-$stamp"
     $userBackup = "$Shell-backup-$stamp"
-    if (!(Test-Path -LiteralPath "$coreBackup\startup.ps1")) { throw 'Missing upgrade backup.' }
+    if ($migrating) {
+        if (!(Test-Path -LiteralPath "$coreBackup\task1.xml")) { throw 'Missing legacy task backup.' }
+    } elseif (!(Test-Path -LiteralPath "$coreBackup\startup.ps1")) { throw 'Missing upgrade backup.' }
     Stop-InstalledStack
     foreach ($path in $wm,$Shell) {
         $source = if ($path -eq $wm) { "$coreBackup\Komorebi" } else { $userBackup }
@@ -151,8 +264,17 @@ function Restore-Installation($stamp) {
             [IO.Directory]::Move($source,$path)
         }
     }
-    Copy-Item -LiteralPath "$coreBackup\startup.ps1" -Destination "$Root\startup.ps1" -Force
-    foreach ($name in $names) { [void]$folder.GetTask($name).Run($null) }
+    if ($migrating) {
+        foreach ($i in 0,1) {
+            $xml = [IO.File]::ReadAllText("$coreBackup\task$i.xml")
+            [void]$folder.RegisterTask($names[$i],$xml,4,$sid,$null,3,$null)
+        }
+        if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker }
+        Start-InstalledStack $legacyWm $false
+    } else {
+        Copy-Item -LiteralPath "$coreBackup\startup.ps1" -Destination "$Root\startup.ps1" -Force
+        Start-InstalledStack $wm $false
+    }
     Remove-Item -LiteralPath $transaction
     Add-Content -LiteralPath $log -Value 'Restored previous installation.'
 }
@@ -181,7 +303,7 @@ try {
         $existing = Confirm-Installation
         if ($RequireUpgrade -and !$existing) { throw 'Update Center requires an existing Setup installation.' }
         if ($Mode -eq 'Prepare' -and $existing) {
-            Save-Installation ([Guid]::NewGuid().ToString('N'))
+            Save-Installation ([Guid]::NewGuid().ToString('N')) $existing
         }
         exit 0
     }
@@ -189,21 +311,13 @@ try {
         $upgrading = $true
         $stamp = [IO.File]::ReadAllText($transaction)
         if ($stamp -notmatch '^[0-9a-f]{32}$') { throw 'Invalid upgrade transaction.' }
+        $migrating = (Test-Path -LiteralPath $legacyFlag) -and [IO.File]::ReadAllText($legacyFlag) -eq $stamp
         if ($Mode -eq 'Restore') {
             Restore-Installation $stamp
             exit 0
         }
-        # Only replace an untouched legacy Setup preset. Reconstruct it from
-        # the new one using the same Windows PowerShell serializer as build-wm.
-        $previous = "$Root-backup-$stamp\Komorebi\komorebi.json"
-        $preset = [IO.File]::ReadAllText("$wm\komorebi.json") | ConvertFrom-Json
-        $preset.PSObject.Properties.Remove('tray_and_multi_window_applications')
-        $legacy = @([ordered]@{kind='Exe'; id='GenshinImpact.exe'; matching_strategy='Equals'})
-        $preset.manage_rules = $legacy
-        $preset.floating_applications = $legacy
-        if ([IO.File]::ReadAllText($previous).Trim() -cne ($preset | ConvertTo-Json -Depth 32).Trim()) {
-            Copy-Item -LiteralPath $previous -Destination "$wm\komorebi.json" -Force
-        }
+        $oldWm = if ($migrating) { $legacyWm } else { "$Root-backup-$stamp\Komorebi" }
+        Copy-PreviousSettings $oldWm $wm
     }
     if ($Mode -eq 'Restore') { exit 0 }
     if ($RequireUpgrade -and $Mode -eq 'Install' -and !$upgrading) {
@@ -225,32 +339,24 @@ try {
         foreach ($task in $definitions) { Write-Output $task.XmlText }
         exit 0
     }
-    if (!$upgrading) {
+    if (!$upgrading -or $migrating) {
         if (Test-Path -LiteralPath $marker) { throw 'Unrecognized existing marker.' }
         [IO.File]::WriteAllText($marker,$sid)
         $wroteMarker = $true
         foreach ($i in 0,1) {
-            # TASK_CREATE, never TASK_CREATE_OR_UPDATE.
-            $task = $folder.RegisterTaskDefinition($names[$i],$definitions[$i],2,$sid,$null,3,$null)
+            # Only update the exact legacy pair checked before the stop.
+            $flags = if ($migrating) { 4 } else { 2 }
+            $task = $folder.RegisterTaskDefinition($names[$i],$definitions[$i],$flags,$sid,$null,3,$null)
             $created += $i
             if ($task.Definition.Settings.Priority -ne 1 -or $task.Definition.Principal.RunLevel -ne (1-$i)) {
                 throw "Task verification failed for $($names[$i])"
             }
         }
     }
-    foreach ($name in $names) { [void]$folder.GetTask($name).Run($null) }
-    for ($i = 0; $i -lt 45; $i++) {
-        Start-Sleep -Seconds 1
-        if ((Get-InstalledProcess $ahk) -and (Get-InstalledProcess $rust) -and
-            ((Get-InstalledProcess "$wm\bin\ponie\komorebi.exe") -or (Get-InstalledProcess "$wm\bin\komorebi.exe"))) {
-            Add-Content -LiteralPath $log -Value 'Both logon tasks and all three applications started.'
-            exit 0
-        }
-    }
-    throw 'Startup failed. Check Windows Task Scheduler and application control settings.'
+    Start-InstalledStack $wm $true
 } catch {
     $message = $_.Exception.Message
-    if ($Mode -eq 'Install' -and $wroteMarker) {
+    if ($Mode -eq 'Install' -and $wroteMarker -and !$migrating) {
         if ($created.Count) { Remove-OwnedStartup $created }
         if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker }
     }

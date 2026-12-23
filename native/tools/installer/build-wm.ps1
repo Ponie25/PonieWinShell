@@ -50,7 +50,13 @@ try {
         $file = Join-Path $work ([IO.Path]::GetFileName($url))
         Report "Downloading and verifying $name ($url)"
         if (!(Test-Path -LiteralPath $file)) {
-            & "$system\curl.exe" -q -fsSL --proto '=https' --retry 3 --connect-timeout 30 --max-time 1200 $url -o $file
+            $download = @('-fsSL','--proto','=https','--proto-redir','=https','--connect-timeout','15',
+                '--speed-limit','1024','--speed-time','30','--max-time','1200',$url,'-o',$file)
+            & "$system\curl.exe" -q -4 @download
+            if ($LASTEXITCODE) {
+                Report "Retrying $name using the system network preference"
+                & "$system\curl.exe" -q --retry 3 @download
+            }
             if ($LASTEXITCODE) { throw "Download failed ($LASTEXITCODE) $url" }
         }
         if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $hash) {

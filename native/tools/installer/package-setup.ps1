@@ -8,27 +8,44 @@ $ErrorActionPreference = 'Stop'
 $assets = (Resolve-Path -LiteralPath $Assets).Path
 $base = [IO.Path]::GetTempPath().TrimEnd('\')
 $stage = Join-Path $base ("stage-" + [guid]::NewGuid().ToString('N'))
-$pkg = 'PonieWinShell-1.4.1-windows-x64'
-$inputs = @{
-    "$pkg.zip" = 'FB0E8CFE6455250E1F6EF5637AE8B4FC78932AAC32B095B2F8F25636EA73792E'
-    'komorebi-source.zip' = 'D6DA2523475CC2FACEDC677E0B9DB83ABE9A19C2CCCC9425FAC99B12E064E51C'
-    'PonieShell.exe' = 'A68C9B26646EEC3B721A359EFA5CB9FE501F560F8DE501956C0E453E7F8A60FC'
-}
-foreach ($file in $inputs.Keys) {
-    if ((Get-FileHash -LiteralPath "$assets\$file").Hash -ne $inputs[$file]) { throw "Incorrect asset $file" }
+$root = (Resolve-Path "$PSScriptRoot\..\..\..").Path
+$version = (Get-Content "$root\native\Cargo.toml" | Select-String '^version = "(\d+\.\d+\.\d+)"$').Matches.Groups[1].Value
+if (!$version) { throw 'Missing native version' }
+$pkg = "PonieWinShell-$version-windows-x64"
+$zip = "$assets\$pkg.zip"
+$expected = (Get-Content -LiteralPath "$zip.sha256" -Raw).Trim()
+if ($expected -notmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $zip).Hash -ne $expected) {
+    throw "Incorrect asset $pkg.zip"
 }
 [void][IO.Directory]::CreateDirectory($stage)
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [IO.Compression.ZipFile]::ExtractToDirectory("$assets\$pkg.zip",$stage)
-    # Keep the native Qt bridge, the QML pages and the fork protocol in sync.
-    Copy-Item -LiteralPath "$assets\PonieShell.exe" -Destination "$stage\$pkg\PonieShell.exe" -Force
-    foreach ($file in 'Wm.qml','WsStrip.qml','VBar.qml','Bar.qml','Overview.qml','settings\KomorebiPage.qml','settings\KeybindsPage.qml') {
-        Copy-Item -LiteralPath "$PSScriptRoot\..\..\..\ponieshell\qml\$file" -Destination "$stage\$pkg\ponieshell\qml\$file" -Force
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip,$stage)
+    if ((Get-Content -LiteralPath "$stage\$pkg\VERSION" -Raw).Trim() -ne $version) {
+        throw 'Unexpected shell version'
     }
-    Copy-Item "$assets\komorebi-source.zip" $stage
-    & "$env:SystemRoot\System32\tar.exe" -xf "$stage\komorebi-source.zip" -C $stage LICENSE.md
-    if ($LASTEXITCODE) { throw 'Komorebi license missing.' }
+    # Package only the fork in this checkout, never a local target/ or an external ZIP.
+    $src = "$root\komorebi"
+    $files = @(git -C $root ls-files -- komorebi/ | Where-Object { $_ -notmatch '^komorebi/\.' })
+    if ($LASTEXITCODE -or 'komorebi/Cargo.lock' -notin $files -or
+        'komorebi/komorebic/applications.json' -notin $files -or
+        'komorebi/komorebi/src/desktop_rules.rs' -notin $files) { throw 'Incomplete Komorebi checkout' }
+    $archive = [IO.Compression.ZipFile]::Open("$stage\komorebi-source.zip",'Create')
+    try {
+        foreach ($path in $files) {
+            $relative = $path.Substring('komorebi/'.Length)
+            $entry = $archive.CreateEntry($relative)
+            $entry.LastWriteTime = [DateTimeOffset]::new(2000,1,1,0,0,0,[TimeSpan]::Zero)
+            $stream = $entry.Open()
+            try {
+                $data = [IO.File]::ReadAllBytes("$src\$relative")
+                $stream.Write($data,0,$data.Length)
+            } finally { $stream.Dispose() }
+        }
+    } finally { $archive.Dispose() }
+    Copy-Item -LiteralPath "$src\LICENSE.md" -Destination $stage
+    Copy-Item -LiteralPath "$stage\komorebi-source.zip" -Destination $assets -Force
+    Get-FileHash -LiteralPath "$assets\komorebi-source.zip"
     $flags = @('/Q',"/DShellDir=$stage\$pkg","/DSourceRoot=$stage","/DOutput=$assets")
     $output = 'Setup.exe'
     if ($Smoke) {
