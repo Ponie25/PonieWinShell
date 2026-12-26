@@ -198,7 +198,7 @@
       "fit": true,
       "popup_width": 360,
       "timeout": 6,
-      "opacity": 0.46,
+      "opacity": 0.90,
       "radius": 18,
       "blur": true,
       "compact": true,
@@ -206,7 +206,8 @@
       "colors": "graphite",
       "font": "sans",
       "font_size": 14,
-      "popup_opacity": 0.3,
+      "popup_opacity": 0.94,
+      "quiet_windows": true,
       "v": 5
     },
     "control_center": {
@@ -386,6 +387,10 @@
     "snip": [
       "Capture",
       "Print"
+    ],
+    "snip_alt": [
+      "Capture (alternate)",
+      "Meta+Shift+S"
     ],
     "snip_full": [
       "Capture full screen",

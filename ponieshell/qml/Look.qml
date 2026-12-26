@@ -1,5 +1,7 @@
 pragma Singleton
 import QtQuick
+import "LiquidGlass/Motion.js" as Motion
+import "LiquidGlass/material.js" as Material
 import PonieShell.Backend 1.0
 
 // Exact port of PonieShadowShell @ f311fd2 quickshell/rice-desktop/Look.qml
@@ -18,22 +20,51 @@ QtObject {
     property var lumGrid: []
     property int lumW: 64
     property int lumH: 36
-    function lumAt(x, y, w, h, sw, sh) {
+    // Use the strongest opposing sample under text, so a bright stripe
+    // behind one word isn't lost in the mean of a large dark panel.
+    function glassTone(origin, w, h, screen, dark) {
+        return lumAt(origin.x, origin.y, w, h, screen.width, screen.height, true, dark)
+    }
+    function lumAt(x, y, w, h, sw, sh, peak, dark) {
         const g = lumGrid
-        if (!g || g.length < lumW * lumH || sw <= 0 || sh <= 0) return 0.3
+        if (!g || g.length < lumW * lumH || sw <= 0 || sh <= 0) return peak ? 1 : 0.3
         const x0 = Math.max(0, Math.min(lumW - 1, Math.floor(x / sw * lumW)))
         const x1 = Math.max(x0, Math.min(lumW - 1, Math.floor((x + w) / sw * lumW)))
         const y0 = Math.max(0, Math.min(lumH - 1, Math.floor(y / sh * lumH)))
         const y1 = Math.max(y0, Math.min(lumH - 1, Math.floor((y + h) / sh * lumH)))
         let s = 0, n = 0
         for (let j = y0; j <= y1; j++)
-            for (let i = x0; i <= x1; i++) { s += g[j * lumW + i]; n++ }
+            for (let i = x0; i <= x1; i++) {
+                const l = g[j * lumW + i]
+                if (peak) s = Math.max(s, dark ? l : 1 - l)
+                else { s += l; n++ }
+            }
+        if (peak) return s
         return n > 0 ? s / n : 0.3
     }
     readonly property bool lite: effCfg.lite === true || ConfigBackend.gaming === true
     readonly property bool minSolid: minCfg.on === true && minCfg.solid === true && (minCfg.v || 1) >= 2
     readonly property bool flat: (lite && effCfg.keep_blur !== true) || minSolid
     property bool covered: false
+    readonly property bool liquid: appCfg.shellTheme === "liquid" && !flat && !sq && !lite
+    readonly property color systemBlue: "#007aff"
+    readonly property color systemGreen: "#34c759"
+    readonly property int defaultGlassOpacity: Math.round(Material.systemBackdropOpacity * 100)
+    readonly property real glassOpacity: {
+        if (reduceGlass) return 1
+        const percent = appCfg.glassOpacity
+        return (Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : defaultGlassOpacity) / 100
+    }
+    readonly property bool reduceGlass: appCfg.reduceGlass === true
+    property int wallRevision: 0
+    readonly property url glassWall: {
+        const revision = wallRevision
+        return liquid ? ConfigBackend.wallpapers.currentUrl() : ""
+    }
+    property Connections glassUpdates: Connections {
+        target: ConfigBackend.wallpapers
+        function onChanged() { look.wallRevision++ }
+    }
 
     // Minimal mode (minimal.json)
     readonly property bool sq: minCfg.on === true
@@ -56,16 +87,18 @@ QtObject {
     readonly property bool shadows: shadowsAll && !flat && !sq && !(lite && effCfg.keep_shadows !== true)
 
     // Components (settings-app.json)
-    readonly property string shape: (typeof appCfg.accentShape === "string" && appCfg.accentShape !== "") ? appCfg.accentShape : "verysunny"
-    readonly property bool wavy: appCfg.wavy !== false
+    readonly property string shape: liquid ? "circle" : (typeof appCfg.accentShape === "string" && appCfg.accentShape !== "") ? appCfg.accentShape : "verysunny"
+    readonly property bool wavy: !liquid && appCfg.wavy !== false
     readonly property real waveThick: appCfg.progressThick !== undefined ? Math.max(2, Math.min(8, Number(appCfg.progressThick))) : 4
     readonly property real sliderThick: appCfg.sliderThick !== undefined ? Math.max(0.6, Math.min(1.6, Number(appCfg.sliderThick))) : 1
     readonly property bool switchIcons: appCfg.switchIcons !== false
 
-    // Material 3 motion curves
-    readonly property var decel: [0.05, 0.7, 0.1, 1, 1, 1]
+    function settle(t) { return Motion.smooth(t) }
+    readonly property var smooth: Motion.curve
+    // Preserve the existing curves in the other themes.
+    readonly property var decel: liquid ? smooth : [0.05, 0.7, 0.1, 1, 1, 1]
     readonly property var accel: [0.3, 0, 0.8, 0.15, 1, 1]
-    readonly property var emph: [0.2, 0, 0, 1, 1, 1]
+    readonly property var emph: liquid ? smooth : [0.2, 0, 0, 1, 1, 1]
 
     // Panel motion from hypr.json (resolved by ponieshell/motion.py)
     readonly property var panelMotion: ConfigBackend.panelMotion

@@ -17,7 +17,7 @@ Window {
     property string file: ""
     property bool askDel: false
     property real t: 0
-    Behavior on t { NumberAnimation { duration: Look.motionDuration(sc.open ? 420 : 200); easing.type: sc.open ? Easing.OutBack : Easing.InCubic; easing.overshoot: 1.2 } }
+    Behavior on t { NumberAnimation { duration: Look.motionDuration(sc.open ? 420 : 200); easing.type: sc.open ? (Look.liquid ? Easing.OutCubic : Easing.OutBack) : Easing.InCubic; easing.overshoot: 1.2 } }
     onOpenChanged: t = open ? 1 : 0
     NPal { id: pal; theme: "shell"; alpha: 0.95 }
     function showShot(path) {
@@ -48,6 +48,7 @@ Window {
     Shadow { anchors.fill: card; radius: Look.sq ? 0 : (card.radius); opacity: card.opacity; on: Look.shadows }
     Rectangle {
         id: card
+        ShellGlass {}
         Frame { }
         x: 20; width: 360
         y: 20 + (1 - sc.t) * 40

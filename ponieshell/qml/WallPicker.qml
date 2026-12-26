@@ -22,7 +22,7 @@ Window {
     Behavior on t { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(wp.open ? (Look.lite ? 320 : 620) : 220); easing.type: Easing.Linear } }
     function ease(p) { return 1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 4) }
     function clamp01(p) { return Math.max(0, Math.min(1, p)) }
-    readonly property real et: ease(t)
+    readonly property real et: Look.liquid ? Look.settle(t) : ease(t)
     onOpenChanged: {
         t = open ? 1 : 0
         if (open) {
@@ -381,6 +381,7 @@ Window {
     Shadow { anchors.fill: bar; radius: Look.sq ? 0 : (bar.radius); on: Look.shadows && Look.shadowPanels; opacity: bar.opacity; size: Look.shadowSize; strength: Look.shadowStrength }
     Rectangle {
         id: bar
+        ShellGlass { materialRole: "menu"; textPanel: false }
         Frame { }      // V4.98 Minimal mode
         width: barRow.implicitWidth + 16; height: 60
         radius: Look.sq ? 0 : (30)

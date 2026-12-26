@@ -61,6 +61,7 @@ Window {
             id: bg
             anchors.fill: parent
             radius: Look.sq ? 0 : (24)
+            ShellGlass { materialRole: "menu" }
             color: tmu.pal ? tmu.pal.surface : "#141414"
         }
         Column {

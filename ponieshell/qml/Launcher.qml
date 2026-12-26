@@ -379,6 +379,7 @@ Window {
             x: ln.ctx ? Math.min(ln.host.screenW - width - 8, ln.box.x + ln.ctx.x) : 0
             y: ln.ctx ? Math.min(ln.host.screenH - height - 8, ln.box.y + ln.ctx.y) : 0
             radius: Look.sq ? 0 : 22
+            ShellGlass { on: Look.liquid && ln.rs.transparency !== false }
             color: ln.col(ln.th.bg, Math.min(1, ln.alpha + 0.12))
             border.width: 1; border.color: ln.col(ln.th.bd)
             MouseArea { anchors.fill: parent }
@@ -413,6 +414,7 @@ Window {
             x: side ? ln.box.x + ln.box.width + 12 : Math.max(8, ln.box.x + ln.box.width - width)
             y: side ? Math.max(8, Math.min(ln.host.screenH - height - 8, ln.box.y)) : Math.min(ln.host.screenH - height - 8, ln.box.y + 84)
             radius: Look.sq ? 0 : 28
+            ShellGlass { on: Look.liquid && ln.rs.transparency !== false }
             color: ln.col(ln.th.bg, Math.min(1, ln.alpha + 0.12))
             border.width: 1; border.color: ln.col(ln.th.bd)
             opacity: visible ? 1 : 0

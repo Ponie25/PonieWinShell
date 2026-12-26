@@ -57,6 +57,7 @@ Window {
     Shadow { anchors.fill: card; radius: Look.sq ? 0 : (card.radius); opacity: card.opacity; on: Look.shadows }
     Rectangle {
         id: card
+        ShellGlass {}
         Frame { }      // V4.98 Minimal mode
         x: 20; width: 420
         y: 20 + (1 - sr.t) * 24

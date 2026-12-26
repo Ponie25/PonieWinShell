@@ -21,6 +21,7 @@ Item {
     onValueChanged: cv.requestPaint()
     onThickChanged: cv.requestPaint()
     onWavyChanged: cv.requestPaint()
+    onTrackChanged: cv.requestPaint()
     onColorChanged: cv.requestPaint()
     Canvas {
         id: cv

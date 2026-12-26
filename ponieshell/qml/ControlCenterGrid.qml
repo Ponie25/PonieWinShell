@@ -18,6 +18,7 @@ Column {
 
     spacing: 10
     property var saved: Layout.defaults()
+    readonly property var layout: Look.liquid && Layout.isStock(saved) ? Layout.glassDefaults() : saved
     property var draft: null
     property var original: null
     property var pendingLayout: null
@@ -31,7 +32,7 @@ Column {
     property point galleryPoint
     readonly property bool editing: draft !== null
     readonly property bool writing: pendingLayout !== null
-    readonly property bool classicAudioRow: Layout.isDefault(preview || draft || saved)
+    readonly property bool classicAudioRow: !Look.liquid && Layout.isDefault(preview || draft || saved)
         && rendered.some(item => item.key === "volume") && rendered.some(item => item.key === "mic")
     readonly property var selectedControl: Layout.controls[selected] || null
     readonly property var selectedItem: draft ? draft.find(item => item.key === selected) : null
@@ -39,8 +40,8 @@ Column {
     readonly property var visibleDraft: draft ? draft.filter(item => !hiddenWhileEditing.includes(item.key)) : []
     readonly property var rendered: editing
         ? (preview ? preview.filter(item => item.key === galleryItem?.key || !hiddenWhileEditing.includes(item.key)) : visibleDraft)
-        : saved.filter(item => !unavailable.split(" ").includes(item.key))
-    readonly property var geometry: Layout.pack(rendered)
+        : layout.filter(item => !unavailable.split(" ").includes(item.key))
+    readonly property var geometry: Layout.pack(rendered, Look.liquid)
     readonly property var controlKeys: Object.keys(Layout.controls)
     readonly property var availableControls: editing ? Object.keys(Layout.controls).filter(key => states[key]?.available !== false && !draft.some(item => item.key === key)) : []
 
@@ -54,8 +55,8 @@ Column {
         tileOptions?.close()
         status = ""
         hiddenWhileEditing = unavailable.split(" ")
-        original = saved
-        draft = saved
+        original = layout
+        draft = original
         editPointer.forceActiveFocus()
         Qt.callLater(() => { if (editing) scrollBy(0) })
     }
@@ -96,7 +97,7 @@ Column {
         tileOptions?.close()
         preview = null
         hiddenWhileEditing = unavailable.split(" ")
-        draft = Layout.defaults()
+        draft = Look.liquid ? Layout.glassDefaults() : Layout.defaults()
         selected = ""
         status = ""
     }
@@ -136,7 +137,7 @@ Column {
                 continue
             }
             const x = (tile.x + tile.w / 2) - (current.x + current.w / 2)
-            const y = ((tile.top + tile.height / 2) - (current.top + current.height / 2)) / 78
+            const y = ((tile.top + tile.height / 2) - (current.top + current.height / 2)) / (Look.liquid ? Layout.glassStep : 78)
             const along = x * dx + y * dy
             const across = x * dy + y * dx
             if (along <= 0) continue
@@ -162,7 +163,7 @@ Column {
         const target = board.mapFromItem(gallerySpace, point.x, point.y)
         const shape = Layout.previewTile(galleryItem.key, galleryItem.size)
         const arranged = Layout.placeNear(visibleDraft.concat(galleryItem), galleryItem.key,
-            target.x / board.stepX - shape.w / 2, target.y - shape.h * 39)
+            target.x / board.stepX - shape.w / 2, target.y - shape.h * (Look.liquid ? Layout.glassStep / 2 : 39), Look.liquid)
         preview = Layout.mergeVisible(draft, arranged, hiddenWhileEditing)
     }
     function finishGalleryDrag(drop) {
@@ -435,7 +436,7 @@ Column {
 
     Item {
         id: board
-        readonly property real gap: 8
+        readonly property real gap: Look.liquid ? Layout.glassGap : 8
         readonly property real cellWidth: Math.max(0, (width - (Layout.columns - 1) * gap) / Layout.columns)
         readonly property real stepX: cellWidth + gap
         width: parent.width
@@ -512,6 +513,7 @@ Column {
             property bool moved: false
             cursorShape: (pressed ? resizing : overCorner(mouseX, mouseY)) ? Qt.SizeFDiagCursor
                 : pressed && origin && !menuPressed ? Qt.ClosedHandCursor
+                : overRemove(mouseX, mouseY) ? Qt.PointingHandCursor
                 : hit(mouseX, mouseY) ? Qt.OpenHandCursor : Qt.ArrowCursor
             function hit(x, y) {
                 return grid.geometry.tiles.find(placement => {
@@ -522,6 +524,13 @@ Column {
             function onHandle(item, rect, x, y) {
                 const localX = x - item.x, localY = y - item.y
                 return localX >= rect.x && localX < rect.x + rect.width && localY >= rect.y && localY < rect.y + rect.height
+            }
+            function overRemove(x, y) {
+                if (!Look.liquid) return false
+                const tile = hit(x, y)
+                if (!tile) return false
+                const item = board.delegateFor(tile.key)
+                return onHandle(item, item.removeRect, x, y)
             }
             function overCorner(x, y) {
                 const item = board.delegateFor(grid.selected)
@@ -538,12 +547,12 @@ Column {
                 if (!moved && Math.abs(dx) + Math.abs(dy) < 8) return
                 moved = true
                 if (resizing) {
-                    const size = Layout.snapSize(origin, dx / board.stepX, dy / 78)
+                    const size = Layout.snapSize(origin, dx / board.stepX, dy / (Look.liquid ? Layout.glassStep : 78))
                     grid.preview = Layout.resize(grid.draft, origin.key, size)
                 } else {
                     const inView = grid.inViewport(mapToItem(grid.scrollHost, pointer.x, pointer.y))
                     if (inView) {
-                        const arranged = Layout.placeNear(grid.visibleDraft, origin.key, origin.x + dx / board.stepX, origin.top + dy)
+                        const arranged = Layout.placeNear(grid.visibleDraft, origin.key, origin.x + dx / board.stepX, origin.top + dy, Look.liquid)
                         grid.preview = Layout.mergeVisible(grid.draft, arranged, grid.hiddenWhileEditing)
                     } else grid.preview = null
                 }
@@ -570,6 +579,8 @@ Column {
                     updatePreview()
                     if (grid.preview) grid.draft = grid.preview
                 } else if (origin && (menuPressed || resizing)) grid.showTileOptions(mouse.x, mouse.y)
+                else if (origin && overRemove(start.x, start.y) && overRemove(mouse.x, mouse.y)
+                        && hit(mouse.x, mouse.y)?.key === origin.key) grid.removeSelected()
                 else if (!origin && !grid.galleryOpen && grid.geometry.tiles.length === 0) grid.toggleGallery()
                 cancelGesture()
             }

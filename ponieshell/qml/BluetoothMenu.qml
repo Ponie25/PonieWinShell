@@ -14,7 +14,7 @@ Window {
     // t runs evenly; the menu eases on its own: it grows out of the bar (quick start, soft landing) and
     // folds back up quickly when it closes
     Behavior on t { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(wm.open ? 520 : 200); easing.type: Easing.Linear } }
-    readonly property real et: 1 - Math.pow(1 - t, 4)
+    readonly property real et: Look.liquid ? Look.settle(t) : 1 - Math.pow(1 - t, 4)
     onOpenChanged: {
         t = open ? 1 : 0
         if (open) {
@@ -119,6 +119,7 @@ Window {
     readonly property real listH: shown * rowH + (nets.length === 0 && radio && scanning ? 52 : 0)
     Rectangle {
         id: card
+        ShellGlass { materialRole: "menu" }
         Frame { }      // V4.98 Minimal mode
         width: wm.cardW
         height: head.height + 14 + wm.listH + (wm.msg !== "" ? (wm.msg.length > 52 ? 48 : 34) : 0) + 14
@@ -156,13 +157,13 @@ Window {
                 id: sw
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                 width: 42; height: 24; radius: Look.sq ? 0 : (12)
-                color: wm.radio ? Look.accentHi : Qt.rgba(1, 1, 1, 0.14)
+                color: wm.radio ? (Look.liquid ? Look.systemGreen : Look.accentHi) : Qt.rgba(1, 1, 1, 0.14)
                 Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(160) } }
-                Rectangle { y: 3; x: wm.radio ? 21 : 3; width: 18; height: 18; radius: Look.sq ? 0 : (9); color: wm.radio ? "#0d0d0d" : "#F6F5F4"
+                Rectangle { y: 3; x: wm.radio ? 21 : 3; width: 18; height: 18; radius: Look.sq ? 0 : (9); color: Look.liquid ? "white" : wm.radio ? "#0d0d0d" : "#F6F5F4"
                     MIcon { anchors.centerIn: parent; visible: Look.switchIcons; size: 12
                         name: wm.radio ? "check" : "close"; glyph: wm.radio ? "" : ""
-                        color: wm.radio ? Look.accentHi : "#0d0d0d" }
-                    Behavior on x { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160); easing.type: Easing.OutBack } } }
+                        color: Look.liquid ? "#0d0d0d" : wm.radio ? Look.accentHi : "#0d0d0d" }
+                    Behavior on x { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } } }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                     onClicked: { Sfx.play(wm.radio ? "switch-off" : "switch-on"); PowerBackend.setRadio("bluetooth", !wm.radio) } }
             }

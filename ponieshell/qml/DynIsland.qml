@@ -92,7 +92,7 @@ Item {
     SequentialAnimation {
         id: bump
         NumberAnimation { target: isl; property: "squeeze"; to: 1; duration: Look.motionDuration(110); easing.type: Easing.OutQuad }
-        NumberAnimation { target: isl; property: "squeeze"; to: 0; duration: Look.motionDuration(420); easing.type: Easing.OutBack; easing.overshoot: 2.2 }
+        NumberAnimation { target: isl; property: "squeeze"; to: 0; duration: Look.motionDuration(420); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 2.2 }
     }
     Timer { id: flashT; onTriggered: isl.flash = "" }
 
@@ -194,8 +194,9 @@ Item {
         visible: !isl.ghost
         transform: Scale { origin.x: bg.width / 2; origin.y: bg.height / 2; xScale: 1 + 0.035 * isl.squeeze; yScale: 1 - 0.09 * isl.squeeze }
         radius: Look.sq ? 0 : (height / 2)
-        color: isl.flatRest ? Qt.rgba(isl.fill.r, isl.fill.g, isl.fill.b, 0) : isl.fill
+        color: islandGlass.painted || isl.flatRest ? Qt.rgba(isl.fill.r, isl.fill.g, isl.fill.b, 0) : isl.fill
         clip: true
+        ShellGlass { id: islandGlass; replaceBase: false; fineEdges: true; on: Look.liquid && !isl.flatRest && !isl.ghost }
         Frame { visible: Look.sq && Look.frameIn > 0 && !isl.flatRest && !isl.ghost }
 
         MouseArea {

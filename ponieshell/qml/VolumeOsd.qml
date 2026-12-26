@@ -38,6 +38,7 @@ Window {
 
     Rectangle {
         id: osdBg
+        ShellGlass { materialRole: "menu" }
         Frame { }      // V4.98 Minimal mode
         anchors.fill: parent
         radius: Look.sq ? 0 : (height / 2)

@@ -13,18 +13,22 @@ Item {
     signal closed()
     signal timedOut()
     NPal { id: fallback }
-    readonly property var pal: nf && nf.pal ? nf.pal : fallback
+    property var historyPalette: null
+    property bool inViewport: true
+    readonly property var pal: historyPalette ?? nf?.pal ?? fallback
     readonly property bool urgent: n && n.urgency === 2
     readonly property var made: new Date(n?.created ?? Date.now())
-    readonly property int fs: nf ? nf.fontSize : 13
+    readonly property int fs: nf ? nf.fontSize : 14
+    readonly property bool glass: Look.liquid
+    readonly property bool narrow: glass && !popup && width < 300
     readonly property bool fromRight: !nf || nf.posX !== "left"
-    implicitHeight: body.implicitHeight + 30
+    implicitHeight: body.implicitHeight + 2 * body.y
     height: implicitHeight
 
     // in and out: t runs evenly, the card eases on its own
     property real t: 0
     function ease(p) { return 1 - Math.pow(1 - p, 4) }
-    readonly property real et: ease(t)
+    readonly property real et: Look.liquid ? Look.settle(t) : ease(t)
     Component.onCompleted: { t = 1; if (waits) lifeAnim.restart() }
     onOutChanged: if (out) t = 0
     Behavior on t { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(nc.out ? 240 : 640); easing.type: Easing.Linear } }
@@ -44,18 +48,26 @@ Item {
     Shadow { anchors.fill: bg; radius: Look.sq ? 0 : (bg.radius); on: nc.popup && Look.shadows && Look.shadowNotif; size: Look.shadowSize * 0.75; strength: Look.shadowStrength * 0.9 }
     Rectangle {
         id: bg
+        ShellGlass {
+            on: Look.liquid && (nc.popup || (!!nc.historyPalette && nc.inViewport))
+            nativeBlur: nc.popup ? (nc.nf?.popupBlur ?? true) : (nc.nf?.ccBlur ?? true)
+            dark: !nc.pal.light
+            materialRole: nc.historyPalette ? "tile" : "regular"
+            scene: nc.historyPalette?.glassSource ?? null
+            opacity: nc.historyPalette ? (nc.nf?.ccAlpha ?? nc.pal.a) : nc.pal.a
+        }
         Frame { }      // V4.98 Minimal mode
         anchors.fill: parent
         radius: Look.sq ? 0 : (nc.nf ? nc.nf.radius : 26)
-        color: nc.popup ? nc.pal.surface : nc.pal.card
-        border.width: nc.urgent ? 1.5 : (nc.popup ? 1 : 0)
+        color: nc.popup || nc.historyPalette ? nc.pal.surface : nc.glass ? nc.pal.inset : nc.pal.card
+        border.width: nc.urgent ? 1.5 : nc.historyPalette ? 0 : (nc.popup || nc.glass ? 1 : 0)
         border.color: nc.urgent ? "#FFB4AB" : nc.pal.line
         clip: true
         // the time it has left, as a thin line along the bottom
         Rectangle {
             visible: nc.popup && !(nc.urgent && (!nc.nf || nc.nf.sticky))
             anchors.bottom: parent.bottom; anchors.bottomMargin: 6
-            x: 18; height: 3; radius: Look.sq ? 0 : (2)
+            x: 18; height: nc.glass ? 1 : 3; radius: Look.sq ? 0 : (2)
             width: Math.max(0, (parent.width - 2 * x) * nc.remain)
             color: Qt.rgba(nc.pal.primary.r, nc.pal.primary.g, nc.pal.primary.b, 0.55)
         }
@@ -66,40 +78,49 @@ Item {
     readonly property string iconSrc: n?.appIcon ?? ""
     Item {
         id: ic
-        x: 16; y: 16; width: 46; height: 46
-        Blob { anchors.fill: parent; kind: Look.shape; visible: !icImg.visible
+        x: nc.narrow ? 15 : 16; y: nc.narrow ? 13 : 16; width: nc.narrow ? 30 : nc.glass ? 40 : 46; height: width
+        Blob { anchors.fill: parent; kind: Look.shape; visible: !icImg.visible && !nc.glass
             color: nc.urgent ? Qt.rgba(1, 0.42, 0.42, 0.35) : nc.pal.container
-            SlowSpin { turn: 360; period: 30000; running: nc.popup && !Look.lite } }
+            SlowSpin { turn: 360; period: 30000; running: nc.popup && !nc.glass && !Look.lite } }
+        Rectangle {
+            anchors.fill: parent
+            visible: nc.glass
+            radius: width / 4
+            color: nc.pal.track
+            border.width: 0
+        }
         Image {
             id: icImg
             anchors.centerIn: parent
-            width: 26; height: 26
+            width: nc.narrow ? 22 : nc.glass ? 32 : 26; height: width
             sourceSize.width: 64; sourceSize.height: 64
             source: nc.iconSrc
             asynchronous: true; visible: status === Image.Ready && sourceSize.width > 1
         }
         MIcon { anchors.centerIn: parent; size: 20; filled: true; name: nc.urgent ? "warning" : "notifications"; glyph: ""
-            color: nc.urgent ? "#FFB4AB" : nc.pal.inkContainer; visible: !icImg.visible }
+            color: nc.urgent ? "#FFB4AB" : nc.glass ? nc.pal.fg : nc.pal.inkContainer; visible: !icImg.visible }
     }
     Column {
         id: body
-        x: 76; y: 15
-        width: parent.width - 76 - 44
-        spacing: 3
+        x: nc.narrow ? 54 : nc.glass ? 68 : 76; y: nc.narrow ? 12 : 15
+        width: parent.width - x - 44
+        spacing: nc.narrow ? 2 : 3
         Row {
+            width: parent.width
             spacing: 6
-            Text { textFormat: Text.PlainText; text: nc.n ? (nc.n.appName || "Notification") : ""; color: nc.pal.dim; font.family: Fonts.main; font.pixelSize: nc.fs - 2 }
-            Text { text: "·  " + nc.made.toLocaleTimeString(Qt.locale(), Locale.ShortFormat); color: nc.pal.dim; font.family: Fonts.main; font.pixelSize: nc.fs - 2 }
+            Text { width: Math.min(implicitWidth, Math.max(0, parent.width - stamp.implicitWidth - parent.spacing))
+                elide: Text.ElideRight; textFormat: Text.PlainText; text: nc.n ? (nc.n.appName || "Notification") : ""; color: nc.pal.dim; font.family: Fonts.main; font.pixelSize: Math.max(11, nc.fs - 2) }
+            Text { id: stamp; text: "·  " + nc.made.toLocaleTimeString(Qt.locale(), Locale.ShortFormat); color: nc.pal.dim; font.family: Fonts.main; font.pixelSize: Math.max(11, nc.fs - 2) }
         }
-        Text { width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
-            textFormat: Text.PlainText; text: nc.n ? (nc.n.summary || "") : ""; color: nc.pal.fg; font.family: Fonts.main; font.pixelSize: nc.fs + 1; font.weight: Font.DemiBold }
-        Text { width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: nc.popup ? 3 : 6; elide: Text.ElideRight; visible: text !== ""
+        Text { width: parent.width; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+            textFormat: Text.PlainText; text: nc.n ? (nc.n.summary || "") : ""; color: nc.pal.fg; font.family: Fonts.main; font.pixelSize: nc.narrow ? nc.fs : nc.fs + 1; font.weight: Font.DemiBold }
+        Text { x: nc.narrow ? -38 : 0; width: parent.width - x + (nc.narrow ? 28 : 0); wrapMode: Text.Wrap; maximumLineCount: nc.popup ? 3 : 6; elide: Text.ElideRight; visible: text !== ""
             textFormat: Text.PlainText
-            text: nc.n ? (nc.n.body || "") : ""; color: nc.pal.dim; font.family: Fonts.main; font.pixelSize: nc.fs - 1
+            text: nc.n ? (nc.n.body || "") : ""; color: nc.pal.fg; font.family: Fonts.main; font.pixelSize: nc.fs
         }
     }
     Rectangle {
-        anchors.right: parent.right; anchors.rightMargin: 12; y: 12
+        anchors.right: parent.right; anchors.rightMargin: 12; y: nc.narrow ? 9 : 12
         width: 30; height: 30; radius: Look.sq ? 0 : (15)
         color: xm.containsMouse ? nc.pal.cardHi : "transparent"
         MIcon { anchors.centerIn: parent; size: 16; name: "close"; glyph: ""; color: nc.pal.dim }

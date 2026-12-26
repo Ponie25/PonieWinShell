@@ -67,7 +67,7 @@ Item {
                 y: 18
                 width: parent.width - x - 18
                 spacing: 10
-                T { text: I18n.t("Theme"); font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 1.1; color: M3.primary }
+                Btn { sym: "palette"; variant: "text"; text: I18n.t("Theme"); onClicked: page.ctl.navigate("themes") }
                 Flow {
                     width: parent.width
                     spacing: 6

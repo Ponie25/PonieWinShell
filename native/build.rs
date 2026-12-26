@@ -6,6 +6,13 @@ fn main() {
         "cargo:rustc-link-arg-bin=PonieShell=/MANIFESTINPUT:{}",
         manifest.display()
     );
+    println!("cargo:rerun-if-changed=src/glass_host.h");
+    println!("cargo:rerun-if-changed=src/glass_optics.h");
+    println!("cargo:rerun-if-changed=src/glass_anchor.h");
+    println!("cargo:rerun-if-changed=src/glass.cpp");
+    println!("cargo:rustc-link-lib=windowsapp");
+    println!("cargo:rustc-link-lib=CoreMessaging");
+    println!("cargo:rustc-link-lib=dwmapi");
     println!("cargo:rerun-if-changed=src/icons.h");
     println!("cargo:rerun-if-changed=src/frozen.h");
     println!("cargo:rerun-if-changed=src/shell_windows.h");
@@ -37,6 +44,8 @@ fn main() {
         .file("src/audio.rs")
         .file("src/launcher.rs")
         .file("src/wallpapers.rs")
+        .cpp_file("src/glass_anchor.h")
+        .cpp_file("src/glass.cpp")
         .cpp_file("src/runtime.cpp");
     #[cfg(any(feature = "ui-tests", feature = "measure"))]
     let builder = {

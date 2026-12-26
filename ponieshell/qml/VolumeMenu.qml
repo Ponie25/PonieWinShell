@@ -14,7 +14,7 @@ Window {
     // t runs evenly; the menu eases on its own: it grows out of the bar (quick start, soft landing) and
     // folds back up quickly when it closes
     Behavior on t { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(vm.open ? 520 : 200); easing.type: Easing.Linear } }
-    readonly property real et: 1 - Math.pow(1 - t, 4)
+    readonly property real et: Look.liquid ? Look.settle(t) : 1 - Math.pow(1 - t, 4)
     onOpenChanged: t = open ? 1 : 0
 
     readonly property color fg: "#F6F5F4"
@@ -79,16 +79,25 @@ Window {
         Item {
             id: track
             x: 46; width: parent.width - 46 - 54; height: 6; y: ib.y
-            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 6 * Look.sliderThick; radius: Look.sq ? 0 : height / 2; color: Qt.rgba(vm.acc.r, vm.acc.g, vm.acc.b, 0.18) }
-            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: Math.max(height, parent.width * vr.v); height: 6 * Look.sliderThick; radius: Look.sq ? 0 : height / 2
+            GlassRail {
+                visible: Look.liquid
+                anchors.fill: parent
+                position: vr.v
+                ink: vm.fg
+                track: Qt.rgba(vm.fg.r, vm.fg.g, vm.fg.b, 0.18)
+                muted: vr.muted
+                engaged: sm.pressed || sm.containsMouse
+            }
+            Rectangle { visible: !Look.liquid; anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 6 * Look.sliderThick; radius: Look.sq ? 0 : height / 2; color: Qt.rgba(vm.acc.r, vm.acc.g, vm.acc.b, 0.18) }
+            Rectangle { visible: !Look.liquid; anchors.verticalCenter: parent.verticalCenter; width: Math.max(height, parent.width * vr.v); height: 6 * Look.sliderThick; radius: Look.sq ? 0 : height / 2
                 color: vr.muted ? Qt.rgba(1, 1, 1, 0.3) : vm.acc
                 Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(160) } }
                 Behavior on width { enabled: Look.motionEnabled && !sm.pressed; NumberAnimation { duration: Look.motionDuration(120) } } }
-            Rectangle { x: parent.width * vr.v - width / 2; anchors.verticalCenter: parent.verticalCenter
+            Rectangle { visible: !Look.liquid; x: parent.width * vr.v - width / 2; anchors.verticalCenter: parent.verticalCenter
                 width: sm.pressed || sm.containsMouse ? 16 : 12; height: width; radius: Look.sq ? 0 : (width / 2); color: vr.muted ? vm.fg : vm.acc
                 Behavior on width { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(100) } } }
             MouseArea {
-                id: sm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                id: sm; anchors.fill: parent; anchors.topMargin: -10; anchors.bottomMargin: -10; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                 onPressed: function(m) { vm.setVol(vr.node, m.x / width) }
                 onPositionChanged: function(m) { if (pressed) vm.setVol(vr.node, m.x / width) }
                 onWheel: function(e) { vm.setVol(vr.node, vr.v + Look.notches(e) * 0.04) }
@@ -101,6 +110,7 @@ Window {
 
     Rectangle {
         id: card
+        ShellGlass { materialRole: "menu" }
         Frame { }      // V4.98 Minimal mode
         width: 380
         height: Math.min(col.implicitHeight + 28, vm.host.screenH - (vm.side ? 24 : vm.barSpace + 20))

@@ -312,6 +312,7 @@ Window {
         anchors.horizontalCenter: parent.horizontalCenter
         y: parent.height - height - 36 + (1 - sn.t) * 40
         opacity: sn.t
+        ShellGlass {}
         width: barRow.implicitWidth + 16; height: 60; radius: Look.sq ? 0 : (30)
         color: pal.surface
         border.width: 1; border.color: pal.line

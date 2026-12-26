@@ -20,7 +20,7 @@ Window {
     // Material 3's emphasized-decelerate), one after another from the top. Closing is a short accelerating fade.
     Behavior on t { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(gp.open ? 760 : 260); easing.type: Easing.Linear } }
     function ease(p) { return 1 - Math.pow(1 - p, 4) }
-    readonly property real et: ease(t)
+    readonly property real et: Look.liquid ? Look.settle(t) : ease(t)
     function stg(i) { return ease(Math.max(0, Math.min(1, (gp.t - 0.08 - i * 0.04) / 0.6))) }   // i up to 8
     onOpenChanged: { t = open ? 1 : 0; if (open) { game = ActiveWindowBackend.title || Tr.t("Desktop"); refresh(); raise(); requestActivate() } }
 
@@ -180,6 +180,7 @@ Window {
         on: Look.shadows && Look.shadowPanels }
     Rectangle {
         id: panel
+        ShellGlass { materialRole: "menu" }
         Frame { }      // V4.98 Minimal mode
         width: 372
         x: 12 - 72 * (1 - gp.et)

@@ -1,0 +1,39 @@
+# Liquid Glass in PonieShell
+
+The material comes from [shayann07/liquidglass, Qt Quick port](https://github.com/shayann07/liquidglass/tree/448acca07b8e0f13c7d318ee561f3bdfb6202f93/ports/qt) at revision 448acca07b8e0f13c7d318ee561f3bdfb6202f93. See LICENSE and NOTICE (Apache-2.0). This is an independent Qt implementation.
+
+- The upstream optical functions in material.js, GlassEffect.qml and the GLSL shaders supply the optical model. GlassSurface.qml updates uniforms synchronously after construction to avoid queued calls on destroyed QML loaders. qmldir also registers the local PanelGlass adapter.
+- The [GlassStyle presets](https://github.com/shayann07/liquidglass/blob/448acca07b8e0f13c7d318ee561f3bdfb6202f93/liquidglass/src/commonMain/kotlin/com/wexpa/liquidglass/GlassStyle.kt) and [GlassMaterial coefficients](https://github.com/shayann07/liquidglass/blob/448acca07b8e0f13c7d318ee561f3bdfb6202f93/liquidglass/src/commonMain/kotlin/com/wexpa/liquidglass/GlassMaterial.kt) at the same revision supply separate transfers for menu, sheet, Dock and Control Center surfaces. These are independent mobile measurements, not Apple macOS constants.
+- ShellGlass sends passive press positions to the upstream touch effect. Regular text surfaces interpolate standard and high tint by local opposing wallpaper brightness. Tile colour combines the system background and inactive tile in one pass. Its neutral ramp is bounded using the [WCAG text contrast target](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html). This is an estimate, not a contrast guarantee over every possible application or texture. Reduced transparency uses the normal upstream frost endpoint.
+- The [macOS Control Center illustration](https://support.apple.com/guide/mac-help/quickly-change-settings-mchl50f94f8f/mac) informed grid sizes and label hierarchy. The app keeps Windows controls, custom layouts and a bottom navigation strip. Inside a sheet, fills replace additional glass as recommended in [Meet Liquid Glass](https://developer.apple.com/videos/play/wwdc2025/219/). Notification and history opacity remain separate from the shell glass control.
+- Alpha applies once to the rendered glass. The Settings slider uses whole percentages with the default rounded from GlassStyle.systemBackdrop (0.639). Text and icons remain opaque. The rectangular fallback is restored when an effect unloads or fails. Small controls use a double-resolution [smooth Qt layer](https://doc.qt.io/qt-6/qml-qtquick-item.html#layer.smooth-prop) without the additional outside contour. The 2-device-pixel shader sampling pad belongs to the effect, not to the displayed rectangle.
+- On Windows 11 the shell uses a [host backdrop brush](https://learn.microsoft.com/en-us/uwp/api/windows.ui.composition.compositor.createhostbackdropbrush) behind each visible lens when blur is enabled. A nonactivating compositor window follows the actual Qt corner radii, transforms, scroll clips and DPI. Gaps stay clear. ShellGlass registers the active lenses across windows, including the bar, dock, widgets, popups, notifications and capture controls. Settings also registers its main sheet. Preview swatches and wallpaper providers stay local. Windows share a compositor and reuse their sprite, shape and clip objects during animation. Unsupported configurations use normal alpha composition. The host brush rejects affine transforms and the compositor does not support a displacement-map effect. GlassOptics uses the public [DWM thumbnail API](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmregisterthumbnail) to project small live source rectangles beneath the brush instead. Straight edges and the four inscribed corner patches approximate the resting profile in liquidglass.frag (0.6R band, restSourceMeasured and foldSource). Windows performs the live composition and blur. This is a piecewise approximation, not per-pixel refraction of the window inside the Qt shader.
+- Above an application the Qt shader uses a neutral source for highlights and tint. Motion, partial overlap, visible occluders, protected or unsupported sources fall back to the regular Windows brush. At rest the first intersecting window must cover the tile. On resizable windows use visible extended frame bounds to exclude invisible resize borders. If the DWM thumbnail includes these borders, adjust the crop to that coordinate system. DWM maps are discarded on close. No application image is copied into CPU memory, saved or sent. No capture exclusion or capture consent setting is modified.
+- The desktop backdrop for optical sampling is the current wallpaper, scaled to fill each display. It cannot reproduce app windows, live wallpaper, per-monitor wallpaper or non-fill Windows layouts. The theme swatch instead samples its own wallpaper preview. The app never needs screen capture permission for glass.
+- Solid host backgrounds remain available for the software renderer, missing wallpaper or shader failure. Minimal, Lite and Gaming modes bypass glass. Choosing DarkShadow leaves per-component colors and other customizations intact.
+
+The design follows [Apple Materials](https://developer.apple.com/design/human-interface-guidelines/materials) for legible foreground content and separation of controls from content. [Figma layer effects](https://help.figma.com/hc/en-us/articles/360041488473-Apply-effects-to-layers) informed the visual review. Neither is a source for the numeric shader parameters.
+
+## Motion and layout
+
+[Animate with springs](https://developer.apple.com/videos/play/wwdc2023/10158/) shows a spring with a 0.5 second duration and zero bounce. Motion.js normalizes that critically damped response for a finite Qt animation. The pager and its selection indicator share the same progress. Reversals start from the current positions, and the viewport clips each page during travel. The panel keeps the same geometry for controls, audio, overview, history and editing. Long pages scroll inside the viewport. With animations off navigation is immediate. This is an approximation of the public motion model, not a claim of measured macOS timings.
+
+## Shader build
+
+Run from this directory with Qt 6.12.1 qsb and Windows SDK fxc on PATH. Precompiled Direct3D 11 bytecode avoids runtime HLSL compilation when opening new shell windows.
+
+~~~powershell
+foreach ($ext in "frag","vert") {
+    $file = "shaders/liquidglass.$ext"
+    qsb --glsl "300 es,330" --hlsl 50 --msl 12 --fxc -o "$file.qsb" "$file"
+    if ($LASTEXITCODE) { throw "Failed to compile $file" }
+}
+~~~
+
+## Validation
+
+Use an isolated test profile. Change DarkShadow to Liquid Glass, toggle Reduce transparency, switch back and reopen Settings. Verify that the choices persist. Check the theme swatch and a test notification with bright and dark wallpaper, in both light and dark notification palettes. Check that disabling glass unloads the lenses. Run the native services UI tests using the D3D11 and offscreen software backends. Check the logs for QML warnings as well as test failures.
+
+Test Control Center on the interactive Windows 11 desktop with a separate window behind it. Move text and fine stripes across a tile and a gap. The detail should blur inside the tile and remain sharp outside. Close the popup and check that the host disappears. Qt-only grabs exclude the compositor layer.
+
+Check all four navigation buttons in both directions, a jump from the first to the last, and repeated changes before the animation settles. Record the real position at input time and verify the panel width, height and navigation baseline remain fixed. Exercise the history with zero and many messages. Repeat with animation disabled and with DarkShadow.

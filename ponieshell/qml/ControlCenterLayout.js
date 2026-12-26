@@ -27,6 +27,27 @@ function defaults() {
     return defaultOrder.map(key => ({ key, size: controls[key].size }))
 }
 
+// Proportions from the macOS User Guide Control Center illustration at 2x.
+// Four 62-point cells and three 11-point gutters span 281 points.
+var glassCell = 62
+var glassGap = 11
+var glassStep = glassCell + glassGap
+var glassWidth = columns * glassStep - glassGap
+
+function glassDefaults() {
+    const order = ["wifi", "media", "bluetooth", "profile", "screenshot", "record",
+                   "terminal", "awake", "dnd", "brightness", "volume", "mic"]
+    const sizes = { media: "2x2", profile: "2x1", dnd: "2x1", volume: "4x1", mic: "4x1" }
+    return order.map(key => ({ key, size: sizes[key] || controls[key].size }))
+}
+
+// Windows ships native/src/defaults.json in addition to the QML fallback.
+function isStock(items) {
+    return isDefault(items) || items.map(i => i.key + i.size).join(" ") ===
+        "brightness4x1 volume2x1 mic2x1 wifi2x1 bluetooth2x1 profile2x1 dnd1x1 airplane1x1 " +
+        "output2x2 record1x1 screenshot1x1 nightlight1x1 awake1x1 media4x2 terminal1x1"
+}
+
 function isDefault(items) {
     return items.length === defaultOrder.length && items.every((item, index) =>
         item.key === defaultOrder[index] && item.size === controls[item.key].size)
@@ -61,7 +82,7 @@ function read(text) {
     }
 }
 
-function pack(items) {
+function pack(items, glass) {
     const rows = []
     const tiles = []
     for (const item of items) {
@@ -77,6 +98,13 @@ function pack(items) {
             tiles.push({ key: item.key, size: item.size, x, y, w, h })
             break
         }
+    }
+    if (glass) {
+        for (const tile of tiles) {
+            tile.top = tile.y * glassStep
+            tile.height = tile.h * glassStep - glassGap
+        }
+        return { rows: rows.length, tiles, height: Math.max(0, rows.length * glassStep - glassGap) }
     }
     const heights = Array(rows.length).fill(0)
     for (const tile of tiles) {
@@ -142,16 +170,17 @@ function mergeVisible(items, arranged, hidden) {
     return merged.concat(arranged.slice(index))
 }
 
-function placeNear(items, key, x, y) {
+function placeNear(items, key, x, y, glass) {
+    const step = glass ? glassStep : 78
     const from = items.findIndex(item => item.key === key)
     if (from < 0) return items
-    const origin = pack(items).tiles[from]
-    let best = items, distance = Math.pow(origin.x - x, 2) + Math.pow((origin.top - y) / 78, 2)
+    const origin = pack(items, glass).tiles[from]
+    let best = items, distance = Math.pow(origin.x - x, 2) + Math.pow((origin.top - y) / step, 2)
     for (let to = 0; to < items.length; to++) {
         if (to === from) continue
         const candidate = move(items, from, to)
-        const tile = pack(candidate).tiles[to]
-        const score = Math.pow(tile.x - x, 2) + Math.pow((tile.top - y) / 78, 2)
+        const tile = pack(candidate, glass).tiles[to]
+        const score = Math.pow(tile.x - x, 2) + Math.pow((tile.top - y) / step, 2)
         if (score < distance) {
             best = candidate
             distance = score

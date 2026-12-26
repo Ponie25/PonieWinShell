@@ -50,7 +50,7 @@ Window {
     readonly property real alpha: Look.flat ? 1 : (bc.opacity !== undefined ? bc.opacity : 0.72)
     NPal { id: gp; theme: "shell"; alpha: Math.min(1, vb.alpha + 0.14) }
     readonly property color fg: goo ? gp.fg : "#F6F5F4"
-    readonly property color dim: goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
+    readonly property color dim: Look.liquid ? fg : goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
     readonly property color bg: Look.sq ? gp.minSurface : (goo ? gp.surface : Qt.rgba(0.05, 0.05, 0.05, alpha))
     readonly property color line: goo ? "transparent" : Qt.rgba(1, 1, 1, 0.07)
     readonly property int nws: bc.workspaces ? bc.workspaces : 4
@@ -63,7 +63,7 @@ Window {
     // t: 0 gone .. 1 in place. It slides in from its edge when it comes (the bar moved here from the top, or was
     // turned on), and out when it goes
     property real t: 0
-    readonly property real et: 1 - Math.pow(1 - t, 3)
+    readonly property real et: Look.liquid ? Look.settle(t) : 1 - Math.pow(1 - t, 3)
     property bool ready: false
     Behavior on t { enabled: Look.motionEnabled && vb.ready && !moveAnim.running; NumberAnimation { duration: Look.motionDuration(vb.on ? 460 : 220); easing.type: Easing.Linear } }
     onOnChanged: { t = on ? 1 : 0; Qt.callLater(reserve) }
@@ -140,8 +140,9 @@ Window {
                 height: modules.implicitHeight > 0 ? modules.implicitHeight + 2 * inset : 0
                 visible: height > 0
                 radius: Look.sq ? 0 : width / 2
-                color: !pillBackground ? "transparent" : zone.custom && (vb.flat || vb.sty === "island") ? Qt.lighter(vb.bg, 2.7) : vb.bg
-                border.width: pillBackground && !vb.goo ? 1 : 0
+                ShellGlass { id: pillGlass; replaceBase: false; fineEdges: true; on: Look.liquid && group.pillBackground && !vb.flat && vb.sty !== "island" }
+                color: pillGlass.painted || !pillBackground ? "transparent" : zone.custom && (vb.flat || vb.sty === "island") ? Qt.lighter(vb.bg, 2.7) : vb.bg
+                border.width: !pillGlass.painted && pillBackground && !vb.goo ? 1 : 0
                 border.color: vb.line
 
                 Column {
@@ -174,6 +175,7 @@ Window {
         // island / flat: one background behind everything
         Rectangle {
             id: panel
+            ShellGlass {}
             Frame { }      // V4.98 Minimal mode
             anchors.fill: parent
             visible: vb.flat || vb.sty === "island"
@@ -236,8 +238,8 @@ Window {
             readonly property bool ink: vb.goo
             Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (lm.pressed ? width * 0.3 : width / 2); visible: vb.goo
                 color: gp.mono ? gp.container : gp.primary; scale: lm.containsMouse ? 1.06 : 1
-                Behavior on radius { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(220); easing.type: Easing.OutBack } }
-                Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(180); easing.type: Easing.OutBack } } }
+                Behavior on radius { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(220); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
+                Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(180); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } } }
             Loader { active: vb.logoKey === "blackhole"; anchors.centerIn: parent; width: parent.width; height: width
                 sourceComponent: BlackHoleMark { size: vb.barW - 6; extras: false
                 readonly property var pl: vb.logoPal("blackhole"); hot: pl[0]; warm: pl[1]; cool: pl[2]; glowColor: pl[3]
@@ -261,7 +263,7 @@ Window {
                 anchors.verticalCenterOffset: isArch ? ((height - ink.height) / 2 - baselineOffset - ink.y) * scale : 0
                 text: vb.logos[vb.logoKey] !== undefined ? String.fromCodePoint(vb.logos[vb.logoKey]) : ""
                 font.family: Fonts.icons; font.pixelSize: 18; color: vb.goo ? (gp.mono ? gp.inkContainer : gp.inkPrimary) : vb.fg
-                scale: lm.containsMouse ? 1.12 : 1; Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160); easing.type: Easing.OutBack } } }
+                scale: lm.containsMouse ? 1.12 : 1; Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } } }
             MouseArea { id: lm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                 onClicked: { Sfx.play("click"); vb.host.panel("launcher") } }
         }

@@ -98,10 +98,24 @@ class ServiceTest final : public QObject {
             notices->setItems(QVariantList{item});
             notices->changed();
             notices->arrived(item);
+            config.settingsRequested("notifications");
             return check(nf,"shellMode && dnd && count===1 && pops.length===0 && !watch");
         }
         case 1:{
+            auto *settings=surface("Settings_");
+            auto *button=settings ? settings->findChild<QQuickItem *>("testNotification") : nullptr;
+            if(!button || !button->isVisible() || !QMetaObject::invokeMethod(button,"clicked")
+                || !check(nf,"dnd && pops.length===0 && count===1"))return false;
             config.setDnd(false);
+            if(!QMetaObject::invokeMethod(button,"clicked")
+                || !check(nf,"pops.length===1 && pops[0].n.appName==='PonieShell' && pops[0].n.summary.length>0"
+                             " && pops[0].n.body.length>0 && pops[0].n.id===undefined && count===1"))return false;
+            if(!check(nf,"(dismissPop(pops[0].key),drops.length===0)"))return false;
+            qobject_cast<QQuickWindow *>(settings)->close();
+            return true;
+        }
+        case 2:{
+            if(!check(nf,"pops.length===0 && count===1"))return false;
             if(!check(nf,"watch && posX==='right' && !islandTakes"))return false;
             notices->arrived(item);
             auto replacement=item;
@@ -112,12 +126,12 @@ class ServiceTest final : public QObject {
             notices->arrived(replacement);
             return check(nf,"count===1 && list[0].summary==='Second' && pops.length===2 && pops[0].n.replaced");
         }
-        case 2:
+        case 3:
             // The replaced item has one history entry but two popup keys.
             // clearAll dismisses the newest. Retire the older popup independently.
             return check(nf,"(clearAll(),drops.length===1 && leaving.length===1 && drops[0]===pops[0].key)")
                 && check(nf,"(unpop(pops[1].key),drops.length===1 && leaving.length===2)");
-        case 3:{
+        case 4:{
             if(!check(nf,"pops.length===0 && drops.length===0 && leaving.length===0"))return false;
             notices->setItems(QVariantList{});
             notices->changed();
@@ -134,9 +148,9 @@ class ServiceTest final : public QObject {
             cc->setProperty("open",false);
             return true;
         }
-        case 4:return menu(true);
-        case 5:return menu(false);
-        case 6:{
+        case 5:return menu(true);
+        case 6:return menu(false);
+        case 7:{
             active=qmlEngine(parent())->singletonInstance<ActiveWindow *>(
                 qmlTypeId("PonieShell.Backend",1,0,"ActiveWindowBackend"));
             if(!active || !bar || !bar->isVisible())return false;
@@ -146,11 +160,11 @@ class ServiceTest final : public QObject {
             active->setFullScreen(true);
             return !bar->isVisible() && desktopRequest()==desktopReply && desktopRequest(4)==desktopReply;
         }
-        case 7:{
+        case 8:{
             auto *game=surface("GamePanel_");
             return !bar->isVisible() && check(game,"open && visible") && desktopRequest(4)==desktopReply;
         }
-        case 8:{
+        case 9:{
             if(!check(surface("GamePanel_"),"!open && !visible"))return false;
             active->setFullScreen(false);
             if(!bar->isVisible() || desktopRequest()!=desktopReply)return false;
@@ -159,16 +173,16 @@ class ServiceTest final : public QObject {
         }
         default:
             power->setControls(original);
-            fprintf(stderr,"Services PASS notification, DND, replacement, dismissal, wifi, bluetooth, stale responses\n");
+            fprintf(stderr,"Services PASS test button, notification, DND, replacement, dismissal, wifi, bluetooth, stale responses\n");
             qGuiApp->quit();
             return true;
         }
     }
     void next(){
-        if(step==6 && QGuiApplication::platformName()!="windows")step=9;
+        if(step==7 && QGuiApplication::platformName()!="windows")step=10;
         if(!advance()){qWarning()<<"Service test failed at step"<<step;qGuiApp->exit(118);return;}
         ++step;
-        if(step<=9)QTimer::singleShot(850,this,[this]{next();});
+        if(step<=10)QTimer::singleShot(850,this,[this]{next();});
     }
 public:
     ServiceTest(QObject *root,Config &c):QObject(root),config(c){

@@ -17,6 +17,8 @@ Item {
     signal details()
     signal levelChanged(real value)
 
+    readonly property bool glass: Look.liquid && (!sample || width >= 62) && !(slider && compact)
+        && !(control.kind === "media" && placement.w === 4 && stacked && Player.has && !sample)
     readonly property bool compact: placement.w === 1
     readonly property bool stacked: placement.h === 2
     readonly property bool tallCompact: compact && stacked
@@ -31,12 +33,13 @@ Item {
     readonly property color dim: on ? colors.inkPrimary : colors.dim
     readonly property real corner: Look.sq ? 0 : (compact && !stacked ? (on ? 22 : height / 2) : 24)
     readonly property bool shortEditTile: height < 58
+    readonly property rect removeRect: Qt.rect(slider ? width - 22 : 0, 0, 22, 22)
     readonly property rect resizeRect: Qt.rect(width - 28,
         shortEditTile ? (height - 24) / 2 : height - 28, 24, 24)
 
     Rectangle {
         anchors.fill: parent
-        visible: !tile.slider && (!media.active || tile.placement.w < 4 || !tile.stacked)
+        visible: !tile.glass && !tile.slider && (!media.active || tile.placement.w < 4 || !tile.stacked)
         radius: tile.corner
         color: tile.on ? tile.colors.primary : (body.hovered || body.visualFocus ? tile.colors.cardHi : tile.colors.card)
         Behavior on radius { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(220); easing.type: Easing.OutCubic } }
@@ -45,7 +48,7 @@ Item {
         id: body
         anchors.fill: parent
         enabled: !tile.editing && !tile.unavailable
-        visible: !tile.slider && !media.active
+        visible: !tile.glass && !tile.slider && !media.active
         hoverEnabled: true
         text: tile.title
         Accessible.name: tile.compactSlider ? Tr.t(tile.state.muted ? "Unmute" : "Mute") + " · " + text : text
@@ -140,7 +143,7 @@ Item {
         anchors.centerIn: parent
         width: parent.width
         height: tile.stacked ? parent.height : Math.min(parent.height, 46)
-        visible: tile.slider
+        visible: !tile.glass && tile.slider
         clip: true
         radius: Look.sq ? 0 : Math.min(width, height) / 2
         color: tile.colors.card
@@ -216,10 +219,16 @@ Item {
     }
 
     Loader {
+        anchors.fill: parent
+        active: tile.visible && tile.glass
+        enabled: !tile.editing && !tile.unavailable
+        sourceComponent: GlassTile { modelTile: tile }
+    }
+    Loader {
         id: media
         anchors.fill: parent
         anchors.margins: tile.control.kind === "media" && (tile.placement.w === 2 || !tile.stacked) ? 10 : 0
-        active: tile.visible && tile.control.kind === "media" && Player.has && !tile.sample
+        active: !tile.glass && tile.visible && tile.control.kind === "media" && Player.has && !tile.sample
         enabled: !tile.editing
         sourceComponent: tile.stacked && tile.placement.w === 4 ? tile.mediaComponent : compactPlayer
     }
@@ -234,7 +243,20 @@ Item {
         color: "transparent"
         border.width: tile.dropPreview ? 2 : 1
         border.color: tile.on ? Qt.rgba(tile.ink.r, tile.ink.g, tile.ink.b, 0.6) : tile.colors.primary
-        radius: tile.slider ? (Look.sq ? 0 : Math.min(pill.width, pill.height) / 2) : tile.corner
+        radius: tile.glass ? (tile.slider ? 24 : Math.min(31, width / 2, height / 2)) : tile.slider ? (Look.sq ? 0 : Math.min(pill.width, pill.height) / 2) : tile.corner
+    }
+    Rectangle {
+        visible: Look.liquid && !tile.sample && opacity > 0
+        opacity: tile.editing ? 1 : 0
+        Behavior on opacity {
+            enabled: Look.motionEnabled
+            NumberAnimation { duration: Look.motionDuration(180); easing.type: Easing.InOutQuad }
+        }
+        x: tile.removeRect.x + 2; y: tile.removeRect.y + 2
+        width: tile.removeRect.width - 4; height: width; radius: width / 2
+        color: tile.colors.fg
+        border.width: 1; border.color: tile.colors.track
+        Rectangle { anchors.centerIn: parent; width: 9; height: 2; radius: 1; color: tile.colors.cardBase }
     }
     Item {
         id: resizeMark

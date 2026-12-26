@@ -3,6 +3,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Controls.Basic as Basic
 import PonieShell.Backend 1.0
 import QtQuick.Window
+import "ControlCenterLayout.js" as Layout
 
 // The control center (the bell on the bar, SUPER + N).
 // Control: brightness, volume and microphone, Wi-Fi and Bluetooth, quick switches, the music and your notifications.
@@ -10,6 +11,7 @@ import QtQuick.Window
 // Overview: the time, a calendar, the weather and how busy the computer is.
 // It reads anything only while it is open.
 Window {
+    readonly property bool systemGlass: Look.liquid && !Look.reduceGlass && (nf?.ccBlur ?? true)
     required property var host
     readonly property bool overviewActive: open && tab === "overview"
     signal finished()
@@ -45,6 +47,11 @@ Window {
     property bool open: false
     property string tab: "control"
     property bool atNotifications: false
+    readonly property bool compactNav: Look.liquid
+    readonly property bool deck: compactNav
+    readonly property int pageIndex: tab === "audio" ? 1 : tab === "overview" ? 2 : atNotifications ? 3 : 0
+    onPageIndexChanged: Qt.callLater(pager.navigate)
+    onCompactNavChanged: Qt.callLater(pager.reset)
     function showSection(notifications) {
         if (controls.editing) return
         tab = "control"
@@ -53,8 +60,13 @@ Window {
     }
     function positionSection() {
         if (!open || tab !== "control" || controls.editing) return
+        if (compactNav && atNotifications) {
+            historyView.cancelFlick()
+            historyView.contentY = 0
+            return
+        }
         fl.cancelFlick()
-        fl.contentY = atNotifications ? Math.min(notificationHeader.y, Math.max(0, ctl.implicitHeight - fl.height)) : 0
+        fl.contentY = atNotifications && !Look.liquid ? Math.min(historyContent.y, Math.max(0, ctl.implicitHeight - fl.height)) : 0
     }
     property real t: 0
     readonly property bool motionEnabled: Look.motionEnabled
@@ -63,20 +75,29 @@ Window {
     // Control <-> Overview: Material 3 shared axis (the old one slides out and fades, the new one comes in)
     property real tabT: 0
     onTabChanged: {
-        fl.contentY = 0
         tabAnim.stop()
+        if (compactNav) { tabT = 0; return }
+        fl.contentY = 0
         tabAnim.to = tab === "overview" ? 1 : 0
         if (motionEnabled) tabAnim.start()
         else tabT = tabAnim.to
     }
     NumberAnimation { id: tabAnim; target: cc; property: "tabT"; duration: Look.motionDuration(520); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph }
     onOpenChanged: {
-        if (!open) atNotifications = false
+        if (!open && !Look.liquid) atNotifications = false
+        if (open && Look.liquid) {
+            tab = "control"
+            atNotifications = false
+            fl.contentY = 0
+            historyView.contentY = 0
+            overviewView.contentY = 0
+            pager.reset()
+        }
         panelAnim.stop()
         const target = open ? 1 : 0
         if (motionEnabled) {
             const transition = open ? Look.panelMotion?.opening : Look.panelMotion?.closing
-            const curve = transition?.curve
+            const curve = Look.liquid && open ? Look.smooth : transition?.curve
             panelAnim.to = target
             panelAnim.duration = transition?.duration ?? (open ? (Look.lite ? 280 : 520) : 200)
             panelAnim.easing.type = curve?.length === 0 ? Easing.OutExpo : Easing.BezierSpline
@@ -89,13 +110,18 @@ Window {
     }
 
     // ---------- colors: Settings > Notifications > Theme and Transparency ----------
-    NPal { id: pal; theme: cc.nf?.theme ?? "shell"; alpha: cc.nf?.ccAlpha ?? 0.8 }
+    NPal {
+        id: pal
+        theme: cc.nf?.theme ?? "shell"
+        alpha: cc.deck ? Look.glassOpacity : cc.nf?.ccAlpha ?? 0.90
+        readonly property Item glassSource: cc.deck ? panelGlass.sourceImage : null
+    }
     readonly property color primary: pal.primary
     readonly property color inkPrimary: pal.inkPrimary
     readonly property color container: pal.container
     readonly property color inkContainer: pal.inkContainer
     readonly property color surface: pal.surface
-    readonly property color card: pal.card
+    readonly property color card: Look.liquid ? pal.inset : pal.card
     readonly property color cardHi: pal.cardHi
     readonly property color fg: pal.fg
     readonly property color dim: pal.dim
@@ -142,7 +168,7 @@ Window {
         profile: { available: powerModes.length > 0, icon: currentPowerMode?.icon || "balance",
                    sub: currentPowerMode?.label || "", modes: powerModes, current: profile },
         clipboard: { available: false },
-        media: { available: Player.has },
+        media: { available: Look.liquid || Player.has },
     })
     function activateControl(key) {
         switch (key) {
@@ -241,7 +267,7 @@ Window {
                             readonly property bool big: modelData.a === "toggle"
                             width: transport.unit * (big ? 1.59 : 1); height: 38; radius: Look.sq ? 0 : (pm.pressed ? 12 : 19)
                             color: big ? cc.primary : (pm.containsMouse ? cc.cardHi : Qt.rgba(1, 1, 1, 0.06))
-                            Behavior on radius { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(260); easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
+                            Behavior on radius { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(260); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.6 } }
                             MIcon { anchors.centerIn: parent; size: parent.big ? 21 : 16; filled: true
                                 name: parent.big ? (Player.playing ? "pause" : "play_arrow") : modelData.i
                                 glyph: parent.big ? (Player.playing ? "\uf04c" : "\uf04b") : modelData.g
@@ -260,31 +286,74 @@ Window {
         }
     }
 
+    component Lens: Rectangle {
+        radius: 26
+        color: lensGlass.painted ? "transparent" : cc.surface
+        ControlGlass { id: lensGlass; colors: pal }
+    }
+    component Command: GlassButton {
+        id: command
+        property bool caption: false
+        property bool trailingIcon: false
+        anchors.verticalCenter: parent.verticalCenter
+        height: 36; padding: 0
+        ink: cc.fg; highlight: pal.track
+        contentItem: Item {
+            Row {
+                anchors.centerIn: parent; spacing: 4
+                layoutDirection: command.trailingIcon ? Qt.RightToLeft : Qt.LeftToRight
+                MIcon {
+                    id: commandIcon
+                    visible: command.symbol !== ""
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: command.symbol; glyph: command.fallback
+                    size: command.caption ? 16 : 19; color: command.ink
+                }
+                Text {
+                    visible: command.caption
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, Math.max(0, command.width - 10 - (commandIcon.visible ? commandIcon.width + 4 : 0)))
+                    elide: Text.ElideRight; text: command.text; color: command.ink
+                    font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.DemiBold
+                }
+            }
+        }
+    }
+
     // ---------- the panel ----------
     Shadow { x: panel.x; y: panel.y; width: panel.width; height: panel.height; radius: Look.sq ? 0 : (panel.radius); opacity: panel.opacity; scale: panel.scale; transformOrigin: Item.TopRight
-        on: Look.shadows && Look.shadowPanels }
+        on: !cc.deck && Look.shadows && Look.shadowPanels }
     Rectangle {
         id: panel
+        ShellGlass { id: panelGlass; materialRole: "sheet"; sourceOnly: cc.deck; dark: !pal.light; opacity: pal.a }
         Frame { }      // V4.98 Minimal mode
-        width: Math.max(0, Math.min(440, parent.width - 24))
+        width: Math.max(0, Math.min(Look.liquid ? Layout.glassWidth : 440, parent.width - 24))
         readonly property bool slides: Look.panelMotion?.style === "glide"
         x: parent.width - width - 12 + (slides ? 64 * (1 - cc.t) : 0)
         scale: slides ? 1 : 0.94 + 0.06 * cc.t
         transformOrigin: Item.TopRight
         anchors.top: parent.top; anchors.topMargin: 58
         readonly property real availableHeight: Math.max(0, parent.height - y - 12)
+        readonly property real footerSpace: cc.compactNav ? nav.height + Layout.glassGap
+            : editFooter.active ? editFooter.height + 21 : 16
+        // Keep editing, dragging and incoming notifications from moving
+        // the footer. Overflow is scrollable even on a short display.
+        readonly property real restingHeight: Layout.pack(controls.layout.filter(item =>
+            !controls.unavailable.split(" ").includes(item.key)), true).height
         height: {
+            if (Look.liquid) return Math.min(availableHeight, Math.max(restingHeight,
+                Layout.glassStep * 6 - Layout.glassGap) + nav.height + Layout.glassGap)
             if (controls.editing) return Math.min(availableHeight, Math.max(320, fl.y + controls.implicitHeight + editFooter.height + 37))
-            if (cc.tab === "audio") return Math.min(availableHeight, Math.max(224, fl.y + audioPage.contentHeight + 20))
+            if (cc.tab === "audio") return Math.min(availableHeight, Math.max(224, fl.y + audioPage.contentHeight + footerSpace + 4))
             return availableHeight
         }
         Behavior on height {
-            enabled: cc.motionEnabled && cc.t >= 1
+            enabled: !Look.liquid && cc.motionEnabled && cc.t >= 1
             NumberAnimation { duration: Look.motionDuration(Look.lite ? 140 : 260); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.decel }
         }
         radius: Look.sq ? 0 : 32
-        color: cc.surface
-        border.width: 1
+        color: cc.deck ? "transparent" : cc.surface
+        border.width: Look.liquid ? 0 : 1
         border.color: pal.line
         opacity: cc.opacityProgress
         clip: true
@@ -292,6 +361,7 @@ Window {
 
         Item {
             id: head
+            visible: !cc.compactNav
             x: 16; y: 14; width: parent.width - 32; height: 44
             Controls.AbstractButton {
                 id: closeButton
@@ -305,6 +375,7 @@ Window {
                 background: Rectangle {
                     radius: Look.sq ? 0 : 20
                     color: closeButton.hovered || closeButton.visualFocus ? cc.cardHi : "transparent"
+
                 }
                 contentItem: MIcon { size: 20; name: "close"; glyph: ""; color: cc.fg }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
@@ -327,6 +398,7 @@ Window {
                     x: cc.tab === "control" ? 0 : (tabs.widths.control || 0) + 4 + (cc.tab === "audio" ? 0 : (tabs.widths.audio || 0) + 4)
                     width: tabs.widths[cc.tab] || 0
                     height: 40; radius: Look.sq ? 0 : (20); color: cc.primary
+
                     Behavior on x { enabled: cc.motionEnabled; NumberAnimation { duration: Look.motionDuration(480); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
                     Behavior on width { enabled: cc.motionEnabled; NumberAnimation { duration: Look.motionDuration(480); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
                 }
@@ -362,7 +434,7 @@ Window {
             }
             Loader {
                 id: finishControl
-                active: controls.editing
+                active: !cc.compactNav && controls.editing
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                 width: item ? Math.min(item.implicitWidth, head.width / 3) : 0
                 height: 36
@@ -373,6 +445,7 @@ Window {
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                 width: 40; height: 40; radius: Look.sq ? 0 : 20
                 color: gm.containsMouse ? cc.cardHi : cc.card
+
                 Accessible.role: Accessible.Button
                 Accessible.name: Tr.t("Settings")
                 MIcon {
@@ -380,16 +453,100 @@ Window {
                     name: "settings"; glyph: ""; color: cc.fg
                 }
                 MouseArea { id: gm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    onClicked: { cc.open = false; ConfigBackend.openSettings("launcher") } }
+                    onClicked: { cc.open = false; ConfigBackend.openSettings("notifications") } }
             }
         }
 
-        Flickable {
+        // A stationary viewport. Its geometry depends on the controls grid,
+        // never on a lazy page's implicitHeight or the number of notifications.
+        Item {
+            id: pager
+            objectName: "controlPages"
+            width: parent.width
+            height: parent.height - panel.footerSpace
+            clip: cc.compactNav
+            readonly property real stride: width + Layout.glassGap
+            property int destination: 0
+            property real phase: 1
+            property real indicatorStart: 0
+            readonly property real indicator: indicatorStart + (destination - indicatorStart) * phase
+            property var starts: [0, 1, 1, 1]
+            property real distance: 0
+            function offset(i) { return starts[i] - distance * phase }
+            function reset() {
+                slide.stop()
+                destination = cc.compactNav ? cc.pageIndex : 0
+                indicatorStart = destination
+                distance = 0
+                starts = [0,1,2,3].map(i => Math.sign(i - destination))
+                phase = 1
+            }
+            function navigate() {
+                if (!cc.compactNav || !cc.motionEnabled || !cc.open || cc.t === 0) { reset(); return }
+                const target = cc.pageIndex
+                if (target === destination) return
+                // Rebase at the current presentation positions, even on a
+                // mid-flight reversal. Nonadjacent taps skip unrelated pages.
+                slide.stop()
+                const at = [0,1,2,3].map(i => offset(i))
+                const selected = indicator
+                const showing = at.filter(v => Math.abs(v) < 1)
+                if (!showing.length) { reset(); return }
+                const dir = Math.sign(target - destination)
+                if (Math.abs(at[target]) >= 1)
+                    at[target] = dir > 0 ? Math.max(...showing) + 1 : Math.min(...showing) - 1
+                for (let i = 0; i < 4; ++i)
+                    if (i !== target && Math.abs(at[i]) >= 1) at[i] = Math.sign(i - target) * (Math.abs(at[target]) + 1)
+                indicatorStart = selected
+                starts = at
+                distance = at[target]
+                destination = target
+                phase = 0
+                slide.start()
+            }
+            NumberAnimation {
+                id: slide
+                target: pager; property: "phase"; to: 1
+                duration: Look.motionDuration(500)
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Look.smooth
+                onFinished: pager.reset()
+            }
+            Item {
+                id: historyPage
+                x: pager.offset(3) * pager.stride
+                width: parent.width; height: parent.height
+                visible: cc.compactNav && Math.abs(pager.offset(3)) < 1
+                enabled: pager.destination === 3
+                Flickable {
+                    id: historyView
+                    y: notificationHeader.visible ? notificationHeader.height + Layout.glassGap : 0
+                    width: parent.width; height: Math.max(0, parent.height - y)
+                    contentHeight: historyContent.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
+                    Controls.ScrollBar.vertical: Basic.ScrollBar {}
+                }
+            }
+            Flickable {
+                id: overviewView
+                x: pager.offset(2) * pager.stride
+                width: parent.width; height: parent.height
+                visible: cc.compactNav && Math.abs(pager.offset(2)) < 1
+                enabled: pager.destination === 2
+                contentHeight: overviewLoader.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                Controls.ScrollBar.vertical: Basic.ScrollBar {}
+            }
+            Flickable {
             id: fl
-            x: 16; y: head.y + head.height + 12
-            width: parent.width - 32
-            height: parent.height - y - (editFooter.active ? editFooter.height + 21 : 16)
-            visible: cc.tab !== "audio"
+            x: cc.deck ? pager.offset(0) * pager.stride : Look.liquid ? 8 : 16
+            y: cc.deck ? 0 : cc.compactNav ? 16 : head.y + head.height + 12
+            width: parent.width - (cc.deck ? 0 : Look.liquid ? 16 : 32)
+            height: Math.max(0, parent.height - y)
+            visible: cc.deck ? Math.abs(pager.offset(0)) < 1 : cc.tab !== "audio"
+            enabled: !cc.deck || pager.destination === 0
             contentHeight: cc.tabT < 0.5 ? ctl.implicitHeight : overviewLoader.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
             clip: true
@@ -405,127 +562,170 @@ Window {
 
                 ControlCenterGrid {
                     id: controls
+                    visible: true
                     width: parent.width
                     colors: pal
                     states: cc.controlStates
                     scrollHost: fl
                     motionEnabled: cc.motionEnabled
                     mediaComponent: largePlayer
-                    active: cc.visible && cc.tab === "control"
+                    active: cc.visible && cc.tab === "control" && !cc.atNotifications && visible
                     onControlActivated: key => cc.activateControl(key)
                     onControlDetails: key => cc.openDetails(key)
                     onControlAdjusted: (key, value) => cc.adjustControl(key, value)
                 }
 
-                // ---- notifications
-                Item {
-                    id: notificationHeader
-                    visible: !controls.editing
-                    width: parent.width; height: 40
-                    Row {
-                        anchors.verticalCenter: parent.verticalCenter; spacing: 8
-                        MIcon { size: 17; name: "notifications"; glyph: ""; color: cc.fg; anchors.verticalCenter: parent.verticalCenter }
-                        Text { text: Tr.t("Notifications"); color: cc.fg; font.family: Fonts.main; font.pixelSize: 14; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
-                        Text { visible: cc.nf && cc.nf.shellMode; text: cc.nf ? cc.nf.count + (cc.nf.count === 1 ? Tr.t(" notification") : Tr.t(" notifications")) : ""; color: cc.dim; font.family: Fonts.main; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
-                    }
-                    Rectangle {
-                        visible: !controls.editing && cc.nf && cc.nf.shellMode && cc.nf.count > 0
-                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                        width: ca.implicitWidth + 26; height: 32; radius: Look.sq ? 0 : (16); color: cam.containsMouse ? cc.cardHi : cc.card
-                        Row { id: ca; anchors.centerIn: parent; spacing: 5
-                            MIcon { size: 15; name: "clear_all"; glyph: ""; color: cc.fg; anchors.verticalCenter: parent.verticalCenter }
-                            Text { text: Tr.t("Clear all"); color: cc.fg; font.family: Fonts.main; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter } }
-                        MouseArea { id: cam; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("remove"); cc.nf.clearAll() } }
-                    }
-                }
-                // V5.03: one group per app, newest first. A group of more than one shows its newest card on a stack
-                // (the others peek out under it) and a header: how many, Show all, and an X that clears the group.
-                Repeater {
-                    model: controls.editing ? [] : cc.groups
-                    delegate: Column {
-                        id: grp
-                        required property var modelData
-                        required property int index
-                        readonly property bool many: modelData.items.length > 1
-                        readonly property bool opened: cc.openGroups[modelData.app] === true
-                        width: ctl.width
-                        spacing: 6
-                        Item {
-                            visible: grp.many
-                            width: parent.width; height: 32
-                            Row {
-                                x: 6; anchors.verticalCenter: parent.verticalCenter; spacing: 8
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: grp.modelData.app; color: cc.fg
-                                    font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.DemiBold
-                                    width: Math.min(implicitWidth, grp.width - 190); elide: Text.ElideRight }
-                                Rectangle { anchors.verticalCenter: parent.verticalCenter; height: 20; width: Math.max(20, gn.implicitWidth + 12); radius: Look.sq ? 0 : 10
-                                    color: cc.container
-                                    Text { id: gn; anchors.centerIn: parent; text: grp.modelData.items.length; color: cc.inkContainer
-                                        font.family: Fonts.main; font.pixelSize: 11; font.weight: Font.Bold } }
-                            }
-                            Row {
-                                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                                Rectangle {
-                                    height: 30; width: gsr.implicitWidth + 22; radius: Look.sq ? 0 : 15
-                                    color: gsm.containsMouse ? cc.cardHi : cc.card
-                                    Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(120) } }
-                                    Row { id: gsr; anchors.centerIn: parent; spacing: 4
-                                        Text { anchors.verticalCenter: parent.verticalCenter; text: grp.opened ? Tr.t("Show less") : Tr.t("Show all")
-                                            color: cc.fg; font.family: Fonts.main; font.pixelSize: 12 }
-                                        MIcon { anchors.verticalCenter: parent.verticalCenter; size: 16; name: "expand_more"; glyph: ""; color: cc.fg
-                                            rotation: grp.opened ? 180 : 0; Behavior on rotation { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(260); easing.type: Easing.OutBack } } } }
-                                    MouseArea { id: gsm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                        onClicked: { const o = Object.assign({}, cc.openGroups); o[grp.modelData.app] = !grp.opened; cc.openGroups = o } }
-                                }
-                                Rectangle {
-                                    width: 30; height: 30; radius: Look.sq ? 0 : 15
-                                    color: gxm.containsMouse ? cc.cardHi : cc.card
-                                    MIcon { anchors.centerIn: parent; size: 16; name: "close"; glyph: ""; color: cc.fg }
-                                    MouseArea { id: gxm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                        onClicked: { Sfx.play("remove"); const l = grp.modelData.items.slice(); for (const n of l) cc.nf.dismiss(n) } }
-                                }
-                            }
-                        }
-                        Repeater {
-                            model: grp.many && !grp.opened ? [grp.modelData.items[0]] : grp.modelData.items
-                            delegate: NotifCard { width: grp.width; n: modelData; nf: cc.nf; onClosed: cc.nf.dismiss(modelData) }
-                        }
-                        // the stack: the cards under the newest one peek out at its bottom
-                        Item {
-                            visible: grp.many && !grp.opened
-                            width: parent.width; height: grp.modelData.items.length > 2 ? 12 : 4
-                            z: -1
-                            Rectangle { visible: grp.modelData.items.length > 2; x: 28; y: -6; width: parent.width - 56; height: 18; radius: Look.sq ? 0 : 12
-                                color: Qt.rgba(cc.cardHi.r, cc.cardHi.g, cc.cardHi.b, 0.35) }
-                            Rectangle { x: 14; y: -14; width: parent.width - 28; height: 18; radius: Look.sq ? 0 : 12
-                                color: Qt.rgba(cc.cardHi.r, cc.cardHi.g, cc.cardHi.b, 0.6) }
-                        }
-                    }
-                }
-                // nothing new
                 Column {
-                    visible: !controls.editing && cc.nf && cc.nf.shellMode && cc.nf.count === 0
-                    width: parent.width
-                    topPadding: 18; bottomPadding: 18
-                    spacing: 8
-                    Blob { anchors.horizontalCenter: parent.horizontalCenter; width: 64; height: 64; kind: Look.shape; color: cc.card
-                        MIcon { anchors.centerIn: parent; size: 24; name: "notifications_paused"; glyph: ""; color: cc.dim } }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: Tr.t("All caught up"); color: cc.dim; font.family: Fonts.main; font.pixelSize: 13 }
-                }
-                // Windows shows them
-                Rectangle {
-                    visible: !controls.editing && !(cc.nf && cc.nf.shellMode)
-                    width: parent.width; height: 120; radius: Look.sq ? 0 : (22); color: cc.card
+                    id: historyContent
+                    parent: cc.compactNav ? historyView.contentItem : ctl
+                    width: cc.compactNav ? historyView.width : ctl.width
+                    visible: !Look.liquid || cc.compactNav
+                    spacing: 10
+                    // ---- notifications
+                    Item {
+                        id: notificationHeader
+                        parent: cc.compactNav ? historyPage : historyContent
+                        visible: !controls.editing
+                        width: parent.width; height: cc.compactNav ? 48 : 40
+                        Lens { visible: cc.compactNav; anchors.fill: parent; radius: height / 2 }
+                        Row {
+                            x: cc.compactNav ? 16 : 0; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                            MIcon { visible: !cc.compactNav; size: 17; name: "notifications"; glyph: ""; color: cc.fg; anchors.verticalCenter: parent.verticalCenter }
+                            Text { width: Math.min(implicitWidth, Math.max(0, notificationHeader.width - (clearButton.visible ? clearButton.width : 0) - historyCount.width - (cc.compactNav ? 40 : 22))); elide: Text.ElideRight; text: Tr.t("Notifications"); color: cc.fg; font.family: Fonts.main; font.pixelSize: 14; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+                            Rectangle {
+                                id: historyCount
+                                visible: cc.nf && cc.nf.shellMode && (!cc.compactNav || cc.nf.count > 0)
+                                anchors.verticalCenter: parent.verticalCenter
+                                height: 20; width: visible ? (cc.compactNav ? Math.max(20, countText.implicitWidth + 10) : countText.implicitWidth) : 0
+                                radius: 10; color: cc.compactNav ? pal.track : "transparent"
+                                Text {
+                                    id: countText
+                                    anchors.centerIn: parent
+                                    text: !cc.nf ? "" : cc.compactNav ? String(cc.nf.count) : cc.nf.count + (cc.nf.count === 1 ? Tr.t(" notification") : Tr.t(" notifications"))
+                                    color: cc.dim; font.family: Fonts.main; font.pixelSize: 12
+                                }
+                            }
+                        }
+                        Rectangle {
+                            id: clearButton
+                            anchors.rightMargin: cc.compactNav ? 8 : 0
+                            visible: !controls.editing && cc.nf && cc.nf.shellMode && cc.nf.count > 0
+                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                            width: ca.implicitWidth + 26; height: 32; radius: Look.sq ? 0 : (16); color: cam.containsMouse ? cc.cardHi : cc.compactNav ? pal.track : cc.card
+                            Row { id: ca; anchors.centerIn: parent; spacing: 5
+                                MIcon { visible: !cc.compactNav; size: 15; name: "clear_all"; glyph: ""; color: cc.fg; anchors.verticalCenter: parent.verticalCenter }
+                                Text { text: Tr.t("Clear all"); color: cc.fg; font.family: Fonts.main; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter } }
+                            MouseArea { id: cam; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("remove"); cc.nf.clearAll() } }
+                        }
+                    }
+                    // V5.03: one group per app, newest first. A group of more than one shows its newest card on a stack
+                    // (the others peek out under it) and a header: how many, Show all, and an X that clears the group.
+                    Repeater {
+                        model: controls.editing || !historyContent.visible ? [] : cc.groups
+                        delegate: Column {
+                            id: grp
+                            required property var modelData
+                            required property int index
+                            readonly property bool many: modelData.items.length > 1
+                            readonly property bool opened: cc.openGroups[modelData.app] === true
+                            width: historyContent.width
+                            spacing: 6
+                            Item {
+                                visible: grp.many
+                                width: parent.width; height: cc.compactNav ? 42 : 32
+                                Lens { anchors.fill: parent; visible: cc.compactNav; radius: height / 2 }
+                                Row {
+                                    x: cc.compactNav ? 14 : 6; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                                    Text { anchors.verticalCenter: parent.verticalCenter; text: grp.modelData.app; color: cc.fg
+                                        font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.DemiBold
+                                        width: Math.min(implicitWidth, Math.max(0, grp.width - groupActions.width - gn.parent.width - (cc.compactNav ? 40 : 26))); elide: Text.ElideRight }
+                                    Rectangle { anchors.verticalCenter: parent.verticalCenter; height: 20; width: Math.max(20, gn.implicitWidth + 12); radius: Look.sq ? 0 : 10
+                                        color: cc.container
+                                        Text { id: gn; anchors.centerIn: parent; text: grp.modelData.items.length; color: cc.inkContainer
+                                            font.family: Fonts.main; font.pixelSize: 11; font.weight: Font.Bold } }
+                                }
+                                Row {
+                                    id: groupActions
+                                    anchors.rightMargin: cc.compactNav ? 6 : 0
+                                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 6
+                                    Rectangle {
+                                        height: 30; width: gsr.implicitWidth + 22; radius: Look.sq ? 0 : 15
+                                        color: gsm.containsMouse ? cc.cardHi : cc.card
+                                        Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(120) } }
+                                        Row { id: gsr; anchors.centerIn: parent; spacing: 4
+                                            Text { anchors.verticalCenter: parent.verticalCenter; text: grp.opened ? Tr.t("Show less") : Tr.t("Show all")
+                                                color: cc.fg; font.family: Fonts.main; font.pixelSize: 12 }
+                                            MIcon { anchors.verticalCenter: parent.verticalCenter; size: 16; name: "expand_more"; glyph: ""; color: cc.fg
+                                                rotation: grp.opened ? 180 : 0; Behavior on rotation { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(260); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } } } }
+                                        MouseArea { id: gsm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: { const o = Object.assign({}, cc.openGroups); o[grp.modelData.app] = !grp.opened; cc.openGroups = o } }
+                                    }
+                                    Rectangle {
+                                        width: 30; height: 30; radius: Look.sq ? 0 : 15
+                                        color: gxm.containsMouse ? cc.cardHi : cc.card
+                                        MIcon { anchors.centerIn: parent; size: 16; name: "close"; glyph: ""; color: cc.fg }
+                                        MouseArea { id: gxm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: { Sfx.play("remove"); const l = grp.modelData.items.slice(); for (const n of l) cc.nf.dismiss(n) } }
+                                    }
+                                }
+                            }
+                            Repeater {
+                                model: grp.many && !grp.opened ? [grp.modelData.items[0]] : grp.modelData.items
+                                delegate: NotifCard {
+                                    width: grp.width; n: modelData; nf: cc.nf
+                                    historyPalette: cc.compactNav ? pal : null
+                                    // Keep offscreen rows in the layout without allocating a lens per message.
+                                    inViewport: grp.y + y + height >= historyView.contentY - Layout.glassGap
+                                        && grp.y + y <= historyView.contentY + historyView.height + Layout.glassGap
+                                    onClosed: cc.nf.dismiss(modelData)
+                                }
+                            }
+                            // the stack: the cards under the newest one peek out at its bottom
+                            Item {
+                                visible: grp.many && !grp.opened
+                                width: parent.width; height: grp.modelData.items.length > 2 ? 12 : 4
+                                z: -1
+                                Rectangle { visible: grp.modelData.items.length > 2; x: 28; y: -6; width: parent.width - 56; height: 18; radius: Look.sq ? 0 : 12
+                                    color: Qt.rgba(cc.cardHi.r, cc.cardHi.g, cc.cardHi.b, 0.35) }
+                                Rectangle { x: 14; y: -14; width: parent.width - 28; height: 18; radius: Look.sq ? 0 : 12
+                                    color: Qt.rgba(cc.cardHi.r, cc.cardHi.g, cc.cardHi.b, 0.6) }
+                            }
+                        }
+                    }
+                    Lens {
+                        visible: cc.compactNav && !controls.editing && cc.nf && cc.nf.shellMode && cc.nf.count === 0
+                        width: parent.width; height: 132
+                        Column {
+                            anchors.centerIn: parent; spacing: 10
+                            MIcon { anchors.horizontalCenter: parent.horizontalCenter; size: 32; name: "notifications"; glyph: "\uf0f3"; color: cc.dim }
+                            Text { text: Tr.t("All caught up"); color: cc.fg; font.family: Fonts.main; font.pixelSize: 15; font.weight: Font.Medium }
+                        }
+                    }
                     Column {
-                        x: 16; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 32; spacing: 8
-                        Text { width: parent.width; wrapMode: Text.WordWrap; text: Tr.t("Windows shows your notifications now. Let the shell show them here, with its own pop-ups?"); color: cc.dim; font.family: Fonts.main; font.pixelSize: 12 }
-                        Row { spacing: 8
-                            Rectangle { width: u1.implicitWidth + 28; height: 36; radius: Look.sq ? 0 : (18); color: cc.primary
-                                Text { id: u1; anchors.centerIn: parent; text: Tr.t("Use the shell"); color: cc.inkPrimary; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.Medium }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ConfigBackend.useShellNotifications() } }
-                            Rectangle { width: u2.implicitWidth + 28; height: 36; radius: Look.sq ? 0 : (18); color: cc.cardHi
-                                Text { id: u2; anchors.centerIn: parent; text: Tr.t("Notifications"); color: cc.fg; font.family: Fonts.main; font.pixelSize: 13 }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { cc.open = false; Qt.openUrlExternally("ms-settings:notifications") } } } }
+                        visible: !Look.liquid && !controls.editing && cc.nf && cc.nf.shellMode && cc.nf.count === 0
+                        width: parent.width
+                        topPadding: 18; bottomPadding: 18
+                        spacing: 8
+                        Blob { anchors.horizontalCenter: parent.horizontalCenter; width: 64; height: 64; kind: Look.shape; color: cc.card
+                            MIcon { anchors.centerIn: parent; size: 24; name: "notifications_paused"; glyph: ""; color: cc.dim } }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: Tr.t("All caught up"); color: cc.dim; font.family: Fonts.main; font.pixelSize: 13 }
+                    }
+                    // Windows shows them
+                    Rectangle {
+                        visible: !controls.editing && !(cc.nf && cc.nf.shellMode)
+                        width: parent.width; height: 120; radius: Look.sq ? 0 : (22); color: cc.compactNav ? "transparent" : cc.card
+                        Lens { visible: cc.compactNav; anchors.fill: parent }
+                        Column {
+                            x: 16; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 32; spacing: 8
+                            Text { width: parent.width; wrapMode: Text.WordWrap; text: Tr.t("Windows shows your notifications now. Let the shell show them here, with its own pop-ups?"); color: cc.dim; font.family: Fonts.main; font.pixelSize: 12 }
+                            Row { spacing: 8
+                                Rectangle { width: u1.implicitWidth + 28; height: 36; radius: Look.sq ? 0 : (18); color: cc.primary
+                                    Text { id: u1; anchors.centerIn: parent; text: Tr.t("Use the shell"); color: cc.inkPrimary; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.Medium }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ConfigBackend.useShellNotifications() } }
+                                Rectangle { width: u2.implicitWidth + 28; height: 36; radius: Look.sq ? 0 : (18); color: cc.cardHi
+                                    Text { id: u2; anchors.centerIn: parent; text: Tr.t("Notifications"); color: cc.fg; font.family: Fonts.main; font.pixelSize: 13 }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { cc.open = false; Qt.openUrlExternally("ms-settings:notifications") } } } }
+                        }
                     }
                 }
             }
@@ -533,25 +733,34 @@ Window {
             // ================= Overview =================
             Loader {
                 id: overviewLoader
-                active: cc.tabT > 0.001
-                width: fl.width
-                sourceComponent: Column {
+                parent: cc.compactNav ? overviewView.contentItem : fl.contentItem
+                active: cc.compactNav ? (overviewView.visible || pager.destination === 2) : cc.tabT > 0.001
+                width: cc.compactNav ? overviewView.width : fl.width
+                sourceComponent: cc.compactNav ? glassOverview : classicOverview
+                Component {
+                    id: glassOverview
+                    GlassOverview { colors: pal; now: cc.now; stats: cc.st }
+                }
+            }
+            Component {
+                id: classicOverview
+                Column {
                     id: ov
                     visible: cc.tabT > 0.001
                     opacity: Math.max(0, (cc.tabT - 0.3) / 0.7)
                     transform: Translate { x: (1 - cc.tabT) * 56 }
-                    width: fl.width
+                    width: overviewLoader.width
                     spacing: 12
                     // the time
                     Rectangle {
-                        width: parent.width; height: 140; radius: Look.sq ? 0 : (28); color: cc.container
+                        width: parent.width; height: 140; radius: Look.sq ? 0 : (28); color: Look.liquid ? pal.inset : cc.container
                         clip: true
-                        Blob { width: 150; height: 150; x: parent.width - 120; y: -30; kind: Look.shape; color: Qt.rgba(1, 1, 1, 0.06)
-                            SlowSpin { turn: 360; period: 40000; running: cc.open && cc.tab === "overview" } }
+                        Blob { visible: !Look.liquid; width: 150; height: 150; x: parent.width - 120; y: -30; kind: Look.shape; color: Qt.rgba(1, 1, 1, 0.06)
+                            SlowSpin { turn: 360; period: 40000; running: !Look.liquid && cc.open && cc.tab === "overview" } }
                         Column {
                             x: 22; anchors.verticalCenter: parent.verticalCenter
-                            Text { text: cc.now.toLocaleTimeString(Qt.locale(), Locale.ShortFormat); color: cc.inkContainer; font.family: Fonts.numbers; font.pixelSize: 48; font.weight: Font.Medium }
-                            Text { text: cc.now.toLocaleDateString(Tr.loc, "dddd, d MMMM"); color: cc.inkContainer; opacity: 0.85; font.family: Fonts.main; font.pixelSize: 14 }
+                            Text { text: cc.now.toLocaleTimeString(Qt.locale(), Locale.ShortFormat); color: Look.liquid ? cc.fg : cc.inkContainer; font.family: Fonts.numbers; font.pixelSize: 48; font.weight: Font.Medium }
+                            Text { width: ov.width - 44; elide: Text.ElideRight; text: cc.now.toLocaleDateString(Tr.loc, "dddd, d MMMM"); color: Look.liquid ? cc.dim : cc.inkContainer; opacity: Look.liquid ? 1 : 0.85; font.family: Fonts.main; font.pixelSize: 14 }
                         }
                     }
                     // a calendar of this month
@@ -578,7 +787,8 @@ Window {
                                         width: parent.cw; height: 34
                                         readonly property int d: index - cal.lead + 1
                                         readonly property bool today: d === cc.now.getDate()
-                                        Blob { visible: parent.today; anchors.centerIn: parent; width: 32; height: 32; kind: Look.shape; color: cc.primary }
+                                        Rectangle { visible: Look.liquid && parent.today; anchors.centerIn: parent; width: 24; height: width; radius: width / 2; color: cc.primary }
+                                        Blob { visible: !Look.liquid && parent.today; anchors.centerIn: parent; width: 32; height: 32; kind: Look.shape; color: cc.primary }
                                         Text { anchors.centerIn: parent; visible: parent.d > 0; text: parent.d; color: parent.today ? cc.inkPrimary : cc.fg
                                             font.family: Fonts.numbers; font.pixelSize: 13; font.weight: parent.today ? Font.Bold : Font.Normal }
                                     }
@@ -596,9 +806,10 @@ Window {
                                 width: (ov.width - 16) / 3; height: 120; radius: Look.sq ? 0 : (24); color: cc.card
                                 Item {
                                     anchors.horizontalCenter: parent.horizontalCenter; y: 12
-                                    width: 72; height: 72
-                                    Blob { anchors.fill: parent; kind: Look.shape; color: cc.container }
-                                    Text { anchors.centerIn: parent; text: cc.st[modelData.k] == null ? "—" : cc.st[modelData.k] + "%"; color: cc.inkContainer; font.family: Fonts.numbers; font.pixelSize: 18; font.weight: Font.DemiBold }
+                                    width: 72; height: width
+                                    Rectangle { visible: Look.liquid && !cc.compactNav; anchors.fill: parent; radius: width / 2; color: pal.inset }
+                                    Blob { visible: !Look.liquid; anchors.fill: parent; kind: Look.shape; color: cc.container }
+                                    Text { anchors.centerIn: parent; text: cc.st[modelData.k] == null ? "—" : cc.st[modelData.k] + "%"; color: Look.liquid ? cc.fg : cc.inkContainer; font.family: Fonts.numbers; font.pixelSize: 18; font.weight: Font.DemiBold }
                                 }
                                 Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; text: modelData.n; color: cc.dim; font.family: Fonts.main; font.pixelSize: 12 }
                             }
@@ -607,9 +818,152 @@ Window {
                 }
             }
         }
+        }
+        Item {
+            id: nav
+            objectName: "controlNavigation"
+            visible: cc.compactNav
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            width: Math.min(Layout.glassWidth, parent.width)
+            height: 44
+            property real editProgress: controls.editing ? 1 : 0
+            Behavior on editProgress {
+                enabled: cc.motionEnabled && cc.open
+                NumberAnimation { duration: Look.motionDuration(180); easing.type: Easing.InOutQuad }
+            }
+            Lens {
+                id: rail
+                opacity: 1 - nav.editProgress
+                visible: opacity > 0
+                enabled: !controls.editing
+                width: parent.width - actions.width - Layout.glassGap
+                height: parent.height; radius: height / 2
+                readonly property real step: (width - 12) / 4
+                Rectangle {
+                    x: 6 + pager.indicator * rail.step
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: rail.step; height: 36; radius: height / 2
+                    color: cc.fg
+                }
+                Row {
+                    id: tabButtons
+                    anchors.centerIn: parent
+                    Repeater {
+                        model: [
+                            ["control", "tune", Tr.t("Control"), "\uf1de"],
+                            ["audio", "graphic_eq", Tr.t("Audio"), "\uf028"],
+                            ["overview", "dashboard", Tr.t("Overview"), "\uf009"],
+                            ["history", "notifications", Tr.t("Notifications"), "\uf0f3"]
+                        ]
+                        delegate: GlassButton {
+                            id: action
+                            required property var modelData
+                            required property int index
+                            objectName: "section-" + page
+                            readonly property string page: modelData[0]
+                            selected: page === (cc.atNotifications ? "history" : cc.tab)
+                            width: rail.step
+                            height: 36
+                            text: modelData[2]
+                            Accessible.selected: selected
+                            symbol: modelData[1]
+                            fallback: modelData[3]
+                            readonly property bool underPill: Math.abs(index - pager.indicator) < 0.5
+                            ink: underPill ? pal.cardBase : cc.fg
+                            highlight: underPill || slide.running ? "transparent" : pal.track
+                            Rectangle {
+                                visible: action.page === "history" && !action.selected && cc.nf?.count > 0
+                                x: parent.width / 2 + 4; y: 4
+                                width: 8; height: 8; radius: 4
+                                color: cc.primary
+                            }
+                            onClicked: {
+                                if (selected || controls.editing) return
+                                fl.cancelFlick()
+                                overviewView.cancelFlick()
+                                historyView.cancelFlick()
+                                cc.atNotifications = page === "history"
+                                cc.tab = cc.atNotifications ? "control" : page
+                                pager.navigate()
+                            }
+                        }
+                    }
+                }
+            }
+            // Commands have no page index. Keep Settings in the same place on every page.
+            Lens {
+                id: actions
+                anchors.right: parent.right
+                opacity: 1 - nav.editProgress
+                visible: opacity > 0
+                enabled: !controls.editing
+                width: 90; height: parent.height; radius: height / 2
+                Command {
+                    id: editButton
+                    objectName: "edit-controls"
+                    visible: cc.pageIndex === 0
+                    x: 4; width: 40
+                    symbol: "edit"; fallback: "\uf044"; text: Tr.t("Edit layout")
+                    onClicked: {
+                        fl.cancelFlick()
+                        controls.startEditing()
+                    }
+                }
+                Rectangle {
+                    visible: editButton.visible
+                    anchors.centerIn: parent
+                    width: 1; height: 18; color: pal.track
+                }
+                Command {
+                    objectName: "section-settings"
+                    anchors.right: parent.right; anchors.rightMargin: 4
+                    width: editButton.visible ? 40 : parent.width - 8
+                    symbol: "settings"; fallback: "\uf013"; text: Tr.t("Settings")
+                    caption: !editButton.visible; trailingIcon: true
+                    onClicked: { cc.open = false; ConfigBackend.openSettings("notifications") }
+                }
+            }
+            Lens {
+                opacity: nav.editProgress
+                visible: opacity > 0
+                anchors.fill: parent; radius: height / 2
+                enabled: controls.editing && !controls.writing
+                Command {
+                    id: cancelEdit
+                    x: 4; width: 38
+                    symbol: "close"; fallback: "×"; text: Tr.t("Cancel")
+                    onClicked: controls.cancel()
+                }
+                Command {
+                    id: addControl
+                    anchors.left: cancelEdit.right; anchors.right: resetLayout.left
+                    caption: true; selected: controls.galleryOpen
+                    symbol: "add"; fallback: "+"; text: Tr.t("Add controls")
+                    onClicked: controls.toggleGallery()
+                }
+                Command {
+                    id: resetLayout
+                    anchors.right: doneEdit.left; anchors.rightMargin: 4
+                    width: 38; symbol: "restart_alt"; fallback: "↺"; text: Tr.t("Reset")
+                    onClicked: controls.reset()
+                }
+                Command {
+                    id: doneEdit
+                    width: 66
+                    anchors.right: parent.right; anchors.rightMargin: 4
+                    caption: true; symbol: ""; fallback: ""; text: Tr.t("Done")
+                    selected: true; highlight: Look.systemBlue; ink: "white"
+                    onClicked: controls.save()
+                }
+                Controls.ToolTip.visible: visible && controls.status !== ""
+                Controls.ToolTip.text: controls.status
+            }
+        }
+
         Loader {
             id: editFooter
-            active: cc.tab === "control"
+            active: !cc.compactNav && cc.tab === "control"
             x: 16; y: parent.height - height - 13
             width: parent.width - 32; height: controls.editing && controls.status !== "" ? 54 : 34
             sourceComponent: controls.footer
@@ -617,8 +971,14 @@ Window {
         Loader {
             id: audioPage
             readonly property real contentHeight: item ? item.contentHeight : 0
-            anchors.fill: fl
-            active: cc.tab === "audio" && cc.visible
+            parent: pager
+            x: cc.compactNav ? pager.offset(1) * pager.stride : fl.x
+            y: cc.compactNav ? 0 : fl.y
+            width: cc.compactNav ? pager.width : fl.width
+            height: cc.compactNav ? pager.height : fl.height
+            visible: cc.compactNav ? Math.abs(pager.offset(1)) < 1 : cc.tab === "audio"
+            enabled: cc.tab === "audio"
+            active: cc.visible && (cc.tab === "audio" || (cc.compactNav && visible))
             sourceComponent: Flickable {
                 id: audioView
                 contentHeight: audioContent.y + audioContent.implicitHeight
@@ -628,11 +988,26 @@ Window {
                 Column {
                     id: audioContent
                     readonly property var colors: pal
-                    x: 4; y: 4
-                    width: audioView.width - 12
-                    spacing: 8
-                    AudioPlayer { width: parent.width; pal: audioContent.colors }
-                    AudioMixer { width: parent.width; pal: audioContent.colors }
+                    x: cc.compactNav ? 0 : 4; y: x
+                    width: audioView.width - (cc.compactNav ? 0 : 12)
+                    spacing: cc.compactNav ? Layout.glassGap : 8
+                    Rectangle {
+                        visible: Player.has
+                        width: parent.width; height: music.implicitHeight + 2 * music.x
+                        radius: 26
+                        color: !cc.compactNav || musicGlass.painted ? "transparent" : cc.surface
+                        ControlGlass { id: musicGlass; visible: cc.compactNav; colors: pal }
+                        AudioPlayer {
+                            id: music
+                            x: cc.compactNav ? 14 : 0; y: x
+                            width: parent.width - 2 * x; pal: audioContent.colors; stacked: cc.compactNav
+                        }
+                    }
+                    AudioMixer {
+                        id: audioMixer
+                        width: parent.width; pal: audioContent.colors
+                        glassCards: cc.compactNav
+                    }
                 }
             }
         }

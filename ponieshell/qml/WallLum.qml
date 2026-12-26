@@ -7,7 +7,7 @@ Item {
     property real sh: 1080
     property real ratio: 16 / 9      // width / height of the wallpaper picture
 
-    visible: Look.adapt && path !== ""
+    visible: (Look.adapt || Look.liquid) && path !== ""
     width: 2; height: 2
     clip: true
     // only to learn the shape of the picture (decoded small)
@@ -30,6 +30,7 @@ Item {
         property string src: wl.path !== "" ? wl.path : ""
         property string loadedSrc: ""
         onSrcChanged: {
+            Look.lumGrid = []
             if (loadedSrc !== "") unloadImage(loadedSrc)
             loadedSrc = src
             if (src !== "") loadImage(src)

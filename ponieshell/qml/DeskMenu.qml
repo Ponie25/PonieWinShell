@@ -43,7 +43,7 @@ Window {
     function back(p) { p = Math.max(0, Math.min(1, p)); const c = 1.25; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2) }
     function accel(p) { p = Math.max(0, Math.min(1, p)); return p * p * p }
     readonly property real unfold: open ? quart(t / 0.62) : 1                       // 0 a small pill .. 1 all of it
-    readonly property real spring: open ? back(t / 0.6) : 0.96 + 0.04 * t     // the size, a little bounce
+    readonly property real spring: open ? (Look.liquid ? Look.settle(t / 0.6) : back(t / 0.6)) : 0.96 + 0.04 * t     // the size, a little bounce
     readonly property real fade: open ? Math.min(1, t * 6) : t * t
     function stg(i) { return open ? quart((t - 0.16 - i * 0.045) / 0.58) : 1 }
     // the motion of the parts you touch (state layers, switches): unhurried, never snappy
@@ -157,6 +157,7 @@ Window {
             on: Look.shadows && Look.shadowPanels; size: Look.shadowSize; strength: Look.shadowStrength }
         Rectangle {
             id: card
+            ShellGlass { materialRole: "menu" }
             Frame { }      // V4.98 Minimal mode
             readonly property real w: 316
             readonly property real fullH: col.implicitHeight + 24

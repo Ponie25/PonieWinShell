@@ -19,7 +19,7 @@ Window {
     property real a: 0                  // the part kept, in seconds
     property real b: 0
     property real t: 0
-    Behavior on t { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(rc.open ? 440 : 200); easing.type: rc.open ? Easing.OutBack : Easing.InCubic; easing.overshoot: 1.2 } }
+    Behavior on t { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(rc.open ? 440 : 200); easing.type: rc.open ? (Look.liquid ? Easing.OutCubic : Easing.OutBack) : Easing.InCubic; easing.overshoot: 1.2 } }
     onOpenChanged: { t = open ? 1 : 0; if (!open) { trim = false; away.stop() } }
     NPal { id: pal; theme: "shell"; alpha: 0.95 }
 
@@ -82,6 +82,7 @@ Window {
     Shadow { anchors.fill: card; radius: Look.sq ? 0 : (card.radius); opacity: card.opacity; on: Look.shadows }
     Rectangle {
         id: card
+        ShellGlass {}
         Frame { }
         x: 20; width: 400
         y: 20 + (1 - rc.t) * 40
@@ -115,7 +116,7 @@ Window {
                     anchors.centerIn: parent; width: 60; height: 60; radius: Look.sq ? 0 : (pm.containsMouse ? 22 : 30)
                     color: Qt.rgba(pal.primary.r, pal.primary.g, pal.primary.b, pm.containsMouse ? 1 : 0.88)
                     scale: pm.pressed ? 0.9 : (pm.containsMouse ? 1.08 : 1)
-                    Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(180); easing.type: Easing.OutBack } }
+                    Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(180); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
                     Behavior on radius { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(200) } }
                     MIcon { anchors.centerIn: parent; anchors.horizontalCenterOffset: 2; size: 30; filled: true; name: "play_arrow"; glyph: ""; color: pal.inkPrimary }
                     MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -164,7 +165,7 @@ Window {
                         x: (end ? rc.b : rc.a) * strip.px - width / 2
                         radius: Look.sq ? 0 : 7; color: pal.primary
                         scale: hm.pressed ? 1.15 : (hm.containsMouse ? 1.08 : 1)
-                        Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(150); easing.type: Easing.OutBack } }
+                        Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(150); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
                         Rectangle { anchors.centerIn: parent; width: 3; height: 18; radius: 1.5; color: pal.inkPrimary; opacity: 0.7 }
                         MouseArea {
                             id: hm; anchors.fill: parent; anchors.margins: -8; hoverEnabled: true; cursorShape: Qt.SizeHorCursor

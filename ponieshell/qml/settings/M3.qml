@@ -1,10 +1,30 @@
 pragma Singleton
 import QtQuick
+import "../LiquidGlass/Motion.js" as GlassMotion
+import "../LiquidGlass/material.js" as Material
 
 // The colors of Settings, in the spirit of Material 3: tonal surfaces and one key color taken from your theme
 // (the accent of Theme / your wallpaper). Every part of Settings reads them from here.
 QtObject {
     id: m
+    readonly property bool glassChosen: ShellConfig.settingsAppConfig.shellTheme === "liquid"
+    readonly property bool liquid: glassChosen && !sq && !ShellConfig.effectsConfig.lite && !ShellConfig.gaming
+    readonly property int defaultGlassOpacity: Math.round(Material.systemBackdropOpacity * 100)
+    readonly property real glassOpacity: {
+        if (reduceGlass) return 1
+        const percent = ShellConfig.settingsAppConfig.glassOpacity
+        return (Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : defaultGlassOpacity) / 100
+    }
+    readonly property bool reduceGlass: ShellConfig.settingsAppConfig.reduceGlass === true
+    property int wallRevision: 0
+    readonly property url glassWall: {
+        const revision = wallRevision
+        return ShellConfig.wallpapers.currentUrl()
+    }
+    property Connections glassUpdates: Connections {
+        target: ShellConfig.wallpapers
+        function onChanged() { m.wallRevision++ }
+    }
     readonly property string seed: ShellConfig.accentColor
     readonly property var minimal: ShellConfig.minimalConfig
     readonly property bool sq: minimal.on === true
@@ -32,8 +52,8 @@ QtObject {
     readonly property color surfaceC: mix("#1f2023", seed, 0.055)
     readonly property color surfaceHigh: mix("#292a2e", seed, 0.065)
     readonly property color surfaceHighest: mix("#333539", seed, 0.075)
-    readonly property color ink: "#E5E3E3"
-    readonly property color inkDim: "#B6B8BA"
+    readonly property color ink: liquid ? "#FAFBFF" : "#E5E3E3"
+    readonly property color inkDim: liquid ? "#D7DBE2" : "#B6B8BA"
     readonly property color outline: "#8C8F92"
     readonly property color outlineVariant: "#3B3E42"
     readonly property color error: "#FFB4AB"
@@ -83,7 +103,8 @@ QtObject {
     readonly property int rowGap: 3
     // motion: Material's emphasized curve, or a small spring (Settings > Motion)
     readonly property var emph: [0.2, 0, 0, 1, 1, 1]
-    readonly property bool bouncy: Prefs.motion === "expressive"
+    readonly property var smooth: GlassMotion.curve
+    readonly property bool bouncy: !liquid && Prefs.motion === "expressive"
     function d(ms) { return Math.round(ms / Prefs.motionSpeed) }
     readonly property int springy: bouncy ? Easing.OutBack : Easing.OutCubic
 }

@@ -67,6 +67,7 @@ Rectangle {
     color: colors.surface
     border.width: 1; border.color: colors.line
     clip: true
+    ShellGlass { materialRole: "menu"; dark: !gallery.colors.light }
     Frame {}
     MouseArea { anchors.fill: parent }
 
@@ -185,8 +186,8 @@ Rectangle {
                     border.width: 1
                     border.color: gallery.selection === modelData ? gallery.colors.primary : gallery.colors.track
                     ControlCenterTile {
-                        width: card.shape.w * 86 + (card.shape.w - 1) * 8
-                        height: card.shape.h === 2 ? 134 : 64
+                        width: Look.liquid ? card.shape.w * Layout.glassStep - Layout.glassGap : card.shape.w * 86 + (card.shape.w - 1) * 8
+                        height: Look.liquid ? card.shape.h * Layout.glassStep - Layout.glassGap : card.shape.h === 2 ? 134 : 64
                         scale: Math.min(0.65, (parent.width - 28) / width, 71 / height)
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: (83 - height) / 2

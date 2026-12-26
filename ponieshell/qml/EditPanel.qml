@@ -16,7 +16,7 @@ Item {
         tA.stop(); tA.from = t; tA.to = shown ? 1 : 0; tA.duration = Math.max(1, Math.round((shown ? 680 : 240) * Math.abs(tA.to - t))); tA.start()
     }
     function ease(p) { return 1 - Math.pow(1 - p, 4) }
-    readonly property real et: ease(t)
+    readonly property real et: Look.liquid ? Look.settle(t) : ease(t)
     function stg(i) { return ease(Math.max(0, Math.min(1, (t - i * 0.06) / 0.7))) }
     opacity: Math.min(1, et * 1.5)
     transform: Translate { x: (1 - ep.et) * -60 }
@@ -123,6 +123,7 @@ Item {
         id: bgr
         anchors.fill: parent
         radius: Look.sq ? 0 : (28)
+        ShellGlass { materialRole: "menu" }
         color: pal.surface
         border.width: 1; border.color: pal.line
         MouseArea { anchors.fill: parent }     // clicks here do not deselect the widget

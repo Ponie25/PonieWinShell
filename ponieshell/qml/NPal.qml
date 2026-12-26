@@ -1,6 +1,6 @@
 import QtQuick
 
-// Exact port of PonieShadowShell @ f311fd2 quickshell/rice-desktop/NPal.qml
+// Shared notification and control center palette.
 QtObject {
     id: np
     property string theme: "shell"
@@ -10,7 +10,8 @@ QtObject {
     readonly property real hue: Look.accent.hslHue < 0 ? 0.55 : Look.accent.hslHue
     readonly property real sat: mono ? 0 : Math.max(0.35, Math.min(0.85, Look.accent.hslSaturation))
     readonly property bool light: theme === "white"
-    readonly property real a: Look.flat ? 1 : alpha
+    // One alpha per surface, applied to the lens or its fallback, never both.
+    readonly property real a: Look.flat || (Look.liquid && Look.reduceGlass) ? 1 : alpha
 
     readonly property color primary: light ? Qt.hsla(hue, sat, 0.36, 1) : Qt.hsla(hue, sat, 0.78, 1)
     readonly property color inkPrimary: light ? "#ffffff" : Qt.hsla(hue, Math.min(sat, 0.5), 0.13, 1)
@@ -31,11 +32,14 @@ QtObject {
     readonly property color minSurface: light ? baseSurface : Qt.hsla(hue, mono ? 0 : sat * 0.42, 0.17, a)
 
     property real cardAlpha: 1
-    readonly property color cardBase: light ? Qt.rgba(1, 1, 1, 1) : Qt.lighter(Qt.rgba(surface.r, surface.g, surface.b, 1), theme === "black" ? 2.6 : 1.75)
+    readonly property color cardBase: light ? Qt.rgba(1, 1, 1, 1) : Qt.lighter(Qt.rgba(surface.r, surface.g, surface.b, 1), theme === "tinted" || (theme === "shell" && Look.sq) ? 1.45 : 1.75)
     readonly property color card: Qt.rgba(cardBase.r, cardBase.g, cardBase.b, Look.flat ? 1 : cardAlpha)
     readonly property color cardHi: light ? Qt.hsla(hue, sat * 0.3, 0.9, 1) : Qt.lighter(card, 1.3)
-    readonly property color fg: light ? "#16171a" : "#ECEDEE"
-    readonly property color dim: light ? "#5a5e66" : "#A9ADB2"
+    readonly property color fg: light ? "#13151A" : "#FAFBFF"
+    readonly property color dim: Look.liquid ? fg : light ? "#414650" : "#D7DBE2"
     readonly property color track: light ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(1, 1, 1, 0.12)
-    readonly property color line: light ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.06)
+    // Reinforce the sheet's text contrast. A white control track under
+    // white body text washes it out on the brightest parts of the wall.
+    readonly property color inset: light ? Qt.rgba(1, 1, 1, track.a) : Qt.rgba(0, 0, 0, track.a)
+    readonly property color line: Look.liquid ? track : light ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.06)
 }

@@ -28,7 +28,7 @@ Window {
     // t runs evenly; the menu eases on its own: it grows out of the bar (quick start, soft landing) and
     // folds back up quickly when it closes
     Behavior on t { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(pw.open ? 520 : 200); easing.type: Easing.Linear } }
-    readonly property real et: 1 - Math.pow(1 - t, 4)
+    readonly property real et: Look.liquid ? Look.settle(t) : 1 - Math.pow(1 - t, 4)
     onOpenChanged: t = open ? 1 : 0
 
     readonly property color fg: "#F6F5F4"
@@ -76,6 +76,7 @@ Window {
 
     Rectangle {
         id: card
+        ShellGlass { materialRole: "menu" }
         Frame { }      // V4.98 Minimal mode
         width: 220
         height: col.height + 16

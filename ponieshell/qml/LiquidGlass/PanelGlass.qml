@@ -1,0 +1,122 @@
+import QtQuick
+import PonieShell.Glass 1.0
+import LiquidGlass
+
+// Windows composes the live window patches and blur below Qt. Use a neutral
+// shader input there so an unrelated wallpaper does not bleed into the lens.
+Loader {
+    id: plate
+    anchors.fill: parent
+    enabled: false
+    // Register the lens itself, never the preview image or a wallpaper provider.
+    property bool nativeBlur: false
+    GlassAnchor {
+        id: optics
+        readonly property bool liveScene: visible && overWindow
+        visible: plate.nativeBlur && plate.painted && !plate.reduce && !plate.sourceOnly
+    }
+    property bool on: true
+    property bool dark: true
+    property bool textPanel: true
+    property real corner: parent?.radius ?? 0
+    property url wallpaper
+    property Item scene: null
+    property bool sourceOnly: false
+    property bool fineEdges: materialRole === "tile" || materialRole === "dock"
+    readonly property bool painted: item?.painted ?? false
+    property bool reduce: false
+    property string materialRole: "regular"
+    property point contact: Qt.point(width / 2, height / 2)
+    property real pressure: 0
+    // The host may provide the brightest (or darkest) sample under text.
+    property var backdropTone: null
+    // Sibling controls can sample the same raw wallpaper without sampling the
+    // painted parent, or decoding a wallpaper per button.
+    readonly property Item sourceImage: item?.readyImage ?? null
+    readonly property var win: Window.window
+    readonly property bool gpu: GraphicsInfo.api !== GraphicsInfo.Software &&
+                                GraphicsInfo.api !== GraphicsInfo.Unknown
+    active: on && visible && width > 0 && height > 0 && !!win && win.visible
+    sourceComponent: Item {
+        id: layerRoot
+        // With precompiled QSB on D3D11 the status can stay Uncompiled
+        // while the effect is rendering. Match the fallback test below.
+        readonly property bool painted: !!lens.item && lens.item.shaderStatus !== ShaderEffect.Error
+        readonly property Item readyImage: wall.status === Image.Ready ? wall : null
+        // Track the panel's resting position, without a permanent animation
+        // timer. Entrance scales and translations move the complete lens.
+        readonly property point offset: {
+            if (!plate.win) return Qt.point(0, 0)
+            const s = plate.win.screen
+            let x = plate.win.x - (s?.virtualX ?? 0), y = plate.win.y - (s?.virtualY ?? 0)
+            for (let p = plate; p && p !== plate.win.contentItem; p = p.parent) {
+                x += p.x
+                y += p.y
+            }
+            return Qt.point(Math.round(x), Math.round(y))
+        }
+        Rectangle {
+            id: neutral
+            anchors.fill: parent
+            visible: false
+            color: plate.dark ? "black" : "white"
+        }
+        Image {
+            id: wall
+            visible: false
+            source: plate.gpu && !plate.scene ? plate.wallpaper : ""
+            asynchronous: true
+            sourceSize.width: 1280
+            fillMode: Image.PreserveAspectCrop
+            x: -layerRoot.offset.x
+            y: -layerRoot.offset.y
+            width: plate.win?.screen?.width ?? layerRoot.width
+            height: plate.win?.screen?.height ?? layerRoot.height
+        }
+        Loader {
+            id: lens
+            anchors.fill: parent
+            active: !plate.sourceOnly && plate.gpu && (!!plate.scene || wall.status === Image.Ready)
+            sourceComponent: GlassSurface {
+                // Nested grid cells move in the Flickable's coordinate system.
+                // Only re-map on geometry changes, never on a per-frame timer.
+                readonly property point origin: plate.scene ? layerRoot.offset : Qt.point(0, 0)
+                onOriginChanged: if (effectReady) updateSourceRect()
+                backdrop: optics.liveScene ? neutral : (plate.scene ?? wall)
+                radius: plate.corner
+                dark: plate.dark
+                backdropColor: dark ? "black" : "white"
+                windowAlpha: plate.opacity
+                materialRole: plate.materialRole
+                contact: plate.contact
+                pressure: plate.pressure
+                // Interpolate the port's measured standard and high-tint
+                // nodes by the local backdrop brightness opposing the ink.
+                readonly property real opposingTone: {
+                    if (optics.liveScene) return 1
+                    if (!plate.textPanel) return 0
+                    if (!plate.backdropTone || !plate.win?.screen || plate.reduce) return 1
+                    const screen = plate.win.screen
+                    return plate.backdropTone(layerRoot.offset, width, height, screen, dark)
+                }
+                tintAmount: 50 + 50 * opposingTone
+                reducedTransparency: plate.reduce ? 1 : 0
+                // Keep the analytic edge and its highlight in the same
+                // texture. Supersample only small chrome, never the text.
+                layer.enabled: plate.fineEdges
+                layer.smooth: true
+                layer.textureSize: Qt.size(Math.ceil(width * dpr * 2), Math.ceil(height * dpr * 2))
+                onShaderStatusChanged: if (shaderStatus === ShaderEffect.Error) console.warn(shaderLog)
+            }
+        }
+        // Software rendering and unavailable wallpapers keep the host palette.
+        Rectangle {
+            anchors.fill: parent
+            visible: !plate.sourceOnly && !layerRoot.painted
+            radius: plate.corner
+            color: "transparent"
+            border.width: 1
+            border.color: plate.parent?.border?.color ?? "transparent"
+        }
+    }
+}

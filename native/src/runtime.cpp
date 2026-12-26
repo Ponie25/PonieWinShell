@@ -295,6 +295,59 @@ static bool testPlatform() {
 #include "../tests/shell.h"
 #endif
 
+#ifndef PONIE_UI_TESTS
+// Keep toast delivery and history enabled for UserNotificationListener.
+// IQuietHoursSettings is optional and undocumented. Only use its first two
+// methods (https://gist.github.com/riverar/085d98ffb1343e92225a10817109b2e3).
+namespace {
+struct QuietHours : IUnknown {
+    virtual HRESULT STDMETHODCALLTYPE get_UserSelectedProfile(LPWSTR *) = 0;
+    virtual HRESULT STDMETHODCALLTYPE put_UserSelectedProfile(LPCWSTR) = 0;
+};
+
+class WindowsBanners final : public QObject {
+    bool active = false;
+    bool ownsProfile = false;
+
+    static bool switchProfile(bool quiet) {
+        static constexpr GUID clsid = {0xf53321fa,0x34f8,0x4b7f,{0xb9,0xa3,0x36,0x18,0x77,0xcb,0x94,0xcf}};
+        static constexpr GUID iid = {0x6bff4732,0x81ec,0x4ffb,{0xae,0x67,0xb6,0xc1,0xbc,0x29,0x63,0x1f}};
+        constexpr auto normal = L"Microsoft.QuietHoursProfile.Unrestricted";
+        constexpr auto priority = L"Microsoft.QuietHoursProfile.PriorityOnly";
+        QuietHours *settings = nullptr;
+        if (FAILED(CoCreateInstance(clsid,nullptr,CLSCTX_ALL,iid,reinterpret_cast<void **>(&settings)))) {
+            qt_diagnostic(QStringLiteral("Windows quiet hours unavailable"));
+            return false;
+        }
+        LPWSTR current = nullptr;
+        const auto cleanup = qScopeGuard([&]{ CoTaskMemFree(current); settings->Release(); });
+        if (FAILED(settings->get_UserSelectedProfile(&current)) || !current) return false;
+        // Never change an existing quiet profile or undo a manual change.
+        if (wcscmp(current,quiet ? normal : priority) != 0) return false;
+        if (FAILED(settings->put_UserSelectedProfile(quiet ? priority : normal))) {
+            qt_diagnostic(QStringLiteral("Windows quiet hours change failed"));
+            return false;
+        }
+        qt_diagnostic(quiet ? QStringLiteral("Windows banners quiet") : QStringLiteral("Windows banners restored"));
+        return true;
+    }
+public:
+    void sync(bool enabled) {
+        if (enabled == active) return;
+        active = enabled;
+        if (active) ownsProfile = switchProfile(true);
+        else if (ownsProfile) {
+            switchProfile(false);
+            ownsProfile = false;
+        }
+    }
+    ~WindowsBanners() override { sync(false); }
+};
+}
+#endif
+
+void installGlassHosts();
+
 static int shell(const QString &qml,Config &config,Launcher &launcher,Wallpapers &walls,const QJsonObject &options) {
     qt_diagnostic(QStringLiteral("shell initializing services"));
     qGuiApp->setQuitOnLastWindowClosed(false);
@@ -389,6 +442,18 @@ static int shell(const QString &qml,Config &config,Launcher &launcher,Wallpapers
     auto *root=engine.rootObjects().value(0);
     if (!root) return 1;
     windows.bind(root);
+#ifndef PONIE_UI_TESTS
+    WindowsBanners banners;
+    auto syncBanners = [&] {
+        banners.sync(notifications.getAvailable()
+            && config.getCcConfig().toMap().value("engine").toString() == "shell"
+            && config.getNotifyConfig().toMap().value("quiet_windows",true).toBool());
+    };
+    QObject::connect(&notifications,&Notifications::availableChanged,&banners,syncBanners);
+    QObject::connect(&config,&Config::ccChanged,&banners,syncBanners);
+    QObject::connect(&config,&Config::notifyChanged,&banners,syncBanners);
+    syncBanners();
+#endif
     qt_diagnostic(QStringLiteral("shell ready"));
 #ifdef PONIE_MEASURE
     if (qEnvironmentVariableIsSet("PONIE_MEASURE_PANELS")) {
@@ -561,6 +626,7 @@ int run(const QString &qml, const QString &page,const QString &args) {
     });
     QObject::connect(&app, &QGuiApplication::primaryScreenChanged, &config, [&] { config.reload(); });
     qmlRegisterModule("PonieShell.Backend", 1, 0);
+    installGlassHosts();
 #ifdef PONIE_UI_TESTS
     if (qEnvironmentVariableIsSet("PONIE_TEST_OVERVIEW")) return testOverview(qml,config);
 #endif

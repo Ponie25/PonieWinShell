@@ -278,9 +278,31 @@ fn normalize(name: &str, mut data: Value) -> Value {
                 _ => {}
             }
         }
+        "notify" => {
+            // Older seeds made desktop content visible through the notification text.
+            for (key, old) in [("popup_opacity", 0.30), ("opacity", 0.46)] {
+                let default = &seeds["notify"][key];
+                v[key] = match crate::bar::number(&v[key]) {
+                    Some(n) if n.is_finite() && n != old => json!(n.clamp(0.84, 1.0)),
+                    _ => default.clone(),
+                };
+            }
+        }
         "windows" => {
             if !v["shortcuts"].is_object() {
                 v["shortcuts"] = json!({})
+            }
+            // Preserve an explicitly disabled or remapped Capture on upgrade.
+            let keys = &mut v["shortcuts"];
+            if !keys["snip_alt"].is_string()
+                && (keys["snip"].as_str().is_some_and(|s| s != "Print")
+                    || keys
+                        .as_object()
+                        .unwrap()
+                        .values()
+                        .any(|k| matches!(k.as_str(), Some("Meta+Shift+S" | "Win+Shift+S"))))
+            {
+                keys["snip_alt"] = json!("");
             }
             for (key, pair) in DEFAULTS["shortcuts"].as_object().unwrap() {
                 if !v["shortcuts"][key].is_string() {
@@ -501,6 +523,37 @@ impl Store {
         }
         self.save(name, patch)?;
         Ok(())
+    }
+}
+
+#[test]
+fn notification_contrast_and_capture_defaults() {
+    let profile = normalize("notify", json!({"popup_opacity":0.3, "opacity":0.46}));
+    assert_eq!(profile["popup_opacity"], 0.94);
+    assert_eq!(profile["opacity"], 0.90);
+    assert_eq!(profile["quiet_windows"], true);
+    let custom = normalize(
+        "notify",
+        json!({"popup_opacity":0.98,"opacity":0.5,"quiet_windows":false}),
+    );
+    assert_eq!(custom["popup_opacity"], 0.98);
+    assert_eq!(custom["opacity"], 0.84);
+    assert_eq!(custom["quiet_windows"], false);
+    let keys = |k| normalize("windows", json!({"shortcuts":k}))["shortcuts"].clone();
+    for k in [json!({}), json!({"snip":"Print"})] {
+        let defaults = keys(k);
+        assert_eq!(defaults["snip"], "Print");
+        assert_eq!(defaults["snip_alt"], "Meta+Shift+S");
+        assert_eq!(defaults["snip_full"], "Shift+Print");
+    }
+    for k in [
+        json!({"snip":""}),
+        json!({"snip":"Win+Shift+S"}),
+        json!({"snip":"F3"}),
+        json!({"launcher":"Meta+Shift+S"}),
+        json!({"snip_alt":""}),
+    ] {
+        assert_eq!(keys(k)["snip_alt"], "");
     }
 }
 

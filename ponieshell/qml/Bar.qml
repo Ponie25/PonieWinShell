@@ -88,7 +88,7 @@ Window {
     readonly property int nws: bc.workspaces ? Number(bc.workspaces) : 4
     readonly property string wsStyle: ["pacman", "letters", "numbers", "lines", "squares", "rings", "bubbles", "numpills"].indexOf(bc.ws_style) >= 0 ? bc.ws_style : "dots"
     readonly property string wsAnim: ["smooth", "snappy"].indexOf(bc.ws_anim) >= 0 ? bc.ws_anim : "bouncy"
-    readonly property int wsEase: wsAnim === "bouncy" ? Easing.OutBack : (wsAnim === "snappy" ? Easing.OutQuint : Easing.OutCubic)
+    readonly property int wsEase: wsAnim === "bouncy" ? (Look.liquid ? Easing.OutCubic : Easing.OutBack) : (wsAnim === "snappy" ? Easing.OutQuint : Easing.OutCubic)
     readonly property int wsDur: wsAnim === "snappy" ? 150 : (wsAnim === "smooth" ? 340 : 260)
 
     readonly property var logos: ({
@@ -119,7 +119,7 @@ Window {
     }
 
     readonly property color fg: goo ? gp.fg : "#F6F5F4"
-    readonly property color dim: goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
+    readonly property color dim: Look.liquid ? fg : goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
     readonly property color line: goo ? "transparent" : Qt.rgba(1, 1, 1, 0.09)
     readonly property real alpha: Look.flat ? 1 : (bc.opacity !== undefined ? Number(bc.opacity) : 0.72)
     readonly property color bg: Look.sq ? gp.minSurface : (goo ? gp.surface : Qt.rgba(0.05, 0.05, 0.05, alpha))
@@ -271,8 +271,8 @@ Window {
                 radius: Look.sq ? 0 : (lm.pressed ? width * 0.3 : width / 2)
                 color: gp.mono ? gp.container : gp.primary
                 scale: lm.containsMouse ? 1.06 : 1
-                Behavior on radius { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(220); easing.type: Easing.OutBack } }
-                Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(180); easing.type: Easing.OutBack } }
+                Behavior on radius { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(220); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
+                Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(180); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
             }
             MIcon {
                 visible: bar.logoKey === "apps"
@@ -280,7 +280,7 @@ Window {
                 name: "apps"; glyph: String.fromCodePoint(0xF003B); size: 18
                 color: bar.goo ? (gp.mono ? gp.inkContainer : gp.inkPrimary) : (lm.containsMouse ? bar.fg : bar.dim)
                 scale: lm.containsMouse ? 1.12 : 1
-                Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(140); easing.type: Easing.OutBack } }
+                Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(140); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
             }
             Loader {
                 anchors.centerIn: parent
@@ -292,7 +292,7 @@ Window {
                     hot: pl[0]; warm: pl[1]; cool: pl[2]; glowColor: pl[3]
                     running: visible && !Look.lite && (lm.containsMouse || bar.logoMove)
                     scale: lm.containsMouse ? 1.15 : 1
-                    Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160); easing.type: Easing.OutBack } }
+                    Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
                 }
             }
             Loader {
@@ -305,7 +305,7 @@ Window {
                     moonTop: pl[0]; moonBottom: pl[1]; glowColor: pl[3]
                     running: visible && !Look.lite && (lm.containsMouse || bar.logoMove)
                     scale: lm.containsMouse ? 1.15 : 1
-                    Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160); easing.type: Easing.OutBack } }
+                    Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
                 }
             }
             Text {
@@ -323,7 +323,7 @@ Window {
                 font.family: Fonts.icons; font.pixelSize: bar.goo ? 17 : 18
                 color: bar.goo ? (gp.mono ? gp.inkContainer : gp.inkPrimary) : bar.fg
                 scale: lm.containsMouse ? 1.15 : 1
-                Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160); easing.type: Easing.OutBack } }
+                Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
             }
             MouseArea {
                 id: lm; objectName: "launcherMouse"; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -447,7 +447,7 @@ Window {
             anchors.centerIn: parent; width: bar.traySize; height: width
             source: ti.modelData.icon; fillMode: Image.PreserveAspectFit
             scale: tm.containsMouse ? 1.15 : 1
-            Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(140); easing.type: Easing.OutBack } }
+            Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(140); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
         }
         Text {
             visible: pic.status !== Image.Ready; anchors.centerIn: parent
@@ -523,7 +523,7 @@ Window {
                 }
                 Keys.onEscapePressed: trayWin.dismiss()
                 Shadow { anchors.fill: bg; radius: bg.radius; on: Look.shadows && Look.shadowPanels; size: Look.shadowSize * 0.8; strength: Look.shadowStrength }
-                Rectangle { id: bg; anchors.fill: parent; radius: Look.sq ? 0 : 14; color: gp.surface; border.width: 1; border.color: gp.line }
+                Rectangle { id: bg; ShellGlass {} anchors.fill: parent; radius: Look.sq ? 0 : 14; color: gp.surface; border.width: 1; border.color: gp.line }
                 Text {
                     id: empty
                     anchors.centerIn: parent
@@ -690,12 +690,12 @@ Window {
                 anchors.centerIn: parent
                 readonly property bool playing: bar.player !== null
                 width: playing ? 46 : 24; height: bar.barH - 12; radius: Look.sq ? 0 : (height / 2)
-                Behavior on width { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(320); easing.type: Easing.OutBack } }
+                Behavior on width { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(320); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
                 color: playing ? (bar.goo ? gp.primary : Qt.rgba(1, 1, 1, mum.containsMouse ? 0.16 : 0.08))
                                : (mum.containsMouse ? Qt.rgba(1, 1, 1, 0.1) : "transparent")
                 Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(200) } }
                 scale: mum.pressed ? 0.92 : (mum.containsMouse ? 1.05 : 1)
-                Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160); easing.type: Easing.OutBack } }
+                Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
                 readonly property color ic: bar.goo && playing ? gp.inkPrimary : bar.fg
                 Row {
                     anchors.centerIn: parent; spacing: 3
@@ -1003,7 +1003,7 @@ Window {
             readonly property real frac: on && bar.fc.len > 0 ? Math.max(0, Math.min(1, 1 - bar.fcLeft / bar.fc.len)) : 0
             readonly property color tint: brk ? Qt.tint(gp.primary, Qt.rgba(1, 0.75, 0.45, 0.45)) : (bar.goo ? gp.primary : bar.fg)
             width: fr.width + (on ? 14 : 6); height: bar.barH
-            Behavior on width { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(320); easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
+            Behavior on width { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(320); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.2 } }
             // a soft pill while it runs
             Rectangle {
                 anchors.centerIn: parent; width: parent.width; height: Math.min(bar.barH - 8, 28); radius: Look.sq ? 0 : height / 2
@@ -1121,12 +1121,13 @@ Window {
                 y: bar.hug ? 4 : 0
                 visible: width > 0
                 radius: Look.sq ? 0 : height / 2
-                color: !pillBackground ? "transparent" : bar.hug ? body.hpill
+                color: pillGlass.painted || !pillBackground ? "transparent" : bar.hug ? body.hpill
                     : zone.custom && (bar.sty === "flat" || bar.sty === "island" || bar.notch)
                     ? Qt.lighter(bar.bg, 2.7) : bar.bg
                 Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(300) } }
-                border.width: pillBackground ? 1 : 0
+                border.width: !pillGlass.painted && pillBackground ? 1 : 0
                 border.color: bar.line
+                ShellGlass { id: pillGlass; replaceBase: false; fineEdges: true; on: Look.liquid && group.pillBackground && !bar.card && !bar.framed && bar.sty !== "island" && bar.sty !== "flat" }
                 Frame { visible: Look.sq && Look.frameIn > 0 && group.pillBackground && !bar.hug }
 
                 Row {
@@ -1186,13 +1187,14 @@ Window {
             Translate { y: (bar.atBottom ? 8 : -8) * bar.swap },
             Translate {
                 y: !bar.on && !bar.ghostOnly ? (bar.atBottom ? 12 : -12) : (bar.shownBar ? 0 : (bar.atBottom ? 1 : -1) * (bar.barH + bar.gap * 2 + 4))
-                Behavior on y { enabled: Look.motionEnabled; NumberAnimation { id: slideBar; onRunningChanged: Qt.callLater(bar.syncInput); duration: Look.motionDuration(360); easing.type: bar.shownBar ? Easing.OutBack : Easing.InCubic; easing.overshoot: 0.8 } }
+                Behavior on y { enabled: Look.motionEnabled; NumberAnimation { id: slideBar; onRunningChanged: Qt.callLater(bar.syncInput); duration: Look.motionDuration(360); easing.type: bar.shownBar ? (Look.liquid ? Easing.OutCubic : Easing.OutBack) : Easing.InCubic; easing.overshoot: 0.8 } }
             }
         ]
 
         // island / flat / frame / floating single background
         Rectangle {
             id: bodyBg
+            ShellGlass {}
             Frame { }
             anchors.fill: parent
             visible: (bar.sty === "island" || bar.sty === "flat" || bar.framed || bar.card) && bar.barK > 0.01

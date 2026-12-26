@@ -70,10 +70,11 @@ Window {
 
     // ---------------------------------------------------------------- the menu
     // it grows out of the dock's side: from the bottom up over a dock at the bottom, sideways over one on the side
-    readonly property real et: 1 - Math.pow(1 - t, 3)
+    readonly property real et: Look.liquid ? Look.settle(t) : 1 - Math.pow(1 - t, 3)
     readonly property bool fromBottom: !dock || dock.edge === "bottom"
     Rectangle {
         id: menu
+        ShellGlass {}
         Frame { }      // V4.98 Minimal mode
         readonly property real fullH: mcol.implicitHeight + 16
         // just off the dock: above it at the bottom, beside it on a side; along it, where you clicked

@@ -1,0 +1,5 @@
+module LiquidGlass
+GlassSurface 1.0 GlassSurface.qml
+GlassEffect 1.0 GlassEffect.qml
+# PonieShell adapter
+PanelGlass 1.0 PanelGlass.qml

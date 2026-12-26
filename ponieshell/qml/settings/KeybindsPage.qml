@@ -71,7 +71,7 @@ Item {
                 Repeater {
                     model: [[page.keysOf("launcher"), I18n.t("Apps"), "apps"],
                             [page.keysOf("notifications"), I18n.t("Control center"), "tune"],
-                            [page.keysOf("snip"), I18n.t("Capture"), "screenshot"],
+                            [page.keysOf(page.bindings.snip_alt === "Meta+Shift+S" ? "snip_alt" : "snip"), I18n.t("Capture"), "screenshot"],
                             [page.keysOf("snip_full"), I18n.t("Full screen"), "fullscreen"]]
                     delegate: Rectangle {
                         width: (page.width - 48 - 2 * 24 - 36) / 4
@@ -81,7 +81,7 @@ Item {
                         Row {
                             x: 14; y: 12; spacing: 8
                             Icon { name: modelData[2]; glyph: ""; size: 18; color: M3.inkPrimaryC; anchors.verticalCenter: parent.verticalCenter }
-                            T { text: modelData[1]; font.pixelSize: 13; font.weight: Font.DemiBold; color: M3.inkPrimaryC; anchors.verticalCenter: parent.verticalCenter }
+                            T { width: Math.max(1, parent.parent.width - 48); elide: Text.ElideRight; text: modelData[1]; font.pixelSize: 13; font.weight: Font.DemiBold; color: M3.inkPrimaryC; anchors.verticalCenter: parent.verticalCenter }
                         }
                         Caps {
                             x: 14; y: 44; keys: modelData[0]
@@ -189,7 +189,7 @@ Item {
             readonly property bool plain: !mods.Win && !mods.Ctrl && !mods.Alt && !/^(F\d+|Print)$/.test(key)
             readonly property string clash: page.editing && key && !plain && page.bindings
                 ? SettingsBackend.shortcutConflict(page.editing.key, shortcut) : ""
-            readonly property bool replacesSnipping: page.editing?.key === "snip" && shortcut === "Meta+Shift+S"
+            readonly property bool replacesSnipping: ["snip", "snip_alt"].includes(page.editing?.key) && shortcut === "Meta+Shift+S"
             width: Math.min(560, parent.width - 48)
             height: col.implicitHeight + 48
             anchors.centerIn: parent

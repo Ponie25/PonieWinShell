@@ -27,8 +27,17 @@ Item {
     onWavyChanged: cv.requestPaint()
     onColorChanged: cv.requestPaint()
     onWidthChanged: cv.requestPaint()
+    GlassRail {
+        anchors.fill: parent
+        visible: Look.liquid
+        position: Math.max(0, Math.min(1, wl.shown))
+        ink: wl.color
+        track: wl.track
+        engaged: wl.handle && wl.seekable && (drag.pressed || drag.containsMouse)
+    }
     Canvas {
         id: cv
+        visible: !Look.liquid
         anchors.fill: parent
         renderStrategy: Canvas.Cooperative
         onPaint: {

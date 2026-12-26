@@ -21,7 +21,7 @@ Window {
     // the pointer is on the menu's card: the dock waits to slide away while that is true
     property bool overPanel: false
     Behavior on t { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(am.open ? 560 : 200); easing.type: Easing.Linear } }
-    readonly property real et: 1 - Math.pow(1 - t, 4)
+    readonly property real et: Look.liquid ? Look.settle(t) : 1 - Math.pow(1 - t, 4)
     onOpenChanged: { t = open ? 1 : 0; if (open) { search.text = ""; search.forceActiveFocus() } }
     function stg(i) { return 1 - Math.pow(1 - Math.max(0, Math.min(1, (t - 0.1 - Math.min(i, 20) * 0.02) / 0.5)), 4) }
 
@@ -64,6 +64,7 @@ Window {
         transformOrigin: panel.transformOrigin; on: Look.shadows && Look.shadowPanels }
     Rectangle {
         id: panel
+        ShellGlass { materialRole: "menu" }
         Frame { }      // V4.98 Minimal mode
         width: Math.min(Screen.width - 40, 640)
         height: Math.min(Screen.height - 140, 560)

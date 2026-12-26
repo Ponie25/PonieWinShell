@@ -8,7 +8,8 @@ Column {
     id: mixer
     enabled: AudioBackend.hasOutput
     required property var pal
-    spacing: 5
+    property bool glassCards: false
+    spacing: glassCards ? 11 : 5
     component Divider: Rectangle {
         width: mixer.width
         height: 1
@@ -38,8 +39,9 @@ Column {
             name: button.symbol; glyph: button.glyph; color: button.ink; size: 16
         }
     }
-    Divider { visible: Player.has }
+    Divider { visible: !mixer.glassCards && Player.has }
     Item {
+        visible: !mixer.glassCards
         width: mixer.width; height: 32
         Heading {
             id: outputLabel
@@ -80,22 +82,38 @@ Column {
         readonly property real level: nodes.length ? nodes.reduce((level, n) =>
             Math.max(level, Vol.ui(mixer.levels[n.id]?.volume ?? 0)), 0) : Vol.level
         readonly property bool muted: nodes.length ? nodes.every(n => mixer.levels[n.id]?.muted) : Vol.muted
-        implicitHeight: label ? 38 : 30
+        readonly property bool master: nodes.length === 0
+        readonly property bool card: mixer.glassCards
+        readonly property bool stacked: card || (Look.liquid && label !== "" && width < 300)
+        implicitHeight: card ? (master ? 98 : 84) : stacked ? 58 : label ? 38 : 30
+        Rectangle {
+            visible: line.card
+            anchors.fill: parent; radius: 26
+            color: glass.painted ? "transparent" : mixer.pal.surface
+            ControlGlass { id: glass; colors: mixer.pal; visible: line.card }
+        }
 
         Item {
             id: identity
             anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
-            width: line.label ? Math.min(line.width * 0.37, 156) : 0
-            height: parent.height
-            visible: line.label !== ""
+            anchors.verticalCenterOffset: line.card ? -13 : line.stacked ? -15 : 0
+            anchors.leftMargin: line.card ? 15 : 0
+            width: line.card ? Math.max(0, percent.x - x - 4) : line.stacked ? line.width : line.label ? Math.min(line.width * 0.37, 156) : 0
+            height: line.stacked ? 28 : parent.height
+            visible: line.card || line.label !== ""
             Item {
                 id: appBadge
                 anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
-                width: 23; height: 23
+                width: line.card ? (line.master ? 36 : 30) : 23; height: width
+                Rectangle {
+                    anchors.fill: parent; radius: width / 2
+                    visible: line.card && !artwork.visible
+                    color: line.master ? Look.systemBlue : mixer.pal.track
+                }
                 Image {
                     id: artwork
                     anchors.centerIn: parent
-                    width: 17; height: 17
+                    width: line.card ? 23 : 17; height: width
                     asynchronous: true
                     fillMode: Image.PreserveAspectFit
                     source: line.appIcon
@@ -103,22 +121,27 @@ Column {
                 }
                 MIcon {
                     anchors.centerIn: parent; visible: !artwork.visible
-                    name: "graphic_eq"; glyph: "󰑐"; size: 15; color: mixer.pal.dim
+                    name: line.master ? "speaker" : "graphic_eq"; glyph: "󰑐"
+                    size: line.card ? 19 : 15; color: line.master ? "white" : mixer.pal.dim
                 }
             }
             Text {
-                anchors.left: appBadge.right; anchors.leftMargin: 6
+                anchors.left: appBadge.right; anchors.leftMargin: line.card ? 10 : 6
                 anchors.right: parent.right; anchors.rightMargin: 6
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
-                text: line.label; color: mixer.pal.fg
-                font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium
+                text: line.master ? (AudioBackend.hasOutput ? Tr.t("Output") : Tr.t("No audio output")) : line.label; color: mixer.pal.fg
+                font.family: Fonts.main; font.pixelSize: line.card ? (line.master ? 16 : 14) : 12
+                font.weight: line.card ? Font.DemiBold : Font.Medium
             }
         }
         MixerButton {
             id: muteButton
-            anchors.left: identity.right; anchors.verticalCenter: parent.verticalCenter
-            width: 26; height: 30
+            anchors.left: line.card ? undefined : line.stacked ? parent.left : identity.right
+            anchors.right: line.card ? parent.right : undefined; anchors.rightMargin: line.card ? 12 : 0
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: line.card ? -13 : line.stacked ? 14 : 0
+            width: line.card ? 32 : 26; height: 30
             text: line.muted ? Tr.t("Unmute") : Tr.t("Mute")
             symbol: line.muted ? "volume_off" : "volume_up"
             glyph: line.muted ? "󰖁" : "󰕾"
@@ -133,9 +156,10 @@ Column {
         }
         Basic.Slider {
             id: slider
-            anchors.left: muteButton.right; anchors.leftMargin: 7
-            anchors.right: percent.left; anchors.rightMargin: 9
-            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: line.card ? parent.left : muteButton.right; anchors.leftMargin: line.card ? 18 : 7
+            anchors.right: line.card ? parent.right : percent.left; anchors.rightMargin: line.card ? 18 : 9
+            anchors.verticalCenter: line.card ? parent.verticalCenter : muteButton.verticalCenter
+            anchors.verticalCenterOffset: line.card ? (line.master ? 22 : 17) : 0
             height: 30
             padding: 0
             wheelEnabled: false
@@ -145,7 +169,18 @@ Column {
                 if (!line.nodes.length) Vol.set(null, value)
                 for (const node of line.nodes) AudioBackend.volumeApp(node.id, Vol.pw(value))
             }
+            hoverEnabled: true
+            GlassRail {
+                visible: Look.liquid
+                anchors.fill: parent
+                position: slider.visualPosition
+                engaged: slider.hovered || slider.pressed || slider.visualFocus
+                ink: mixer.pal.fg
+                track: mixer.pal.track
+                muted: !!line.muted
+            }
             background: Rectangle {
+                visible: !Look.liquid
                 x: slider.leftPadding; y: slider.height / 2 - height / 2
                 width: slider.availableWidth; height: 3 * Look.sliderThick
                 radius: Look.sq ? 0 : height / 2
@@ -156,6 +191,7 @@ Column {
                 }
             }
             handle: Rectangle {
+                visible: !Look.liquid
                 x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
                 y: slider.height / 2 - height / 2
                 width: slider.visualFocus || slider.pressed ? 10 : 7; height: width
@@ -165,18 +201,30 @@ Column {
         }
         Text {
             id: percent
-            anchors.right: parent.right
+            anchors.right: line.card ? muteButton.left : parent.right
             anchors.rightMargin: 5
-            anchors.verticalCenter: slider.verticalCenter
+            anchors.verticalCenter: line.card ? identity.verticalCenter : slider.verticalCenter
             width: 36; horizontalAlignment: Text.AlignRight
             text: Math.round(slider.value * 100) + "%"; color: mixer.pal.dim
-            font.family: Fonts.numbers; font.pixelSize: 11
+            font.family: Fonts.numbers; font.pixelSize: line.card ? 12 : 11
         }
     }
     VolumeLine { width: mixer.width; nodes: [] }
-    Divider {}
-    Heading { topPadding: 3; text: Tr.t("Apps") }
-    Caption { visible: mixer.apps.length === 0; width: mixer.width; text: Tr.t("No apps playing audio") }
+    Divider { visible: !mixer.glassCards }
+    Heading { visible: !mixer.glassCards; topPadding: 3; text: Tr.t("Apps") }
+    Rectangle {
+        visible: mixer.apps.length === 0
+        width: mixer.width; height: mixer.glassCards ? Math.max(84, hint.implicitHeight + 24) : hint.implicitHeight
+        radius: 26
+        color: !mixer.glassCards || emptyGlass.painted ? "transparent" : mixer.pal.surface
+        ControlGlass { id: emptyGlass; colors: mixer.pal; visible: mixer.glassCards }
+        Caption {
+            id: hint
+            anchors.centerIn: parent; width: mixer.width - (mixer.glassCards ? 32 : 0)
+            horizontalAlignment: mixer.glassCards ? Text.AlignHCenter : Text.AlignLeft
+            text: Tr.t("No apps playing audio")
+        }
+    }
     Repeater {
         model: mixer.apps
         delegate: VolumeLine {

@@ -1,4 +1,5 @@
 import QtQuick
+import LiquidGlass
 
 // Settings > Notifications: who shows them, and how the pop-ups and the control center look: where they appear,
 // how long they stay, the theme, text size, corners, transparency and blur. A live sample on top shows it all.
@@ -40,43 +41,61 @@ Item {
         }
         return {
             surface: s,
-            fg: light ? "#16171a" : "#ECEDEE", dim: light ? "#5a5e66" : "#A9ADB2",
+            fg: light ? "#13151A" : "#FAFBFF", dim: light ? "#414650" : "#D7DBE2",
             primary: light ? Qt.hsla(hue, sat, 0.36, 1) : Qt.hsla(hue, sat, 0.78, 1),
             container: light ? Qt.hsla(hue, sat * 0.5, 0.86, 1) : Qt.hsla(hue, sat * (k === "tinted" ? 0.55 : 0.35), 0.25, 1),
             inkContainer: light ? Qt.hsla(hue, sat, 0.2, 1) : Qt.hsla(hue, sat * 0.6, 0.88, 1),
             line: light ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.06)
         }
     }
-    readonly property var cur: pal(v("colors", "shell"), v("popup_opacity", 0.85))
+    readonly property real requested: v("popup_opacity", 0.94)
+    readonly property real effective: M3.liquid && M3.reduceGlass ? 1 : requested
+    readonly property var cur: pal(v("colors", "shell"), effective)
 
     // a sample pop-up in the chosen look
     component Sample: Rectangle {
         id: sp
         property var p: page.cur
         property bool small: false
+        readonly property bool glass: !small && M3.liquid
         radius: M3.sq ? 0 : (page.v("radius", 22) + 4)
-        color: p.surface
+        color: sampleGlass.painted ? "transparent" : p.surface
         border.width: 1; border.color: p.line
+        PanelGlass {
+            id: sampleGlass
+            on: sp.glass
+            dark: page.v("colors", "shell") !== "white"
+            wallpaper: M3.glassWall
+            reduce: M3.reduceGlass
+            opacity: page.effective
+        }
         Item {
-            x: 14; y: 14; width: sp.small ? 32 : 42; height: width
-            Blob { anchors.fill: parent; kind: Prefs.accentShape; color: sp.p.container }
-            Icon { anchors.centerIn: parent; name: "notifications"; glyph: ""; size: sp.small ? 15 : 19; filled: true; color: sp.p.inkContainer }
+            x: 14; y: 14; width: sp.small ? 32 : sp.glass ? 40 : 42; height: width
+            Rectangle { visible: sp.glass; anchors.fill: parent; radius: width / 4; color: sp.p.line }
+            Blob { visible: !sp.glass; anchors.fill: parent; kind: Prefs.accentShape; color: sp.p.container }
+            Icon { anchors.centerIn: parent; name: "notifications"; glyph: ""; size: sp.small ? 15 : 19; filled: true; color: sp.glass ? sp.p.fg : sp.p.inkContainer }
         }
         Column {
-            x: sp.small ? 56 : 68; y: 13; width: parent.width - x - 14
+            x: sp.small ? 56 : 68; y: 13; width: parent.width - x - (sp.glass ? 44 : 14)
             spacing: 2
-            T { scaled: false; text: I18n.t("Messages  ·  now"); font.pixelSize: sp.small ? 9 : 11; color: sp.p.dim }
-            T { scaled: false; width: parent.width; elide: Text.ElideRight; text: I18n.t("Example text"); font.pixelSize: sp.small ? 11 : page.v("font_size", 13) + 1; font.weight: Font.DemiBold; color: sp.p.fg }
-            T { scaled: false; width: parent.width; elide: Text.ElideRight; visible: !sp.small; text: I18n.t("Did you see the new notifications?"); font.pixelSize: page.v("font_size", 13) - 1; color: sp.p.dim }
+            T { scaled: false; text: I18n.t("Messages  ·  now"); font.pixelSize: sp.small ? 9 : Math.max(11, page.v("font_size", 14) - 2); color: sp.glass ? sp.p.fg : sp.p.dim }
+            T { scaled: false; width: parent.width; elide: Text.ElideRight; text: I18n.t("Example text"); font.pixelSize: sp.small ? 11 : page.v("font_size", 14) + 1; font.weight: Font.DemiBold; color: sp.p.fg }
+            T { scaled: false; width: parent.width; elide: Text.ElideRight; visible: !sp.small; text: I18n.t("Did you see the new notifications?"); font.pixelSize: page.v("font_size", 14); color: sp.p.fg }
             Row {
-                visible: !sp.small; spacing: 6; topPadding: 6
+                visible: !sp.small && !sp.glass; spacing: 6; topPadding: 6
                 Rectangle { width: r1.implicitWidth + 22; height: 28; radius: M3.sq ? 0 : (14); color: sp.p.container
                     T { id: r1; scaled: false; anchors.centerIn: parent; text: I18n.t("Reply"); font.pixelSize: 11; color: sp.p.inkContainer } }
                 Rectangle { width: r2.implicitWidth + 22; height: 28; radius: M3.sq ? 0 : (14); color: sp.p.container
                     T { id: r2; scaled: false; anchors.centerIn: parent; text: I18n.t("Mark as read"); font.pixelSize: 11; color: sp.p.inkContainer } }
             }
         }
-        Rectangle { visible: !sp.small; anchors.bottom: parent.bottom; anchors.bottomMargin: 6; x: 18; width: (parent.width - 36) * 0.6; height: 3; radius: M3.sq ? 0 : (2)
+        Rectangle {
+            visible: sp.glass
+            anchors.right: parent.right; anchors.rightMargin: 12; y: 12
+            width: 28; height: width; radius: width / 2; color: sp.p.line
+            Icon { anchors.centerIn: parent; name: "close"; glyph: ""; size: 16; color: sp.p.fg }
+        }
+        Rectangle { visible: !sp.small; anchors.bottom: parent.bottom; anchors.bottomMargin: 6; x: 18; width: (parent.width - 36) * 0.6; height: sp.glass ? 1 : 3; radius: M3.sq ? 0 : (2)
             color: Qt.rgba(sp.p.primary.r, sp.p.primary.g, sp.p.primary.b, 0.55) }
     }
 
@@ -94,8 +113,8 @@ Item {
             gradient: Gradient { GradientStop { position: 0; color: M3.stageTop } GradientStop { position: 1; color: M3.stageBottom } }
             Rectangle { x: 16; y: 10; width: parent.width - 32; height: 18; radius: M3.sq ? 0 : (9); color: Qt.rgba(0, 0, 0, 0.35) }
             Sample {
-                width: Math.min(stage.width - 40, page.v("popup_width", 380) * 0.95)
-                height: 112
+                width: Math.min(stage.width - 40, page.v("popup_width", 360))
+                height: M3.liquid ? 54 + page.v("font_size", 14) * 3 : Math.max(116, 80 + page.v("font_size", 14) * 3)
                 x: page.v("pos_x", "right") === "left" ? 20 : (page.v("pos_x", "right") === "center" ? (stage.width - width) / 2 : stage.width - width - 20)
                 y: page.v("pos_y", "top") === "top" ? 40 : stage.height - height - 16
                 Behavior on x { NumberAnimation { duration: M3.d(480); easing.type: Easing.BezierSpline; easing.bezierCurve: [0.2, 0, 0, 1, 1, 1] } }
@@ -103,13 +122,29 @@ Item {
                 Behavior on width { NumberAnimation { duration: M3.d(360); easing.type: Easing.BezierSpline; easing.bezierCurve: [0.2, 0, 0, 1, 1, 1] } }
             }
         }
-        Row {
+        Flow {
+            width: parent.width
+            visible: inShell
             spacing: 10
-            Btn { visible: inShell; sym: "right_panel_open"; text: I18n.t("Open control center"); onClicked: ShellConfig.runAction("notifications") }
+            Btn {
+                objectName: "testNotification"
+                primary: true
+                sym: "send"
+                text: I18n.t("Send a test")
+                onClicked: page.ctl.sendTest()
+            }
+            Btn { sym: "right_panel_open"; text: I18n.t("Open control center"); onClicked: ShellConfig.runAction("notifications") }
         }
 
         // ---------- pop-ups ----------
         SectionTitle { text: I18n.t("Pop-ups"); sub: I18n.t("Where they appear and how long they stay. Pointing at one keeps it.") }
+        ToggleRow {
+            label: I18n.t("Silence Windows banners")
+            desc: I18n.t("Use Windows Do not disturb. Keep priority alerts.")
+            checked: page.v("quiet_windows", true)
+            dflt: true
+            onToggled: v => page.setv("quiet_windows", v)
+        }
         SegRow {
             label: I18n.t("Side"); desc: I18n.t("Of the screen")
             options: [{ label: I18n.t("Left"), value: "left" }, { label: I18n.t("Middle"), value: "center" }, { label: I18n.t("Right"), value: "right" }]
@@ -125,7 +160,7 @@ Item {
         SliderRow {
             label: I18n.t("Width"); desc: I18n.t("How wide a pop-up is")
             from: 300; to: 520; step: 10; unit: " px"
-            dflt: 380; value: page.v("popup_width", 380)
+            dflt: 360; value: page.v("popup_width", 360)
             onCommitted: function(x) { page.setv("popup_width", Math.round(x)) }
         }
         SliderRow {
@@ -137,6 +172,11 @@ Item {
 
         // ---------- the look ----------
         SectionTitle { text: I18n.t("Theme"); sub: I18n.t("For the pop-ups and the control center.") }
+        Btn {
+            sym: "auto_awesome"
+            text: M3.glassChosen ? "Liquid Glass  ·  " + I18n.t("Themes") : I18n.t("Shell themes")
+            onClicked: page.ctl.navigate("themes")
+        }
         Grid {
             id: tgrid
             width: parent.width
@@ -170,7 +210,7 @@ Item {
         SliderRow {
             label: I18n.t("Text size"); desc: I18n.t("Of the pop-ups and the notifications in the control center")
             from: 10; to: 18; step: 1; unit: " px"
-            dflt: 13; value: page.v("font_size", 13)
+            dflt: 14; value: page.v("font_size", 14)
             onCommitted: function(x) { page.setv("font_size", Math.round(x)) }
         }
         SliderRow {
@@ -184,15 +224,23 @@ Item {
         SectionTitle { text: I18n.t("Transparency") }
         SliderRow {
             label: I18n.t("Pop-ups"); desc: I18n.t("Lower is more see-through")
-            from: 0.3; to: 1; step: 0.02; decimals: 2
-            dflt: 0.85; value: page.v("popup_opacity", 0.85)
+            from: 0.84; to: 1; step: 0.02; decimals: 2
+            dflt: 0.94; value: page.v("popup_opacity", 0.94)
             onCommitted: function(x) { page.setv("popup_opacity", x.toFixed(2)) }
         }
         SliderRow {
-            label: I18n.t("Control center"); desc: I18n.t("Lower is more see-through")
-            from: 0.3; to: 1; step: 0.02; decimals: 2
-            dflt: 0.8; value: page.v("opacity", 0.8)
+            label: I18n.t(M3.glassChosen ? "History and audio panels" : "Control center")
+            desc: I18n.t("Lower is more see-through")
+            from: 0.84; to: 1; step: 0.02; decimals: 2
+            dflt: 0.90; value: page.v("opacity", 0.90)
             onCommitted: function(x) { page.setv("opacity", x.toFixed(2)) }
+        }
+
+        Btn {
+            visible: M3.glassChosen
+            sym: "tune"
+            text: I18n.t("Control center") + " · " + I18n.t("Glass opacity")
+            onClicked: page.ctl.navigate("themes")
         }
 
         // ---------- the sound (V5.02: here too, with its volume) ----------

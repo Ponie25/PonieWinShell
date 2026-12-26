@@ -271,6 +271,9 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "notificationSound"]
         fn notification_sound(self: Pin<&mut Config>, app: &QString, replaced: bool);
+        #[qsignal]
+        #[cxx_name = "testNotificationRequested"]
+        fn test_notification_requested(self: Pin<&mut Config>, title: QString, body: QString);
         #[qinvokable]
         #[cxx_name = "previewNotification"]
         fn preview_notification(self: Pin<&mut Config>, name: &QString, volume: i32);

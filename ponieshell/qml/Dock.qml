@@ -404,6 +404,7 @@ Item {
 
         Rectangle {
             id: panel
+            ShellGlass { on: Look.liquid && !panel.bare; materialRole: "dock"; textPanel: false }
             Frame { }      // V4.98 Minimal mode
             HoverHandler {
                 id: panelHover
@@ -446,7 +447,7 @@ Item {
 
             // V4.94: the dock is a row in the order you set (Edit mode > Dock > Modules): the pin, your apps, the song,
             // the modules and the all-apps button. Existing parts slide to make room for a part that appears.
-            Transition { id: slideT; enabled: Look.motionEnabled; NumberAnimation { properties: "x,y"; duration: Look.motionDuration(420); easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
+            Transition { id: slideT; enabled: Look.motionEnabled; NumberAnimation { properties: "x,y"; duration: Look.motionDuration(420); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.05 } }
             Grid {
                 id: list
                 // A hidden Qt window doesn't polish its grids. Resolve the
@@ -493,6 +494,7 @@ Item {
                         color: dock.groupBackground ? dock.groupFill : "transparent"
                         border.width: dock.groupBackground ? 1 : 0
                         border.color: dock.barLine
+                        ShellGlass { on: Look.liquid && dock.groupBackground; materialRole: "dock"; textPanel: false }
                         Frame { visible: dock.groupBackground && Look.sq && Look.frameIn > 0 }
                         Grid {
                             id: pillRow
@@ -557,6 +559,7 @@ Item {
                     width: mediaG.width + (pill ? 20 : 0)
                     height: mediaG.height + (pill ? 16 : 0)
                     radius: Look.sq ? 0 : (Math.min(width, height) / 2)
+                    ShellGlass { on: Look.liquid && parent.pill && !dock.grouped; materialRole: "dock"; textPanel: false }
                     color: pill ? pal.surface : "transparent"
                     border.width: pill && !dock.grouped ? 1 : 0; border.color: pal.line
                 Grid {

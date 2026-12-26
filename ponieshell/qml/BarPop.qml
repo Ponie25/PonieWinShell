@@ -41,7 +41,8 @@ Item {
             return
         }
         tAnim.duration = Look.motionDuration(open ? (Look.lite ? 260 : 560) : (Look.lite ? 150 : 260))
-        tAnim.easing.type = open ? Easing.OutBack : Easing.InCubic
+        tAnim.easing.type = Look.liquid && open ? Easing.BezierSpline : open ? Easing.OutBack : Easing.InCubic
+        if (Look.liquid && open) tAnim.easing.bezierCurve = Look.smooth
         tAnim.start()
     }
     NumberAnimation { id: tAnim; target: bp; property: "t"; easing.overshoot: 0.9 }
@@ -94,7 +95,7 @@ Item {
         opacity: Math.min(1, bp.t * 3)
         clip: true
         Shadow { anchors.fill: bg; radius: Look.sq ? 0 : (bg.radius); on: Look.shadows && Look.shadowPanels; size: Look.shadowSize * 0.8; strength: Look.shadowStrength * bp.k1 }
-        Rectangle { id: bg; anchors.fill: parent; radius: Look.sq ? 0 : (Math.min(height / 2, 24 + (1 - bp.k1) * 30)); color: bp.pal ? bp.pal.surface : "#141414"; border.width: 1; border.color: bp.pal ? bp.pal.line : Qt.rgba(1, 1, 1, 0.06) }
+        Rectangle { id: bg; ShellGlass { materialRole: "menu" } anchors.fill: parent; radius: Look.sq ? 0 : (Math.min(height / 2, 24 + (1 - bp.k1) * 30)); color: bp.pal ? bp.pal.surface : "#141414"; border.width: 1; border.color: bp.pal ? bp.pal.line : Qt.rgba(1, 1, 1, 0.06) }
         MouseArea { anchors.fill: parent }        // clicks inside do not fall through to the desktop
         // the content stays where it belongs while the shape opens over it
         Item {

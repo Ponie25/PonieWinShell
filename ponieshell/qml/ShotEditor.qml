@@ -275,6 +275,7 @@ Window {
     }
     Rectangle {
         id: bar
+        ShellGlass {}
         Frame { }
         anchors.horizontalCenter: parent.horizontalCenter
         y: 24 - (1 - ed.t) * 30

@@ -1,4 +1,5 @@
 import QtQuick
+import LiquidGlass
 
 Window {
     id: win
@@ -22,6 +23,20 @@ Window {
     readonly property bool flat: (ShellConfig.effectsConfig.lite && !ShellConfig.effectsConfig.keep_blur) || M3.minSolid
     readonly property bool noBlur: true
     readonly property bool stars: ShellConfig.settingsAppConfig.stars !== false
+    function sendTest() {
+        if (ShellConfig.ccConfig.engine !== "shell") {
+            win.status = I18n.t("Enable PonieShell notifications to send a test.")
+            return
+        }
+        if (ShellConfig.ccConfig.dnd || (ShellConfig.gaming && ShellConfig.effectsConfig.dnd)) {
+            win.status = I18n.t("Turn off Do Not Disturb to send a test.")
+            return
+        }
+        win.status = ""
+        ShellConfig.testNotificationRequested(I18n.t("Hello from PonieShell"),
+            I18n.t("This is how your notifications look. Change them in Settings > Notifications."))
+    }
+
     function setStars(on) { Prefs.save("stars", on) }
     function setAnim(k, v) { SettingsBackend.save("hypr", k, JSON.stringify(v)) }
     function setAnimStyle(v) { setAnim("style", v) }
@@ -31,8 +46,8 @@ Window {
         target: SettingsBackend
         function onFailed(message) { win.status = message }
     }
-    readonly property var aliases: ({cursor: "cursors", niri: "komorebi", window_rules: "rules", record: "recorder", barlayout: "bar_layout", styles: "bar_styles", rofi: "launcher", notifs: "notifications", sound: "sounds", language: "languages", appearance: "colors", shortcuts: "keybinds", update_center: "update"})
-    readonly property var supported: Object.assign(typeof SettingsBackend.applyCursor === "function" ? {cursors:9} : {}, typeof SettingsBackend.saveTool === "function" ? {komorebi:4, rules:36, gaming:16, recorder:5} : {}, typeof SettingsBackend.sampleCare === "function" ? {"care": 41, "update": 35} : {}, {"home": 0, "wallpaper": 18, "about": 17, "profiles": 43, "widgets": 12, "vibe": 42, "dock": 14, "sounds": 1, "bar": 2, "bar_layout": 3, "island": 6, "launcher": 7, "notifications": 10, "fonts": 19, "motion": 20, "colors": 21, "components": 22, "shapes": 24, "region": 26, "look_feel": 29, "bar_styles": 45, "windows": 25, "languages": 31, "keybinds": 30})
+    readonly property var aliases: ({cursor: "cursors", niri: "komorebi", window_rules: "rules", record: "recorder", barlayout: "bar_layout", styles: "bar_styles", rofi: "launcher", notifs: "notifications", sound: "sounds", language: "languages", appearance: "themes", theme: "themes", liquid_glass: "themes", shortcuts: "keybinds", update_center: "update"})
+    readonly property var supported: Object.assign(typeof SettingsBackend.applyCursor === "function" ? {cursors:9} : {}, typeof SettingsBackend.saveTool === "function" ? {komorebi:4, rules:36, gaming:16, recorder:5} : {}, typeof SettingsBackend.sampleCare === "function" ? {"care": 41, "update": 35} : {}, {"home": 0, "wallpaper": 18, "about": 17, "profiles": 43, "widgets": 12, "vibe": 42, "dock": 14, "sounds": 1, "bar": 2, "bar_layout": 3, "island": 6, "launcher": 7, "notifications": 10, "fonts": 19, "motion": 20, "themes": 34, "colors": 21, "components": 22, "shapes": 24, "region": 26, "look_feel": 29, "bar_styles": 45, "windows": 25, "languages": 31, "keybinds": 30})
     function pageIndex(key) {
         const k = key.replace(/-/g, "_")
         const n = supported[aliases[k] ?? k] ?? Number(k)
@@ -260,7 +275,7 @@ Window {
         { page: 0 },
         { sep: true },
         { group: "wall", name: "Wallpaper", icon: "\uf03e", sym: "wallpaper", pages: [18], caption: I18n.t("Wallpaper and the colors it gives") },
-        { group: "look", name: "Appearance", icon: "\udb80\udfd8", sym: "palette", pages: [39, 40, 42, 34, 8, 21, 19, 24, 22, 9, 14], caption: I18n.t("Colors, fonts, shapes and components") },
+        { group: "look", name: "Appearance", icon: "\udb80\udfd8", sym: "palette", pages: [39, 40, 34, 42, 8, 21, 19, 24, 22, 9, 14], caption: I18n.t("Colors, fonts, shapes and components") },
         { group: "motion", name: "Motion", icon: "\uf1e6", sym: "animation", pages: [20], caption: I18n.t("How windows and Settings move") },
         { group: "desk", name: "Desktop", icon: "\uf108", sym: "desktop_windows", pages: [29, 33, 12, 25, 36, 4, 11], caption: I18n.t("Look & feel, widgets and windows") },
         { group: "bar", name: "Bar & launcher", icon: "\uf0c9", sym: "toolbar", pages: [2, 45, 3, 6, 7], caption: I18n.t("The bar, its styles, the dynamic island and the launcher") },
@@ -375,8 +390,8 @@ Window {
         anchors.fill: parent
         // solid while blur and transparency are off (Settings > Services, or gaming mode); the stars stay
         // see-through enough that the blur behind it shows (Hyprland: its window blur; niri: a window rule)
-        color: win.flat ? M3.surface : M3.alpha(M3.surface, win.noBlur ? 0.96 : 0.8)
-        Behavior on color { ColorAnimation { duration: 300 } }
+        color: sheet.painted ? "transparent" : win.flat ? M3.surface : M3.alpha(M3.surface, win.noBlur ? 0.96 : 0.8)
+        Behavior on color { enabled: !M3.liquid; ColorAnimation { duration: 300 } }
         focus: true
         DragHandler {
             target: null
@@ -384,14 +399,24 @@ Window {
         }
         Keys.onEscapePressed: win.closeNow()
         // opening: fades in and settles from a touch smaller (Material 3 emphasized-decelerate)
-        NumberAnimation on opacity { from: 0; to: 1; duration: 320; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1] }
-        NumberAnimation on scale { from: 0.965; to: 1; duration: 560; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1] }
+        NumberAnimation on opacity { from: 0; to: 1; duration: Prefs.animate ? 320 : 0; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.liquid ? M3.smooth : [0.05, 0.7, 0.1, 1, 1, 1] }
+        NumberAnimation on scale { from: 0.965; to: 1; duration: !Prefs.animate ? 0 : M3.liquid ? M3.d(500) : 560; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.liquid ? M3.smooth : [0.05, 0.7, 0.1, 1, 1, 1] }
 
+        radius: M3.liquid ? M3.rXL : 0
+        PanelGlass {
+            id: sheet
+            nativeBlur: true
+            opacity: M3.glassOpacity
+            materialRole: "sheet"
+            on: M3.liquid
+            wallpaper: M3.glassWall
+            reduce: M3.reduceGlass
+        }
         // falling stars over the whole window, behind everything (they stay put while the pages change)
         StarField {
             anchors.fill: parent
             count: 20
-            readonly property bool on: win.stars
+            readonly property bool on: win.stars && !M3.liquid
             running: Prefs.animate && win.visible && on
             opacity: on ? (win.page === 0 ? 1 : 0.55) : 0
             visible: opacity > 0.01
@@ -417,9 +442,9 @@ Window {
             width: parent.width - x - 14
             height: parent.height - y - 14
             radius: M3.sq ? 0 : (Math.round(30 * M3.shapeK))
-            color: win.flat ? M3.surfaceLow : M3.alpha(M3.surfaceLow, win.noBlur ? 0.97 : 0.82)
+            color: M3.liquid ? M3.alpha(M3.surfaceLow, 0.55) : win.flat ? M3.surfaceLow : M3.alpha(M3.surfaceLow, win.noBlur ? 0.97 : 0.82)
             border.width: 1
-            border.color: M3.alpha(M3.outlineVariant, 0.55)
+            border.color: M3.liquid ? M3.alpha(M3.ink, 0.12) : M3.alpha(M3.outlineVariant, 0.55)
         }
 
         // you: your picture (click: Home, right click: change it)
@@ -754,6 +779,7 @@ Window {
             PageSlot { nav: win; idx: 42; cur: win.page; page: "VibePage.qml" }
             PageSlot { nav: win; idx: 19; cur: win.page; page: "FontsPage.qml" }
             PageSlot { nav: win; idx: 20; cur: win.page; page: "MotionPage.qml" }
+            PageSlot { nav: win; idx: 34; cur: win.page; page: "ThemesPage.qml" }
             PageSlot { nav: win; idx: 21; cur: win.page; page: "ColorsPage.qml" }
             PageSlot { nav: win; idx: 22; cur: win.page; page: "ComponentsPage.qml" }
             PageSlot { nav: win; idx: 24; cur: win.page; page: "ShapesPage.qml" }

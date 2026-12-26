@@ -54,7 +54,8 @@ Item {
         bottomRightRadius: M3.sq ? 0 : (bottomLeftRadius)
         Behavior on topLeftRadius { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         Behavior on bottomLeftRadius { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-        color: hov.hovered ? M3.surfaceHigh : M3.surfaceC
+        color: M3.liquid ? M3.alpha(M3.ink, hov.hovered ? 0.12 : 0.06)
+                         : hov.hovered ? M3.surfaceHigh : M3.surfaceC
         Behavior on color { ColorAnimation { duration: 160 } }
         HoverHandler { id: hov }
 

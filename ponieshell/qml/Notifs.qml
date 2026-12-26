@@ -20,6 +20,11 @@ Item {
             if (nfy.watch) nfy.arrive({ appName: "PonieShell", summary: Tr.t(title),
                                        body: body, created: Date.now(), urgency: 1 })
         }
+        function onTestNotificationRequested(title, body) {
+            // A local preview has no Windows notification ID or history entry.
+            if (nfy.watch) nfy.arrive({ appName: "PonieShell", summary: title,
+                                       body: body, created: Date.now(), urgency: 1 })
+        }
         function onUpdateAvailable(version) {
             if (nfy.dnd) return
             const p = nfy.pops.slice()
@@ -46,8 +51,8 @@ Item {
     readonly property var ns: ConfigBackend.notifyConfig
     function v(k, d) { return ns[k] !== undefined ? ns[k] : d }
     readonly property string theme: v("colors", "shell")
-    readonly property real popupAlpha: v("popup_opacity", 0.85)
-    readonly property real ccAlpha: v("opacity", 0.8)
+    readonly property real popupAlpha: v("popup_opacity", 0.94)
+    readonly property real ccAlpha: v("opacity", 0.90)
     readonly property bool popupBlur: v("blur_popups", true) !== false
     readonly property bool ccBlur: v("blur", true) !== false
     readonly property string posX: v("pos_x", "right")
@@ -56,7 +61,7 @@ Item {
     readonly property int timeout: v("timeout", 6)
     readonly property bool sticky: v("critical_sticky", true)
     readonly property int radius: v("radius", 22) + 4
-    readonly property int fontSize: v("font_size", 13)
+    readonly property int fontSize: v("font_size", 14)
     readonly property bool images: v("images", true)
     NPal { id: popPal; theme: nfy.theme; alpha: nfy.popupAlpha }
     readonly property var pal: popPal

@@ -83,6 +83,7 @@ Window {
 
     Rectangle {
         id: card
+        ShellGlass { materialRole: "menu" }
         Frame { }
         property real t: win.isOpen ? 1 : 0
         Component.onCompleted: {
@@ -101,7 +102,7 @@ Window {
             enabled: Look.motionEnabled
             NumberAnimation {
                 duration: Look.motionDuration(win.isOpen ? (Look.lite ? 340 : 620) : 280)
-                easing.type: win.isOpen ? Easing.OutBack : Easing.InOutCubic
+                easing.type: win.isOpen ? (Look.liquid ? Easing.OutCubic : Easing.OutBack) : Easing.InOutCubic
                 easing.overshoot: Look.lite ? 0 : 0.9
             }
         }
@@ -149,8 +150,8 @@ Window {
                             readonly property Item cur: isl.infoTab === "audio" ? tAudio : isl && isl.infoTab === "system" ? tSys : (isl && isl.infoTab === "about" ? tAbout : tToday)
                             x: 4 + cur.x; y: 4; width: cur.width; height: parent.height - 8; radius: Look.sq ? 0 : (height / 2)
                             color: fInfo.pp ? fInfo.pp.primary : "white"
-                            Behavior on x { enabled: Look.motionEnabled; SpringAnimation { spring: 4; damping: 0.4; epsilon: 0.3 } }
-                            Behavior on width { enabled: Look.motionEnabled; SpringAnimation { spring: 4; damping: 0.4; epsilon: 0.3 } }
+                            Behavior on x { enabled: Look.motionEnabled; SpringAnimation { spring: 4; damping: Look.liquid ? 1 : 0.4; epsilon: 0.3 } }
+                            Behavior on width { enabled: Look.motionEnabled; SpringAnimation { spring: 4; damping: Look.liquid ? 1 : 0.4; epsilon: 0.3 } }
                         }
                         Row {
                             id: tabRow

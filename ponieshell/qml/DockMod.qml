@@ -47,7 +47,7 @@ Item {
         color: dm.host ? dm.host.buttonFill(false, ma.containsMouse) : "transparent"
         Behavior on color { ColorAnimation { duration: 140 } }
         scale: ma.pressed ? 0.94 : 1
-        Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
+        Behavior on scale { NumberAnimation { duration: 160; easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
     }
 
     Loader {

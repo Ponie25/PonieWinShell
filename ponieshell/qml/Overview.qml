@@ -576,6 +576,7 @@ Window {
         Rectangle {
             id: search
             width: 460; height: 50; radius: Look.sq ? 0 : (25)
+            ShellGlass {}
             color: pal.surface
             border.width: 1; border.color: pal.line
             Row {

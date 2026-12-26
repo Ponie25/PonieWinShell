@@ -6,6 +6,7 @@ use std::{cell::RefCell, ptr::null_mut};
 use windows_sys::Win32::UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
 
 const SNIP: (u32, u32) = (12, 83);
+const PRINT: (u32, u32) = (0, 44);
 const WALLPAPER: (u32, u32) = (8, 87);
 
 // The hook eats W, so Explorer otherwise sees a bare Win press on release.
@@ -32,7 +33,10 @@ fn mask_start() {
 }
 
 fn reserved(name: &str, pair: (u32, u32)) -> bool {
-    matches!((name, pair), ("snip", SNIP) | ("wallpaper", WALLPAPER))
+    matches!(
+        (name, pair),
+        ("snip" | "snip_alt", SNIP | PRINT) | ("wallpaper", WALLPAPER)
+    )
 }
 const NAMED: &[(u32, u32)] = &[
     (0x1000004, 13),
@@ -145,7 +149,7 @@ fn probe(pair: (u32, u32)) -> bool {
 struct Session {
     keys: Vec<(String, String, bool)>,
     hook: usize,
-    // Windows owns Win+Shift+S and Win+W. Use the same hook for both.
+    // Windows can own Print, Win+Shift+S and Win+W. Use the same hook for all three.
     hooked: Vec<(usize, (u32, u32))>,
     editing: bool,
     held: [u64; 4],
@@ -162,6 +166,7 @@ pub fn registered(name: &str, text: &str) -> Option<bool> {
 pub fn action(id: usize) -> String {
     SESSION.with_borrow(|s| match id.checked_sub(1).and_then(|n| s.keys.get(n)) {
         Some((name, _, true)) if name == "launcher_alt" => "launcher".into(),
+        Some((name, _, true)) if name == "snip_alt" => "snip".into(),
         Some((name, _, true)) => name.clone(),
         _ => String::new(),
     })
@@ -330,6 +335,11 @@ mod tests {
         assert_eq!(conflict("snip", "Alt+Space", &cur), "Launcher");
         assert_eq!(conflict("snip", "F12", &cur), "Unsupported shortcut.");
         assert_eq!(conflict("snip", "Meta+Shift+S", &cur), "");
+        assert_eq!(conflict("snip_alt", "Win+Shift+S", &cur), "");
+        assert_eq!(conflict("snip", "Print", &cur), "");
+        assert_eq!(conflict("snip_alt", "Print", &cur), "Capture");
+        assert!(!reserved("snip", (1, 44)));
+        assert!(!reserved("snip", (8, 44)));
         assert_eq!(conflict("wallpaper", "Meta+W", &cur), "");
         assert!(!reserved("wallpaper", (12, 87)));
         assert_eq!(
