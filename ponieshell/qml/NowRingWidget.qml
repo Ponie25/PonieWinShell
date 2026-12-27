@@ -11,6 +11,7 @@ Item {
     readonly property color ink: pal ? pal.fg : "#F6F5F4"
     Blob {
         id: disc
+        widgetPalette: nr.pal
         anchors.fill: parent
         kind: "circle"
         color: nr.pal ? (nr.bg > 0.02 ? nr.pal.shapeFill : "transparent") : "#22262a"
@@ -23,13 +24,13 @@ Item {
         color: "transparent"
         line: nr.pal ? nr.pal.track : Qt.rgba(1, 1, 1, 0.14)
         lineWidth: 2
-        SlowSpin { turn: 360; period: 30000; running: nr.running && Player.playing && !Look.lite }
+        SlowSpin { turn: 360; period: 30000; running: nr.running && Player.playing && !Look.lite && (!Look.golden || !Look.covered) }
     }
     // the time: a dot on the outer edge
     Item {
         anchors.fill: parent
         rotation: Player.frac * 360
-        Behavior on rotation { enabled: Player.playing; NumberAnimation { duration: 900 } }
+        Behavior on rotation { enabled: Player.playing && (!Look.golden || Look.motionEnabled); NumberAnimation { duration: Look.golden ? Look.motionDuration(900) : 900 } }
         Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 4; width: 16; height: 6; radius: Look.sq ? 0 : (3); color: nr.pal ? nr.pal.primary : "#9ec9bd" }
     }
     T {

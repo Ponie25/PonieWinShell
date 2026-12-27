@@ -14,14 +14,15 @@ Item {
         Blob {
             anchors.fill: parent
             kind: "sun"
+            widgetPalette: pp.pal
             color: pp.pal ? pp.pal.tertiary : "#e8a28c"
             scale: bm.pressed ? 0.92 : 1
-            Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack; easing.overshoot: 2 } }
-            SlowSpin { turn: 360; period: 20000; running: pp.running && Player.playing && !Look.lite }
+            Behavior on scale { NumberAnimation { duration: Look.golden ? Look.motionDuration(160) : 160; easing.type: Easing.OutBack; easing.overshoot: 2 } }
+            SlowSpin { turn: 360; period: 20000; running: pp.running && Player.playing && !Look.lite && (!Look.golden || (!Look.covered && (pp.pal?.k ?? 0) > 0.02)) }
         }
         MIcon { anchors.centerIn: parent; size: parent.width * 0.3; filled: true
             name: Player.playing ? "pause" : "play_arrow"; glyph: Player.playing ? "" : ""
-            color: pp.pal ? pp.pal.inkTertiary : "#3a1a12" }
+            color: Look.golden && pp.pal ? pp.pal.tertiary : pp.pal ? pp.pal.inkTertiary : "#3a1a12" }
         MouseArea { id: bm; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Player.toggle() }
     }
     Rectangle {
@@ -29,13 +30,18 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width - x; height: parent.height * 0.8
         radius: Look.sq ? 0 : (height / 2)
-        color: pp.pal ? pp.pal.primary : "#9ec9bd"
+        color: Look.golden ? "transparent" : pp.pal ? pp.pal.primary : "#9ec9bd"
+        Loader {
+            anchors.fill: parent
+            active: Look.golden && !!pp.pal && pp.pal.k > 0.02
+            sourceComponent: Card { pal: pp.pal; k: pal?.k ?? 0; radius: height / 2 }
+        }
         T {
             x: 26; y: parent.height * 0.18; width: parent.width - 52
             text: Player.title
             wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
             font.pixelSize: Math.round(parent.height * 0.17); font.weight: Font.DemiBold
-            color: pp.pal ? pp.pal.inkOn : "#10201c"
+            color: Look.golden && pp.pal ? pp.pal.fg : pp.pal ? pp.pal.inkOn : "#10201c"
         }
         WavyLine {
             x: 22; width: parent.width - 44; height: 16
@@ -43,8 +49,8 @@ Item {
             value: Player.frac
             moving: Player.playing && pp.running
             seekable: true
-            color: pp.pal ? pp.pal.inkOn : "#10201c"
-            track: Qt.rgba(0, 0, 0, 0.16)
+            color: Look.golden && pp.pal ? pp.pal.fg : pp.pal ? pp.pal.inkOn : "#10201c"
+            track: Look.golden && pp.pal ? pp.pal.track : Qt.rgba(0, 0, 0, 0.16)
             onMoved: function(v) { Player.seekTo(v) }
         }
     }

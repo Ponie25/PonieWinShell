@@ -22,7 +22,7 @@ Window {
     readonly property string colorMode: mode.data
     readonly property bool flat: (ShellConfig.effectsConfig.lite && !ShellConfig.effectsConfig.keep_blur) || M3.minSolid
     readonly property bool noBlur: true
-    readonly property bool stars: ShellConfig.settingsAppConfig.stars !== false
+    readonly property bool stars: ShellConfig.settingsAppConfig.stars ?? !M3.golden
     function sendTest() {
         if (ShellConfig.ccConfig.engine !== "shell") {
             win.status = I18n.t("Enable PonieShell notifications to send a test.")
@@ -218,7 +218,10 @@ Window {
         }
     }
     property int page: typeof initialSettingsPage === "string" ? pageIndex(initialSettingsPage) : 0
-    readonly property int railW: 80
+    // Keep the original icon rail when there is not enough room
+    // for labels alongside the complete settings page.
+    readonly property bool labeledRail: M3.mac && width >= 1180
+    readonly property int railW: labeledRail ? 220 : 80
     readonly property var pages: [
         { name: "Home", icon: "\uf015" },
         { name: "Sfx & sounds", icon: "\uf028" },
@@ -420,9 +423,9 @@ Window {
         StarField {
             anchors.fill: parent
             count: 20
-            readonly property bool on: win.stars && !M3.liquid
-            running: Prefs.animate && win.visible && on
-            opacity: on ? (win.page === 0 ? 1 : 0.55) : 0
+            readonly property bool on: win.stars && (!M3.liquid || M3.mac)
+            running: Prefs.animate && win.visible && on && (!M3.mac || win.active)
+            opacity: on ? (win.page === 0 ? 1 : 0.55) * (M3.mac ? 0.25 : 1) : 0
             visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: 400 } }
         }
@@ -446,15 +449,16 @@ Window {
             width: parent.width - x - 14
             height: parent.height - y - 14
             radius: M3.sq ? 0 : (Math.round(30 * M3.shapeK))
-            color: M3.liquid ? M3.alpha(M3.surfaceLow, 0.55) : win.flat ? M3.surfaceLow : M3.alpha(M3.surfaceLow, win.noBlur ? 0.97 : 0.82)
-            border.width: 1
+            color: M3.mac ? M3.alpha(M3.surfaceLow, M3.reduceGlass ? 1 : M3.glassOpacity)
+                : M3.liquid ? M3.alpha(M3.surfaceLow, 0.55) : win.flat ? M3.surfaceLow : M3.alpha(M3.surfaceLow, win.noBlur ? 0.97 : 0.82)
+            border.width: M3.mac ? 0 : 1
             border.color: M3.liquid ? M3.alpha(M3.ink, 0.12) : M3.alpha(M3.outlineVariant, 0.55)
         }
 
         // you: your picture (click: Home, right click: change it)
         Item {
             id: profile
-            x: (win.railW - width) / 2
+            x: win.labeledRail ? 16 : (win.railW - width) / 2
             y: 18
             width: 52
             height: 52
@@ -466,6 +470,15 @@ Window {
                 RotationAnimation on rotation { from: 0; to: 360; duration: 40000; loops: Animation.Infinite; running: Prefs.animate && win.visible }
             }
             T { anchors.centerIn: parent; text: win.userName.length ? win.userName[0].toUpperCase() : "?"; font.pixelSize: 20; font.bold: true; color: M3.inkPrimaryC }
+        }
+
+        T {
+            visible: win.labeledRail
+            x: profile.x + profile.width + 12
+            width: Math.max(0, win.railW - x - 12)
+            anchors.verticalCenter: profile.verticalCenter
+            text: win.userName
+            font.pixelSize: 16; font.weight: Font.DemiBold; elide: Text.ElideRight
         }
 
         Flickable {
@@ -497,29 +510,40 @@ Window {
                         Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: 4
-                            width: ri.on ? 52 : (rim.containsMouse ? 48 : 24)
+                            width: win.labeledRail ? win.railW - 24 : ri.on ? 52 : (rim.containsMouse ? 48 : 24)
                             height: ri.on ? 44 : 40
-                            radius: M3.sq ? 0 : (ri.on ? 16 * M3.shapeK : 20)
+                            radius: M3.sq ? 0 : win.labeledRail ? M3.rS : (ri.on ? 16 * M3.shapeK : 20)
                             Behavior on radius { NumberAnimation { duration: M3.d(360); easing.type: M3.springy; easing.overshoot: 1.4 * Prefs.bounce } }
                             Behavior on height { NumberAnimation { duration: M3.d(300); easing.type: Easing.OutCubic } }
-                            color: ri.on ? M3.secondaryContainer : M3.surfaceHigh
+                            color: M3.mac ? (ri.on ? M3.selection : M3.insetHover) : ri.on ? M3.secondaryContainer : M3.surfaceHigh
                             opacity: ri.on || rim.containsMouse ? 1 : 0
                             Behavior on width { NumberAnimation { duration: M3.d(M3.bouncy ? 420 : 320); easing.type: M3.bouncy ? Easing.OutBack : Easing.OutCubic; easing.overshoot: 1.5 * Prefs.bounce } }
                             Behavior on opacity { NumberAnimation { duration: 160 } }
                             Behavior on color { ColorAnimation { duration: 200 } }
                         }
                         Icon {
-                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.horizontalCenter: win.labeledRail ? undefined : parent.horizontalCenter
+                            x: win.labeledRail ? 24 : 0
                             y: 4; height: ri.on ? 44 : 40
                             name: modelData.sym
                             glyph: modelData.icon
                             size: 21
                             filled: ri.on
-                            color: ri.on ? M3.inkSecondaryC : M3.inkDim
+                            color: ri.on ? (M3.mac ? M3.selectionInk : M3.inkSecondaryC) : M3.inkDim
                             Behavior on color { ColorAnimation { duration: 200 } }
                         }
+                        T {
+                            id: railLabel
+                            visible: win.labeledRail
+                            x: 56; y: 4; height: ri.on ? 44 : 40
+                            width: Math.max(0, parent.width - x - 24)
+                            text: I18n.t(modelData.name); elide: Text.ElideRight
+                            verticalAlignment: Text.AlignVCenter
+                            font.pixelSize: 14; font.weight: ri.on ? Font.DemiBold : Font.Medium
+                            color: ri.on ? M3.selectionInk : M3.ink
+                        }
                         MouseArea { id: rim; width: parent.width; height: 52; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.goRail(index)
-                            onContainsMouseChanged: if (containsMouse) { win.railTip = index; win.railTipY = ri.mapToItem(card, 0, 4).y } else if (win.railTip === index) win.railTip = -1 }
+                            onContainsMouseChanged: if (containsMouse && (!win.labeledRail || railLabel.truncated)) { win.railTip = index; win.railTipY = ri.mapToItem(card, 0, 4).y } else if (win.railTip === index) win.railTip = -1 }
                     }
                 }
             }
@@ -547,7 +571,7 @@ Window {
             y: 24
             width: 48; height: 48; radius: M3.sq ? 0 : (bkm.pressed ? 16 : 24)
             Behavior on radius { NumberAnimation { duration: 160 } }
-            color: bkm.containsMouse ? M3.surfaceHighest : M3.surfaceHigh
+            color: M3.mac ? (bkm.containsMouse ? M3.insetHover : M3.inset) : bkm.containsMouse ? M3.surfaceHighest : M3.surfaceHigh
             opacity: win.page === 0 && win.hist.length === 0 ? 0.35 : 1
             Icon { anchors.centerIn: parent; name: "arrow_back"; glyph: "\uf060"; size: 20; color: M3.ink }
             MouseArea { id: bkm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.goBack() }
@@ -583,9 +607,9 @@ Window {
             anchors.right: parent.right
             anchors.rightMargin: 18
             y: 22
-            color: closeMouse.containsMouse ? M3.surfaceHighest : M3.surfaceHigh
+            color: M3.mac ? (closeMouse.containsMouse ? M3.errorContainer : M3.inset) : closeMouse.containsMouse ? M3.surfaceHighest : M3.surfaceHigh
             Behavior on color { ColorAnimation { duration: 140 } }
-            Icon { anchors.centerIn: parent; name: "close"; glyph: "\u00d7"; size: 19; color: M3.ink }
+            Icon { anchors.centerIn: parent; name: "close"; glyph: "\u00d7"; size: 19; color: M3.mac && closeMouse.containsMouse ? M3.inkErrorC : M3.ink }
             MouseArea {
                 id: closeMouse
                 anchors.fill: parent
@@ -605,7 +629,7 @@ Window {
             height: 40
             width: msRow.implicitWidth + 8
             radius: M3.sq ? 0 : (20)
-            color: M3.surfaceHigh
+            color: M3.mac ? M3.inset : M3.surfaceHigh
             Row {
                 id: msRow
                 x: 4; anchors.verticalCenter: parent.verticalCenter
@@ -618,14 +642,14 @@ Window {
                         readonly property bool on: Prefs.motion === modelData.v
                         height: 32; radius: M3.sq ? 0 : (16)
                         width: moR.implicitWidth + 24
-                        color: on ? M3.primary : (mom.containsMouse ? M3.surfaceHighest : "transparent")
+                        color: M3.mac ? (on ? M3.selection : mom.containsMouse ? M3.insetHover : "transparent") : on ? M3.primary : (mom.containsMouse ? M3.surfaceHighest : "transparent")
                         Behavior on color { ColorAnimation { duration: 160 } }
                         Row {
                             id: moR
                             anchors.centerIn: parent
                             spacing: 6
-                            Icon { visible: mo.modelData.s !== ""; anchors.verticalCenter: parent.verticalCenter; name: mo.modelData.s; glyph: mo.modelData.g; size: 15; color: mo.on ? M3.inkPrimary : M3.inkDim }
-                            T { anchors.verticalCenter: parent.verticalCenter; text: I18n.t(mo.modelData.t); font.pixelSize: 13; font.weight: Font.Medium; color: mo.on ? M3.inkPrimary : M3.ink }
+                            Icon { visible: mo.modelData.s !== ""; anchors.verticalCenter: parent.verticalCenter; name: mo.modelData.s; glyph: mo.modelData.g; size: 15; color: mo.on ? M3.selectionInk : M3.inkDim }
+                            T { anchors.verticalCenter: parent.verticalCenter; text: I18n.t(mo.modelData.t); font.pixelSize: 13; font.weight: Font.Medium; color: mo.on ? M3.selectionInk : M3.ink }
                         }
                         MouseArea { id: mom; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Prefs.setMotion(mo.modelData.v) }
                     }
@@ -642,7 +666,9 @@ Window {
             width: Math.min(250, Math.max(160, parent.width * 0.22))
             height: 40
             radius: M3.sq ? 0 : (20)
-            color: searchIn.activeFocus ? M3.surfaceHighest : M3.surfaceHigh
+            color: M3.mac ? (searchIn.activeFocus ? M3.insetHover : M3.inset) : searchIn.activeFocus ? M3.surfaceHighest : M3.surfaceHigh
+            border.width: M3.mac && searchIn.activeFocus ? 2 : 0
+            border.color: M3.selection
             Behavior on color { ColorAnimation { duration: 160 } }
             Icon { name: "search"; glyph: "\uf002"; size: 17; x: 12; anchors.verticalCenter: parent.verticalCenter; color: searchIn.activeFocus ? M3.primary : M3.inkDim }
             TextInput {
@@ -717,7 +743,7 @@ Window {
                 y: 4
                 height: 36
                 radius: M3.sq ? 0 : (18)
-                color: M3.secondaryContainer
+                color: M3.mac ? M3.selection : M3.secondaryContainer
                 onItChanged: Qt.callLater(function() { tabFlick.keep(tabPill.it) })
                 Behavior on x { NumberAnimation { duration: M3.d(M3.bouncy ? 440 : 340); easing.type: M3.bouncy ? Easing.OutBack : Easing.OutCubic; easing.overshoot: 1.2 * Prefs.bounce } }
                 Behavior on width { NumberAnimation { duration: M3.d(M3.bouncy ? 440 : 340); easing.type: M3.bouncy ? Easing.OutBack : Easing.OutCubic; easing.overshoot: 1.2 * Prefs.bounce } }
@@ -734,7 +760,7 @@ Window {
                         readonly property bool on: win.page === modelData
                         width: tbt.implicitWidth + 36
                         height: 44
-                        Rectangle { x: 0; y: 4; width: parent.width; height: 36; radius: M3.sq ? 0 : (18); color: tbm.containsMouse && !tb.on ? M3.surfaceHigh : "transparent"
+                        Rectangle { x: 0; y: 4; width: parent.width; height: 36; radius: M3.sq ? 0 : (18); color: tbm.containsMouse && !tb.on ? (M3.mac ? M3.insetHover : M3.surfaceHigh) : "transparent"
                             Behavior on color { ColorAnimation { duration: 140 } } }
                         T {
                             id: tbt
@@ -742,7 +768,7 @@ Window {
                             text: I18n.t(win.pages[modelData].name)
                             font.pixelSize: 14
                             font.weight: tb.on ? Font.DemiBold : Font.Medium
-                            color: tb.on ? M3.inkSecondaryC : M3.inkDim
+                            color: tb.on ? (M3.mac ? M3.selectionInk : M3.inkSecondaryC) : M3.inkDim
                             Behavior on color { ColorAnimation { duration: 180 } }
                         }
                         MouseArea { id: tbm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.page = modelData }

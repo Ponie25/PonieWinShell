@@ -41,19 +41,26 @@ Item {
     Timer { interval: 20000; repeat: true; triggeredOnStart: true; running: gw.running && gw.metric === "battery"; onTriggered: gw.updateMetric() }
 
     readonly property bool water: shape === "water"
+    // A straight Golden arc needs a new texture only when data or ink changes.
+    readonly property bool golden: Look.golden
+    onGoldenChanged: (water ? liquid : ring).requestPaint()
+    readonly property color ringTrack: pal ? pal.track : Qt.rgba(1, 1, 1, 0.13)
+    onRingTrackChanged: if (Look.golden && !water) ring.requestPaint()
+    onFillChanged: if (Look.golden) (water ? liquid : ring).requestPaint()
+    onWaterChanged: if (Look.golden) (water ? liquid : ring).requestPaint()
     // water: a pentagon that fills up like a glass, the surface a slow wave
     Item {
         id: glass
         anchors.fill: parent
         visible: gw.water
-        Blob { id: glassBg; anchors.fill: parent; kind: "pentagon"; color: gw.pal ? (gw.bg > 0.02 ? gw.pal.shapeFill : "transparent") : "#2b2d31" }
+        Blob { id: glassBg; widgetPalette: gw.water ? gw.pal : null; anchors.fill: parent; kind: "pentagon"; color: gw.pal ? (gw.bg > 0.02 ? gw.pal.shapeFill : "transparent") : "#2b2d31" }
         Canvas {
             id: liquid
             anchors.fill: parent
             property real lv: gw.val
             property real ph: 0
-            Behavior on lv { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
-            Timer { interval: 50; repeat: true; running: gw.running && gw.water && !Look.lite; onTriggered: liquid.ph = (Date.now() % 3000) / 3000 * Math.PI * 2 }  // 20 a second (V4.96; 30 since V4.84)
+            Behavior on lv { NumberAnimation { duration: Look.golden ? Look.motionDuration(900) : 900; easing.type: Easing.OutCubic } }
+            Timer { interval: Look.golden && Look.fps > 0 ? Math.max(50, Math.round(1000 / Look.fps)) : 50; repeat: true; running: gw.running && gw.water && !Look.lite && (!Look.golden || (Look.motionEnabled && !Look.covered)); onTriggered: liquid.ph = (Date.now() % 3000) / 3000 * Math.PI * 2 }  // 20 a second (V4.96; 30 since V4.84)
             onLvChanged: requestPaint(); onPhChanged: requestPaint()
             renderStrategy: Canvas.Cooperative
             onPaint: {
@@ -78,10 +85,11 @@ Item {
         visible: !gw.water
         anchors.fill: parent
         kind: gw.shape
+        widgetPalette: gw.water ? null : gw.pal
         color: gw.pal ? (gw.bg > 0.02 ? gw.pal.cardColor : "transparent") : "#2b2d31"
         line: gw.pal ? gw.pal.edge : "transparent"
         lineWidth: gw.pal && gw.pal.edgeWidth > 0 ? gw.pal.edgeWidth : 0
-        SlowSpin { turn: 360; period: 120000; running: gw.running && !Look.lite && gw.shape !== "circle" }
+        SlowSpin { turn: 360; period: 120000; running: gw.running && !Look.lite && gw.shape !== "circle" && (!Look.golden || (!gw.water && !Look.covered && (gw.pal?.k ?? 0) > 0.02)) }
     }
     // the ring
     Canvas {
@@ -91,8 +99,8 @@ Item {
         width: parent.width * 0.7; height: width
         property real v: gw.val
         property real ph: 0
-        Behavior on v { NumberAnimation { duration: 700; easing.type: Easing.OutCubic } }
-        Timer { interval: 50; repeat: true; running: gw.running && !Look.lite; onTriggered: ring.ph = (Date.now() % 2400) / 2400 * Math.PI * 2 }  // 20 a second (V4.96; 30 since V4.84)
+        Behavior on v { NumberAnimation { duration: Look.golden ? Look.motionDuration(700) : 700; easing.type: Easing.OutCubic } }
+        Timer { interval: Look.golden && Look.fps > 0 ? Math.max(50, Math.round(1000 / Look.fps)) : 50; repeat: true; running: gw.running && !Look.lite && (!Look.golden || (!gw.water && Look.wavy && Look.motionEnabled && !Look.covered)); onTriggered: ring.ph = (Date.now() % 2400) / 2400 * Math.PI * 2 }  // 20 a second (V4.96; 30 since V4.84)
         onVChanged: requestPaint()
         onPhChanged: requestPaint()
         renderStrategy: Canvas.Cooperative
@@ -104,7 +112,7 @@ Item {
             const len = Math.PI * 2 * Math.max(0.005, Math.min(1, v / 100))
             const start = -Math.PI / 2
             c.lineCap = "round"; c.lineWidth = t
-            c.strokeStyle = gw.pal ? gw.pal.track : Qt.rgba(1, 1, 1, 0.13)
+            c.strokeStyle = gw.ringTrack
             if (v < 99) { c.beginPath(); c.arc(cx, cy, r, start + len + 0.32, start + Math.PI * 2 - 0.32); c.stroke() }
             c.strokeStyle = gw.fill
             c.beginPath()

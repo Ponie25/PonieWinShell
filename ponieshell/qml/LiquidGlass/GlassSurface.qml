@@ -83,15 +83,12 @@ Item {
             const a = values.uTint[3]
             // Reserve headroom for the directional rim on a light host.
             if (clearLens && dark && materialRole === "control") {
-                // IMG_3120: the resting surface is 60 over a 10/255 ground.
-                // Solve at the existing default opacity, leaving user alpha independent.
-                const mix = Math.round(Material.systemBackdropOpacity * 100) / 100 * Material.measuredOpacity(true, 0)
-                const tone = Material.nodes3((10 + (60 - 10) / mix) / 255, 0, 0, tintAmount)
+                const tone = Material.controlTone(true, tintAmount)
                 values.uTint = [tone, tone, tone, a]
                 const lift = values.uLift[0]
                 values.uLift = [Material.nodes3(0, lift, lift, tintAmount)]
             } else if (clearLens && !dark) {
-                const grey = 241 / 255
+                const grey = Material.controlTone(false, tintAmount)
                 values.uTint = [grey, grey, grey, a]
                 values.uLift = [0]
             }

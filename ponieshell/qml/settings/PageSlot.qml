@@ -1,4 +1,5 @@
 import QtQuick
+import "../LiquidGlass/Motion.js" as GlassMotion
 
 // One settings page. Material 3 "shared axis": the page you leave slips away a little in the direction you go
 // and fades out fast, the new one comes in from the other side on the emphasized-decelerate curve.
@@ -26,8 +27,8 @@ Item {
     enabled: on
     z: on ? 1 : 0
 
-    readonly property var decel: [0.05, 0.7, 0.1, 1, 1, 1]
-    readonly property var accel: [0.3, 0, 0.8, 0.15, 1, 1]
+    readonly property var decel: M3.mac ? M3.smooth : [0.05, 0.7, 0.1, 1, 1, 1]
+    readonly property var accel: M3.mac ? GlassMotion.curve : [0.3, 0, 0.8, 0.15, 1, 1]
     readonly property real dx: nav ? nav.navX * 56 : 0
     readonly property real dy: nav ? nav.navY * 40 : 24
 

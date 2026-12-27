@@ -23,9 +23,90 @@ Canvas {
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
 
+    // Only desktop faces opt in. Other blobs keep their original brush.
+    property var widgetPalette: null
+    readonly property var face: Look.golden ? widgetPalette : null
+    readonly property bool roundFace: !!face && kind === "circle"
+    readonly property color faceFill: face ? face.goldenFill : "transparent"
+    readonly property color faceRim: face ? face.goldenRim : "transparent"
+    readonly property color faceEdge: face ? face.goldenEdge : "transparent"
+    readonly property bool outline: !!face && face.theme === "outline"
+    readonly property real inset: Math.max(1, lineWidth)
+    readonly property bool faceVisible: !!face && face.k > 0.02
+    readonly property color outlineInk: outline ? face.edge : "transparent"
+    onFaceVisibleChanged: requestPaint()
+    onOutlineInkChanged: requestPaint()
+    onFaceChanged: requestPaint()
+    onFaceFillChanged: requestPaint()
+    onFaceRimChanged: requestPaint()
+    onFaceEdgeChanged: requestPaint()
+    onOutlineChanged: requestPaint()
+    onInsetChanged: if (face) requestPaint()
+
+    // Windows can map an actual circle, but a rectangular blur underneath
+    // a flower or a pentagon leaks through the gaps. Reuse trace() instead.
+    Loader {
+        active: b.roundFace && b.faceVisible
+        anchors.centerIn: parent
+        width: Math.max(0, Math.min(b.width, b.height) - 2 * b.inset)
+        height: width
+        sourceComponent: Card { pal: b.face; k: pal?.k ?? 0; radius: height / 2 }
+    }
+    Loader {
+        id: shade
+        z: -1
+        readonly property real blur: Look.shadowSize * 0.8
+        readonly property real dy: Math.round(blur * 0.25)
+        anchors.fill: parent
+        anchors.margins: -Math.ceil(blur + dy)
+        active: !!b.face && !b.roundFace && b.face.goldenAlpha > 0 && Look.shadows &&
+                Look.shadowWidgets && !Look.reduceGlass && blur > 0 && Look.shadowStrength > 0
+        opacity: (b.face?.goldenAlpha ?? 0) * Look.shadowStrength * 0.16
+        sourceComponent: Canvas {
+            readonly property string shape: b.kind
+            readonly property real padding: -shade.anchors.margins + b.inset
+            onShapeChanged: requestPaint()
+            onPaddingChanged: requestPaint()
+            onPaint: {
+                const c = getContext("2d")
+                c.reset()
+                b.trace(c, width, height, padding)
+                c.shadowBlur = shade.blur
+                c.shadowOffsetY = shade.dy
+                c.shadowColor = "black"
+                c.fillStyle = "black"
+                c.fill()
+                // Keep the soft shadow outside the glass.
+                c.shadowColor = "transparent"
+                c.globalCompositeOperation = "destination-out"
+                c.fill()
+            }
+        }
+    }
+
     onPaint: {
         const c = getContext("2d")
         c.reset()
+        if (face) {
+            if (roundFace || !faceVisible) return
+            trace(c, width, height, inset)
+            if (outline) {
+                c.lineWidth = face.edgeWidth
+                c.strokeStyle = outlineInk
+                c.stroke()
+                return
+            }
+            c.fillStyle = faceFill
+            c.fill()
+            const rim = c.createLinearGradient(0, 0, 0, height)
+            rim.addColorStop(0, faceRim)
+            rim.addColorStop(0.5, faceEdge)
+            rim.addColorStop(1, faceRim)
+            c.strokeStyle = rim
+            c.lineWidth = 1
+            c.stroke()
+            return
+        }
         trace(c, width, height, Math.max(1, lineWidth))
         c.fillStyle = color
         c.fill()

@@ -70,7 +70,10 @@ Window {
     NPal {
         id: gp
         theme: "shell"
-        backgroundTone: barLens.backgroundTone
+        backgroundTone: Look.golden && barLens.backgroundTone < 0
+            ? Look.lumAt(0, bar.atBottom ? bar.screenH - bar.barH - bar.gap : bar.gap,
+                         bar.screenW, bar.barH, bar.screenW, bar.screenH)
+            : barLens.backgroundTone
         alpha: Math.min(1, bar.alpha + 0.04)
     }
     readonly property var gpal: gp
@@ -692,7 +695,10 @@ Window {
     Component { id: mViz
         Item { property bool shown: true; width: vz.implicitWidth + 8; height: bar.barH
             BarViz { id: vz; anchors.centerIn: parent; active: bar.on; style: Vibe.barStyle; size: Vibe.barSize
-                thick: Math.round(bar.barH * (style === "liquid" ? 0.64 : 0.5)); color: bar.goo || style !== "bars" ? gp.primary : bar.fg }
+                thick: Math.round(bar.barH * (style === "liquid" ? 0.64 : 0.5))
+                color: Look.golden || bar.goo || style !== "bars" ? gp.primary : bar.fg
+                ink: gp.fg
+            }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (Player.has) Player.toggle() }
         }
     }

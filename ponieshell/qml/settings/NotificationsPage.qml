@@ -175,7 +175,7 @@ Item {
         SectionTitle { text: I18n.t("Theme"); sub: I18n.t("For the pop-ups and the control center.") }
         Btn {
             sym: "auto_awesome"
-            text: M3.glassChosen ? "Liquid Glass  ·  " + I18n.t("Themes") : I18n.t("Shell themes")
+            text: M3.glassChosen ? (M3.golden ? "Golden Gate" : "Liquid Glass") + "  ·  " + I18n.t("Themes") : I18n.t("Shell themes")
             onClicked: page.ctl.navigate("themes")
         }
         Grid {
@@ -230,7 +230,7 @@ Item {
             onCommitted: function(x) { page.setv("popup_opacity", x.toFixed(2)) }
         }
         SliderRow {
-            label: I18n.t(M3.glassChosen ? "History and audio panels" : "Control center")
+            label: I18n.t(M3.glassChosen && !M3.golden ? "History and audio panels" : "Control center")
             desc: I18n.t("Lower is more see-through")
             from: 0.84; to: 1; step: 0.02; decimals: 2
             dflt: 0.90; value: page.v("opacity", 0.90)

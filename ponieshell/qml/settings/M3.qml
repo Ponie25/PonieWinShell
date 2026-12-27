@@ -12,6 +12,7 @@ QtObject {
     readonly property real glassTint: Material.glassTint(ShellConfig.settingsAppConfig.glassTint)
     readonly property bool glassSprings: golden && ShellConfig.settingsAppConfig.glassSprings !== false
     readonly property bool liquid: glassChosen && !sq && !ShellConfig.effectsConfig.lite && !ShellConfig.gaming
+    readonly property bool mac: golden && liquid
     readonly property int defaultGlassOpacity: Math.round(Material.systemBackdropOpacity * 100)
     readonly property real glassOpacity: {
         if (reduceGlass) return 1
@@ -45,10 +46,14 @@ QtObject {
     readonly property bool lightGlass: liquid && golden && !reduceGlass && backgroundTone > 0.58
     readonly property color primary: lightGlass ? inversePrimary : lift(seed, 0.62)
     readonly property color inkPrimary: lightGlass ? "#ffffff" : mix(seed, "#000000", 0.82)
-    readonly property color primaryContainer: mix(primary, "#151718", 0.68)
-    readonly property color inkPrimaryC: mix(primary, "#ffffff", 0.55)
-    readonly property color secondaryContainer: mix(primary, "#1b1d1e", 0.8)
-    readonly property color inkSecondaryC: mix(primary, "#ffffff", 0.7)
+    // Use the user's accent for selections. Monochrome wallpapers
+    // use the same system blue as Control Center.
+    readonly property color selection: mac && primary.hslSaturation < 0.08 ? "#007aff" : primary
+    readonly property color selectionInk: mac ? (lum(selection) > 0.58 ? "#13151a" : "#ffffff") : inkPrimary
+    readonly property color primaryContainer: mac ? alpha(selection, 0.14) : mix(primary, "#151718", 0.68)
+    readonly property color inkPrimaryC: mac ? ink : mix(primary, "#ffffff", 0.55)
+    readonly property color secondaryContainer: mac ? alpha(ink, 0.10) : mix(primary, "#1b1d1e", 0.8)
+    readonly property color inkSecondaryC: mac ? ink : mix(primary, "#ffffff", 0.7)
     readonly property color tertiary: lift(mix(seed, "#e8a87c", 0.55), 0.6)
 
     // surfaces: near black with a hint of the key color, each container a step lighter
@@ -61,7 +66,13 @@ QtObject {
     readonly property color inkDim: lightGlass ? "#414650" : liquid ? "#D7DBE2" : "#B6B8BA"
     readonly property color outline: "#8C8F92"
     readonly property color outlineVariant: lightGlass ? "#B6B8BA" : "#3B3E42"
-    readonly property color error: "#FFB4AB"
+    readonly property color error: lightGlass ? "#93000A" : "#FFB4AB"
+    // The window owns one backdrop. Inset controls share its colour
+    // and never start a separate DWM blur for each settings row.
+    readonly property color inset: reduceGlass ? surfaceC : alpha(lightGlass ? "#ffffff" : ink, lightGlass ? 0.55 : 0.06)
+    readonly property color insetHover: reduceGlass ? surfaceHigh : alpha(lightGlass ? "#ffffff" : ink, lightGlass ? 0.75 : 0.12)
+    readonly property color hairline: alpha(ink, 0.10)
+    readonly property color track: alpha(ink, 0.25)
     // more roles for Appearance > Colors
     readonly property color secondary: mix(primary, "#c8c8c8", 0.45)
     readonly property color tertiaryContainer: mix(tertiary, "#151718", 0.68)
@@ -103,13 +114,13 @@ QtObject {
         return false
     }
     // the corners of a grouped row: round at the ends of a group, small inside it
-    readonly property int rRowOut: Math.round(22 * shapeK)
-    readonly property int rRowIn: Math.round(6 * shapeK)
-    readonly property int rowGap: 3
+    readonly property int rRowOut: mac ? rM : Math.round(22 * shapeK)
+    readonly property int rRowIn: mac ? 0 : Math.round(6 * shapeK)
+    readonly property int rowGap: mac ? 0 : 3
     // motion: Material's emphasized curve, or a small spring (Settings > Motion)
     readonly property var emph: [0.2, 0, 0, 1, 1, 1]
-    readonly property var smooth: glassSprings && Prefs.motion === "expressive" ? GlassMotion.springCurve : GlassMotion.curve
-    readonly property bool bouncy: !liquid && Prefs.motion === "expressive"
+    readonly property var smooth: glassSprings && Prefs.bounce > 0 && Prefs.motion === "expressive" ? GlassMotion.springCurve : GlassMotion.curve
+    readonly property bool bouncy: (!liquid || (mac && glassSprings && Prefs.bounce > 0)) && Prefs.motion === "expressive"
     function d(ms) { return Math.round(ms / Prefs.motionSpeed) }
     readonly property int springy: bouncy ? Easing.OutBack : Easing.OutCubic
 }

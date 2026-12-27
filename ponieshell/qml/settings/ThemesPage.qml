@@ -23,8 +23,8 @@ Item {
         width: (tiles.width - (tiles.columns - 1) * tiles.spacing) / tiles.columns
         height: details.y + details.implicitHeight + 16
         radius: M3.sq ? 0 : M3.rL
-        color: hit.containsMouse ? M3.surfaceHigh : M3.surfaceC
-        border.color: selected || activeFocus ? M3.primary : M3.outlineVariant
+        color: M3.mac ? (hit.containsMouse ? M3.insetHover : M3.inset) : hit.containsMouse ? M3.surfaceHigh : M3.surfaceC
+        border.color: selected || activeFocus ? M3.selection : M3.mac ? M3.hairline : M3.outlineVariant
         border.width: selected || activeFocus ? 2 : 1
         activeFocusOnTab: true
         Accessible.role: Accessible.RadioButton
@@ -39,7 +39,7 @@ Item {
             id: miniature
             x: 10; y: 10
             width: parent.width - 20
-            height: 148
+            height: M3.mac ? 120 : 148
             Item {
                 id: backdrop
                 anchors.fill: parent
@@ -92,9 +92,9 @@ Item {
             anchors.right: parent.right; anchors.rightMargin: 16
             y: details.y
             width: 22; height: width; radius: width / 2
-            color: tile.selected ? M3.primary : "transparent"
-            border.color: tile.selected ? M3.primary : M3.outline
-            Icon { visible: tile.selected; anchors.centerIn: parent; name: "check"; glyph: ""; size: 16; color: M3.inkPrimary }
+            color: tile.selected ? M3.selection : "transparent"
+            border.color: tile.selected ? M3.selection : M3.outline
+            Icon { visible: tile.selected; anchors.centerIn: parent; name: "check"; glyph: ""; size: 16; color: M3.selectionInk }
         }
         MouseArea { id: hit; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tile.choose() }
     }

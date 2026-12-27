@@ -9,9 +9,9 @@ Rectangle {
     signal accepted()
     height: 44
     radius: M3.sq ? 0 : (12)
-    color: M3.surfaceHigh
+    color: M3.mac ? M3.inset : M3.surfaceHigh
     border.width: input.activeFocus ? 2 : 1
-    border.color: input.activeFocus ? M3.primary : M3.outlineVariant
+    border.color: input.activeFocus ? M3.selection : M3.mac ? M3.hairline : M3.outlineVariant
 
     TextInput {
         id: input

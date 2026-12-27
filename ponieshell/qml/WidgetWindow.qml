@@ -24,7 +24,7 @@ Window {
     property bool hidden: false
     property real fk: hidden ? 0 : 1
     // they come back softly (Material 3 emphasized decelerate) and leave a little quicker
-    Behavior on fk { enabled: Look.motionEnabled; NumberAnimation { duration: w.hidden ? 200 : 380; easing.type: Easing.BezierSpline; easing.bezierCurve: w.hidden ? Look.accel : Look.decel } }
+    Behavior on fk { enabled: Look.motionEnabled; NumberAnimation { duration: Look.golden ? Look.motionDuration(w.hidden ? 200 : 380) : w.hidden ? 200 : 380; easing.type: Easing.BezierSpline; easing.bezierCurve: w.hidden ? Look.accel : Look.decel } }
 
     // current look; the editor changes these while you drag
     property real px: defX
@@ -116,7 +116,7 @@ Window {
         opacity: w.op * w.fk
         scale: 0.92 + 0.08 * w.fk
         transform: Translate { y: (1 - w.fk) * 16 }
-        Behavior on opacity { enabled: !w.hidden && w.fk > 0.99; NumberAnimation { duration: 120 } }
+        Behavior on opacity { enabled: !w.hidden && w.fk > 0.99 && (!Look.golden || Look.motionEnabled); NumberAnimation { duration: Look.golden ? Look.motionDuration(120) : 120 } }
 
         Item {
             id: inner

@@ -58,11 +58,13 @@ Item {
         property real roll: 1
         width: cur.implicitWidth; height: cur.implicitHeight * 0.8
         clip: true
-        onChChanged: { prev = shown; shown = ch; roll = 0; ra.restart() }
-        NumberAnimation { id: ra; target: dg; property: "roll"; from: 0; to: 1; duration: 620; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
+        onChChanged: { prev = shown; shown = ch; if (Look.golden && !Look.motionEnabled) roll = 1; else { roll = 0; ra.restart() } }
+        NumberAnimation { id: ra; target: dg; property: "roll"; from: 0; to: 1; duration: Look.golden ? Look.motionDuration(620) : 620; easing.type: Look.golden ? Easing.BezierSpline : Easing.OutBack; easing.bezierCurve: Look.smooth; easing.overshoot: 1.2 }
         Text { y: (dg.height - implicitHeight) / 2 - dg.roll * dg.height; opacity: 1 - dg.roll; text: dg.prev
-            font: cur.font; color: dg.color; visible: dg.roll < 1 }
+            font: cur.font; color: dg.color; style: cur.style; styleColor: cur.styleColor; visible: dg.roll < 1 }
         Text { id: cur; y: (dg.height - implicitHeight) / 2 + (1 - dg.roll) * dg.height; text: dg.shown
+            style: Look.golden && !Look.reduceGlass && (ck.pal?.goldenAlpha ?? 0) > 0 ? Text.Raised : Text.Normal
+            styleColor: Look.golden ? (ck.pal?.goldenRim ?? "transparent") : "transparent"
             font.family: ck.fam; font.pixelSize: dg.px; font.weight: Font.Black; color: dg.color }
     }
     component Pair: Row {
@@ -78,7 +80,7 @@ Item {
     Column {
         visible: ck.sty === "expressive"
         anchors.centerIn: parent
-        spacing: -8
+        spacing: Look.golden ? 0 : -8
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 22
@@ -86,7 +88,15 @@ Item {
             Pair { txt: ck.mm; px: 176; color: ck.ink }
         }
         Text { anchors.right: parent.right; anchors.rightMargin: 10; text: ck.dateText
-            color: ck.ink; opacity: 0.92; font.family: ck.fam; font.pixelSize: 26; font.weight: Font.Bold }
+            color: ck.ink; opacity: 0.92; font.family: ck.fam; font.pixelSize: 26; font.weight: Font.Bold
+            Loader {
+                z: -1
+                anchors.centerIn: parent
+                width: parent.width + 30; height: Math.max(36, parent.height)
+                active: Look.golden && !!ck.pal && ck.pal.k > 0.02 && ck.sty === "expressive"
+                sourceComponent: Card { pal: ck.pal; k: pal?.k ?? 0; radius: height / 2 }
+            }
+        }
     }
 
     // ---- stacked
@@ -100,8 +110,13 @@ Item {
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             width: sd.implicitWidth + 30; height: 36; radius: Look.sq ? 0 : (18)
-            color: ck.pal ? ck.pal.primary : "#33ffffff"
-            Text { id: sd; anchors.centerIn: parent; text: ck.dateText; color: ck.pal ? ck.pal.inkOn : "white"
+            color: Look.golden ? "transparent" : ck.pal ? ck.pal.primary : "#33ffffff"
+            Loader {
+                anchors.fill: parent
+                active: Look.golden && !!ck.pal && ck.pal.k > 0.02 && ck.sty === "stacked"
+                sourceComponent: Card { pal: ck.pal; k: pal?.k ?? 0; radius: height / 2 }
+            }
+            Text { id: sd; anchors.centerIn: parent; text: ck.dateText; color: Look.golden ? ck.ink : ck.pal ? ck.pal.inkOn : "white"
                 font.family: Fonts.main; font.pixelSize: 15; font.weight: Font.DemiBold }
         }
     }
@@ -111,7 +126,7 @@ Item {
     // waves, so no blur shows outside the shape
     Rectangle {
         id: cookieBlur
-        visible: ck.sty === "shape" && ck.glass
+        visible: ck.sty === "shape" && ck.glass && !Look.golden
         anchors.centerIn: parent
         width: 236; height: 236; radius: Look.sq ? 0 : (118)
         readonly property real blurRadius: 118
@@ -130,8 +145,9 @@ Item {
             anchors.centerIn: parent
             width: 270; height: 270
             kind: "cookie"
+            widgetPalette: parent.visible ? ck.pal : null
             color: ck.pal ? ck.pal.shapeFill : "#334"
-            RotationAnimation on rotation { from: 0; to: 360; duration: 90000; loops: Animation.Infinite; running: ck.visible && Look.motionEnabled && ck.sty === "shape" && !Look.lite && !Look.sq }
+            RotationAnimation on rotation { from: 0; to: 360; duration: 90000; loops: Animation.Infinite; running: ck.visible && Look.motionEnabled && ck.sty === "shape" && !Look.lite && !Look.sq && (!Look.golden || (!Look.covered && (ck.pal?.k ?? 0) > 0.02)) }
         }
         Column {
             anchors.centerIn: parent
@@ -160,6 +176,7 @@ Item {
             anchors.centerIn: parent
             width: an2.r * 2; height: width
             kind: "cookie"
+            widgetPalette: parent.visible ? ck.pal : null
             color: ck.pal ? ck.pal.shapeFill : "#334"
         }
         // the hours: twelve dots, the quarters longer and in the theme color
@@ -187,14 +204,14 @@ Item {
                 color: ck.tone
                 x: an2.width / 2 - 7; y: an2.height / 2 - 66 + 7
                 transform: Rotation { origin.x: 7; origin.y: 59; angle: an2.hA
-                    Behavior on angle { enabled: !Look.lite; RotationAnimation { duration: 700; direction: RotationAnimation.Clockwise; easing.type: Easing.OutBack; easing.overshoot: 1.2 } } }
+                    Behavior on angle { enabled: !Look.lite && (!Look.golden || Look.motionEnabled); RotationAnimation { duration: Look.golden ? Look.motionDuration(700) : 700; direction: RotationAnimation.Clockwise; easing.type: Easing.OutBack; easing.overshoot: 1.2 } } }
             }
             Rectangle {   // minute
                 width: 9; height: 96; radius: Look.sq ? 0 : (4.5)
                 color: ck.ink
                 x: an2.width / 2 - 4.5; y: an2.height / 2 - 96 + 4.5
                 transform: Rotation { origin.x: 4.5; origin.y: 91.5; angle: an2.mA
-                    Behavior on angle { enabled: !Look.lite; RotationAnimation { duration: 700; direction: RotationAnimation.Clockwise; easing.type: Easing.OutBack; easing.overshoot: 1.2 } } }
+                    Behavior on angle { enabled: !Look.lite && (!Look.golden || Look.motionEnabled); RotationAnimation { duration: Look.golden ? Look.motionDuration(700) : 700; direction: RotationAnimation.Clockwise; easing.type: Easing.OutBack; easing.overshoot: 1.2 } } }
             }
             Rectangle {   // the middle
                 anchors.centerIn: parent

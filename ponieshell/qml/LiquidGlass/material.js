@@ -35,6 +35,13 @@ function nodes3(atZero, atDefault, atHundred, amount) {
     var t = Math.min(100, Math.max(0, amount));
     return t <= 50 ? atZero + (atDefault - atZero) * (t / 50) : atDefault + (atHundred - atDefault) * ((t - 50) / 50);
 }
+// Shared by the clear control shader and traced widget faces without a DWM region.
+// IMG_3120: the resting surface is 60 over a 10/255 ground at the default opacity.
+function controlTone(dark, tintAmount) {
+    if (!dark) return 241 / 255;
+    var mix = Math.round(systemBackdropOpacity * 100) / 100 * measuredOpacity(true, 0);
+    return nodes3((10 + (60 - 10) / mix) / 255, 0, 0, tintAmount);
+}
 function labOpacity(dark) { return dark ? .3985 : .498; }
 function labLift(dark) { return dark ? 31.72 / 255 : 5.5 / 255; }
 function labDetailShare(dark) { return dark ? .277 : .273; }

@@ -10,19 +10,19 @@ Rectangle {
     property bool primary: false
     property string variant: primary ? "filled" : "tonal"
     signal clicked()
-    readonly property color ink: variant === "filled" ? M3.inkPrimary
+    readonly property color ink: variant === "filled" ? M3.selectionInk
                                : variant === "danger" ? M3.inkErrorC
                                : (variant === "outlined" || variant === "text") ? M3.primary : M3.inkSecondaryC
     width: Math.max(variant === "text" ? 64 : 120, row.implicitWidth + 36)
     height: 40
     radius: M3.sq ? 0 : (m.pressed ? 12 * M3.shapeK : 20 * M3.shapeK)
     Behavior on radius { NumberAnimation { duration: 160 } }
-    color: variant === "filled" ? (m.containsMouse ? Qt.lighter(M3.primary, 1.08) : M3.primary)
+    color: variant === "filled" ? (m.containsMouse ? Qt.lighter(M3.selection, 1.08) : M3.selection)
          : variant === "danger" ? (m.containsMouse ? Qt.lighter(M3.errorContainer, 1.15) : M3.errorContainer)
          : variant === "outlined" || variant === "text" ? (m.containsMouse ? M3.alpha(M3.primary, 0.1) : "transparent")
          : (m.containsMouse ? M3.surfaceHighest : M3.secondaryContainer)
-    border.width: variant === "outlined" ? 1 : 0
-    border.color: M3.outline
+    border.width: variant === "outlined" || (M3.mac && variant === "tonal") ? 1 : 0
+    border.color: M3.mac && variant === "tonal" ? M3.hairline : M3.outline
     Behavior on color { ColorAnimation { duration: 120 } }
     scale: m.pressed ? 0.97 : 1
     Behavior on scale { NumberAnimation { duration: 90 } }

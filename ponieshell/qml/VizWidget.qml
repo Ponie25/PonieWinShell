@@ -35,18 +35,20 @@ Item {
     onSpacingChanged: cv.requestPaint()
     readonly property real bw: Math.max(1, (width - gap * (count - 1)) / count)
 
+    readonly property bool golden: Look.golden
+    readonly property real glassFill: Look.glassOpacity
     readonly property bool lightBg: pal ? pal.light : false
     readonly property color acc: Look.accent
     readonly property real hue: acc.hslHue < 0 ? 0 : acc.hslHue
     readonly property real sat: acc.hslSaturation < 0.08 ? acc.hslSaturation : Math.max(0.5, Math.min(0.95, acc.hslSaturation))
-    readonly property real tone: lightBg ? 0.38 : 0.72
+    readonly property real tone: golden ? (lightBg ? 0.36 : 0.78) : (lightBg ? 0.38 : 0.72)
     // the color of bar i (0..count-1)
     function colorAt(i) {
         const t = count > 1 ? i / (count - 1) : 0
         switch (colorMode) {
         case "gradient": return Qt.hsla((hue + 0.22 * t) % 1, Math.max(sat, 0.55), tone, 1)
         case "rainbow": return Qt.hsla(t * 0.85, 0.75, lightBg ? 0.42 : 0.68, 1)
-        case "mono": return lightBg ? Qt.rgba(0.08, 0.08, 0.1, 1) : Qt.rgba(1, 1, 1, 1)
+        case "mono": return golden && pal ? monoInk : lightBg ? Qt.rgba(0.08, 0.08, 0.1, 1) : Qt.rgba(1, 1, 1, 1)
         default: return Qt.hsla(hue, sat, tone, 1)
         }
     }
@@ -66,7 +68,21 @@ Item {
     // colour until the next change
     function refreshLater() { Qt.callLater(vz.refresh) }
     onColorModeChanged: vz.refreshLater()
-    onStyleChanged: cv.requestPaint()
+    // Do not retain a loud frame while an inactive renderer is hidden.
+    onStyleChanged: {
+        if (golden) {
+            quiet = false
+            bars = []
+            if (style === "liquid") liq.reset()
+            if (style === "orb") orb.reset()
+            if (listening) Qt.callLater(feed.onFrame)
+        }
+        cv.requestPaint()
+    }
+    onGoldenChanged: vz.refreshLater()
+    readonly property color monoInk: golden && colorMode === "mono" && pal ? pal.fg : "transparent"
+    onMonoInkChanged: if (golden) vz.refreshLater()
+    onGlassFillChanged: if (golden) cv.requestPaint()
     onFlipChanged: cv.requestPaint()
     onWidthChanged: cv.requestPaint()
     onHeightChanged: cv.requestPaint()
@@ -79,13 +95,14 @@ Item {
     readonly property bool listening: running && visible
     CavaUser { active: vz.listening }
     Connections {
+        id: feed
         target: CavaFeed
         enabled: vz.listening
         function onFrame() {
             const p = CavaFeed.bands
             if (p.length === 0) return
-            if (vz.style === "liquid") { liq.take(p.map(function(v) { return v * vz.gain })); return }
-            if (vz.style === "orb") { orb.take(p.map(function(v) { return v * vz.gain })); return }
+            if (vz.style === "liquid") { liq.take(vz.golden ? p : p.map(function(v) { return v * vz.gain })); return }
+            if (vz.style === "orb") { orb.take(vz.golden ? p : p.map(function(v) { return v * vz.gain })); return }
             // rises at once, falls softly
             const o = vz.bars, q = []
             let loud = 0
@@ -108,7 +125,9 @@ Item {
         visible: vz.style === "liquid"
         anchors.fill: parent
         mode: vz.flip ? "top" : "bottom"; points: Math.max(16, Math.min(40, vz.count / 2)); floor: 0.02
-        c1: vz.k1; c2: vz.k2; fillA: 0.42; lineW: 3
+        gain: vz.golden ? vz.gain : 1
+        vertical: vz.golden && !Look.reduceGlass
+        c1: vz.k1; c2: vz.k2; fillA: vz.golden ? vz.glassFill : 0.42; lineW: 3
     }
     Item {
         visible: vz.style === "orb"
@@ -118,8 +137,9 @@ Item {
             anchors.centerIn: parent
             width: Math.min(parent.width, parent.height); height: width
             radius: width * 0.3; amp: width * 0.19
-            c1: vz.k1; c2: vz.k2; fillA: 0.45; lineW: 2.5; points: 30
-            NumberAnimation on spin { running: Look.motionEnabled && !Look.sq && vz.style === "orb" && vz.listening && Player.playing && !Look.lite; from: 0; to: 360; duration: 60000; loops: Animation.Infinite }
+            gain: vz.golden ? vz.gain : 1
+            c1: vz.k1; c2: vz.k2; fillA: vz.golden ? vz.glassFill : 0.45; lineW: 2.5; points: 30
+            NumberAnimation on spin { running: Look.motionEnabled && !Look.sq && vz.style === "orb" && vz.listening && Player.playing && !Look.lite && (!vz.golden || !orb.quiet); from: 0; to: 360; duration: 60000; loops: Animation.Infinite }
         }
         ShapeImage {
             anchors.centerIn: parent
@@ -165,10 +185,20 @@ Item {
                 if (one) c.fill()
                 // one soft fade over the whole height: a little dimmer at the base, brightest in the middle,
                 // fading toward the tip (two gradients a frame instead of one or two for every bar)
+                if (vz.golden && Look.reduceGlass) return
                 c.globalCompositeOperation = "destination-in"
                 // over the whole picture at once; mirror: the same fade both ways from the middle
                 const g = c.createLinearGradient(0, vz.flip && !mir ? H : 0, 0, vz.flip && !mir ? 0 : H)
-                if (mir) {
+                if (vz.golden) {
+                    // One shared highlight across the existing silhouettes, never a backing plate.
+                    g.addColorStop(0, "rgba(0,0,0,1)")
+                    g.addColorStop(mir ? 0.25 : 0.5, "rgba(0,0,0," + vz.glassFill + ")")
+                    g.addColorStop(mir ? 0.5 : 1, "rgba(0,0,0,0.82)")
+                    if (mir) {
+                        g.addColorStop(0.75, "rgba(0,0,0," + vz.glassFill + ")")
+                        g.addColorStop(1, "rgba(0,0,0,1)")
+                    }
+                } else if (mir) {
                     g.addColorStop(0, "rgba(0,0,0,0.3)"); g.addColorStop(0.25, "rgba(0,0,0,1)"); g.addColorStop(0.5, "rgba(0,0,0,0.82)")
                     g.addColorStop(0.75, "rgba(0,0,0,1)"); g.addColorStop(1, "rgba(0,0,0,0.3)")
                 } else {
@@ -190,7 +220,7 @@ Item {
                 const line = c.createLinearGradient(0, 0, W, 0)
                 for (let s = 0; s <= 8; s++) {
                     const col = vz.colorAt(Math.round(s / 8 * (n - 1)))
-                    fill.addColorStop(s / 8, vz.css(col, 0.30))
+                    fill.addColorStop(s / 8, vz.css(col, vz.golden ? vz.glassFill : 0.30))
                     line.addColorStop(s / 8, vz.css(col, 0.95))
                 }
                 c.beginPath()
@@ -211,6 +241,7 @@ Item {
                     const mx = (pts[i - 1][0] + pts[i][0]) / 2, my = (pts[i - 1][1] + pts[i][1]) / 2
                     c.quadraticCurveTo(pts[i - 1][0], pts[i - 1][1], mx, my)
                 }
+                if (vz.golden) c.lineTo(W, pts[n - 1][1])
                 c.lineWidth = 3
                 c.lineCap = "round"
                 c.strokeStyle = line
@@ -225,7 +256,7 @@ Item {
                     c.fillStyle = vz.cols[i] || "#fff"
                     for (let j = 0; j < k; j++) {
                         const y = vz.flip ? d / 2 + j * step : H - d / 2 - j * step
-                        c.globalAlpha = 0.35 + 0.6 * (1 - j / Math.max(1, k))
+                        c.globalAlpha = vz.golden ? vz.glassFill + (1 - vz.glassFill) * (1 - j / Math.max(1, k)) : 0.35 + 0.6 * (1 - j / Math.max(1, k))
                         c.beginPath()
                         c.arc(x, y, d / 2, 0, Math.PI * 2)
                         c.fill()

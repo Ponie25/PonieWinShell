@@ -25,12 +25,17 @@ Item {
         property int n: 0
         property real grow: 0
         height: 52 * wp.u; radius: Look.sq ? 0 : (height / 2)
-        border.width: wp.pal ? wp.pal.edgeWidth : 0; border.color: wp.pal ? wp.pal.edge : "transparent"
+        Loader {
+            anchors.fill: parent
+            active: Look.golden && !!wp.pal && wp.pal.k > 0.02
+            sourceComponent: Card { pal: wp.pal; k: pal?.k ?? 0; radius: height / 2 }
+        }
+        border.width: !Look.golden && wp.pal ? wp.pal.edgeWidth : 0; border.color: wp.pal ? wp.pal.edge : "transparent"
         opacity: grow
         transform: Translate { x: (1 - pl.grow) * -24 }
-        Component.onCompleted: inT.start()
-        Timer { id: inT; interval: 70 * pl.n; onTriggered: pl.grow = 1 }
-        Behavior on grow { NumberAnimation { duration: 520; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.decel } }
+        Component.onCompleted: { if (Look.golden && !Look.motionEnabled) grow = 1; else inT.start() }
+        Timer { id: inT; interval: Look.golden ? Look.motionDuration(70 * pl.n) : 70 * pl.n; onTriggered: pl.grow = 1 }
+        Behavior on grow { NumberAnimation { duration: Look.golden ? Look.motionDuration(520) : 520; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.decel } }
     }
 
     Column {
@@ -40,25 +45,25 @@ Item {
         Pill {
             n: 0
             width: wp.width; height: 92 * wp.u
-            color: wp.acc
+            color: Look.golden ? "transparent" : wp.acc
             Row {
                 x: 24 * wp.u; anchors.verticalCenter: parent.verticalCenter; spacing: 2
                 T { kind: "number"; text: wp.w ? String(wp.w.temp) : "--"; font.pixelSize: 56 * wp.u; font.weight: Font.DemiBold
-                    color: wp.pal ? wp.pal.inkOn : "#10201c" }
-                T { kind: "number"; text: "°"; font.pixelSize: 30 * wp.u; y: 6 * wp.u; color: wp.pal ? wp.pal.inkOn : "#10201c" }
+                    color: Look.golden ? wp.acc : wp.pal ? wp.pal.inkOn : "#10201c" }
+                T { kind: "number"; text: "°"; font.pixelSize: 30 * wp.u; y: 6 * wp.u; color: Look.golden ? wp.acc : wp.pal ? wp.pal.inkOn : "#10201c" }
             }
             Rectangle {
                 anchors.right: parent.right; anchors.rightMargin: 14 * wp.u; anchors.verticalCenter: parent.verticalCenter
                 width: 64 * wp.u; height: width; radius: Look.sq ? 0 : (width / 2)
-                color: Qt.rgba(1, 1, 1, 0.22)
-                WxIcon { anchors.centerIn: parent; size: 34 * wp.u; cond: wp.w ? wp.w.cond : ""; night: wp.night; color: wp.pal ? wp.pal.inkOn : "#10201c" }
+                color: Look.golden && wp.pal ? (wp.pal.k > 0.02 ? wp.pal.chip : "transparent") : Qt.rgba(1, 1, 1, 0.22)
+                WxIcon { anchors.centerIn: parent; size: 34 * wp.u; cond: wp.w ? wp.w.cond : ""; night: wp.night; color: Look.golden ? wp.acc : wp.pal ? wp.pal.inkOn : "#10201c" }
             }
         }
         // the sky, and where
         Pill {
             n: 1
             width: wp.width * 0.86
-            color: wp.pill
+            color: Look.golden ? "transparent" : wp.pill
             T { x: 22 * wp.u; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 40 * wp.u; elide: Text.ElideRight
                 text: wp.w ? wp.w.cond + (wp.w.place ? " · " + wp.w.place : "") : Tr.t("Looking outside...")
                 font.pixelSize: 15 * wp.u; font.weight: Font.DemiBold; color: wp.fg }
@@ -69,7 +74,7 @@ Item {
             Pill {
                 n: 2
                 width: (wp.width * 0.92 - 8 * wp.u) / 2
-                color: wp.pill
+                color: Look.golden ? "transparent" : wp.pill
                 Row {
                     anchors.centerIn: parent; spacing: 6 * wp.u
                     MIcon { anchors.verticalCenter: parent.verticalCenter; size: 17 * wp.u; name: "air"; glyph: String.fromCodePoint(0xF059D); color: wp.acc }
@@ -81,7 +86,7 @@ Item {
             Pill {
                 n: 3
                 width: (wp.width * 0.92 - 8 * wp.u) / 2
-                color: wp.pill
+                color: Look.golden ? "transparent" : wp.pill
                 Row {
                     anchors.centerIn: parent; spacing: 6 * wp.u
                     MIcon { anchors.verticalCenter: parent.verticalCenter; size: 17 * wp.u; name: "humidity_percentage"; glyph: String.fromCodePoint(0xF058E); color: wp.acc }
@@ -94,7 +99,7 @@ Item {
         Pill {
             n: 4
             width: wp.width * 0.7
-            color: wp.pill
+            color: Look.golden ? "transparent" : wp.pill
             T { anchors.centerIn: parent; kind: "number"; font.pixelSize: 14 * wp.u; font.weight: Font.DemiBold; color: wp.fg3
                 text: wp.w ? "↑ " + wp.w.hi + "°   ↓ " + wp.w.lo + "°   " + Tr.t("Feels") + " " + wp.w.feels + "°" : "" }
         }

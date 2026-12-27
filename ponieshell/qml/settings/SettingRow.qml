@@ -12,7 +12,7 @@ Item {
     property string sym: ""           // or a Google icon by name
     property string iconSource: ""
     property bool lit: false          // the icon square in the key color (e.g. while the setting is on)
-    property real cardHeight: desc.length > 0 ? 72 : 60
+    property real cardHeight: M3.mac ? (desc.length > 0 ? 60 : 52) : desc.length > 0 ? 72 : 60
     // the item that stands in the Column (a wrapper, like a cell of OptionsList, sets it)
     property Item host: row
     readonly property bool joinable: true
@@ -54,10 +54,18 @@ Item {
         bottomRightRadius: M3.sq ? 0 : (bottomLeftRadius)
         Behavior on topLeftRadius { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         Behavior on bottomLeftRadius { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-        color: M3.liquid ? M3.alpha(M3.ink, hov.hovered ? 0.12 : 0.06)
+        color: M3.mac ? (hov.hovered ? M3.insetHover : M3.inset)
+                         : M3.liquid ? M3.alpha(M3.ink, hov.hovered ? 0.12 : 0.06)
                          : hov.hovered ? M3.surfaceHigh : M3.surfaceC
         Behavior on color { ColorAnimation { duration: 160 } }
         HoverHandler { id: hov }
+        Rectangle {
+            visible: M3.mac && row.joinNext
+            anchors.bottom: parent.bottom
+            x: row.textX
+            width: Math.max(0, parent.width - x - 16)
+            height: 1; color: M3.hairline
+        }
 
         Rectangle {
             visible: row.hasIcon
@@ -65,14 +73,14 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: 40; height: 40
             radius: M3.sq ? 0 : (row.lit ? 20 : 12 * M3.shapeK)
-            color: row.lit ? M3.primaryContainer : M3.surfaceHighest
+            color: M3.mac ? (row.lit ? M3.selection : M3.secondaryContainer) : row.lit ? M3.primaryContainer : M3.surfaceHighest
             Behavior on radius { NumberAnimation { duration: M3.d(320); easing.type: M3.springy; easing.overshoot: 1.6 * Prefs.bounce } }
             Behavior on color { ColorAnimation { duration: 200 } }
             Icon {
                 anchors.centerIn: parent
                 visible: !row.iconSource
                 name: row.sym; glyph: row.icon; size: 19
-                color: row.lit ? M3.inkPrimaryC : M3.inkDim
+                color: row.lit ? (M3.mac ? M3.selectionInk : M3.inkPrimaryC) : M3.inkDim
                 Behavior on color { ColorAnimation { duration: 200 } }
             }
             Image {

@@ -48,8 +48,16 @@ Window {
     readonly property real windowGap: Number.isFinite(bc.window_gap) ? Math.max(0, Math.min(24, bc.window_gap)) : gap
     readonly property real reservedDepth: barW + gap + windowGap
     readonly property real alpha: Look.flat ? 1 : (bc.opacity !== undefined ? bc.opacity : 0.72)
-    NPal { id: gp; theme: "shell"; alpha: Math.min(1, vb.alpha + 0.14) }
-    readonly property color fg: goo ? gp.fg : "#F6F5F4"
+    NPal {
+        id: gp
+        theme: "shell"
+        backgroundTone: Look.golden && barLens.backgroundTone < 0
+            ? Look.lumAt(vb.atRight ? vb.host.screenW - vb.barW - vb.gap : vb.gap, 0,
+                         vb.barW, vb.host.screenH, vb.host.screenW, vb.host.screenH)
+            : barLens.backgroundTone
+        alpha: Math.min(1, vb.alpha + 0.14)
+    }
+    readonly property color fg: goo || Look.golden ? gp.fg : "#F6F5F4"
     readonly property color dim: Look.liquid ? fg : goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
     readonly property color bg: Look.sq ? gp.minSurface : (goo ? gp.surface : Qt.rgba(0.05, 0.05, 0.05, alpha))
     readonly property color line: goo ? "transparent" : Qt.rgba(1, 1, 1, 0.07)
@@ -140,7 +148,7 @@ Window {
                 height: modules.implicitHeight > 0 ? modules.implicitHeight + 2 * inset : 0
                 visible: height > 0
                 radius: Look.sq ? 0 : width / 2
-                ShellGlass { id: pillGlass; replaceBase: false; fineEdges: true; on: Look.liquid && group.pillBackground && !vb.flat && vb.sty !== "island" }
+                ShellGlass { id: pillGlass; dark: !gp.light; replaceBase: false; fineEdges: true; on: Look.liquid && group.pillBackground && !vb.flat && vb.sty !== "island" }
                 color: pillGlass.painted || !pillBackground ? "transparent" : zone.custom && (vb.flat || vb.sty === "island") ? Qt.lighter(vb.bg, 2.7) : vb.bg
                 border.width: !pillGlass.painted && pillBackground && !vb.goo ? 1 : 0
                 border.color: vb.line
@@ -175,7 +183,7 @@ Window {
         // island / flat: one background behind everything
         Rectangle {
             id: panel
-            ShellGlass {}
+            ShellGlass { id: barLens; sampleInk: Look.golden; dark: !gp.light }
             Frame { }      // V4.98 Minimal mode
             anchors.fill: parent
             visible: vb.flat || vb.sty === "island"
@@ -367,7 +375,15 @@ Window {
         Btn { icon: "monitoring"; glyph: String.fromCodePoint(0xF0128); onHit: function(m) { vb.pop("system") } }
     }
     Component { id: cViz
-        BarViz { vertical: true; style: Vibe.barStyle === "dots" ? "dots" : "bars"; count: Vibe.barStyle === "dots" ? 8 : 10; thick: vb.barW - 18; active: vb.on; color: vb.goo ? gp.primary : vb.fg }
+        BarViz {
+            vertical: true
+            style: Vibe.barStyle
+            size: Look.golden ? Vibe.barSize : "medium"
+            thick: vb.barW - 18
+            active: vb.on
+            color: Look.golden || vb.goo ? gp.primary : vb.fg
+            ink: gp.fg
+        }
     }
     Component { id: cMusic
         Btn { icon: "music_note"; glyph: String.fromCodePoint(0xF075A); onHit: function(m) { vb.pop("music") } }

@@ -42,9 +42,9 @@ Item {
         id: badge
         x: 4; y: st.topPadding
         width: 44; height: 44; radius: M3.sq ? 0 : (22)
-        color: M3.secondaryContainer
+        color: M3.mac ? M3.primaryContainer : M3.secondaryContainer
         // Minimal mode: a symbol always (the shape turned into a plain square there, which looked like a missing icon)
-        Icon { visible: st.pick !== "" || st.icon !== "" || M3.sq; anchors.centerIn: parent; name: st.pick !== "" || st.icon !== "" ? st.pick : "label"; glyph: st.icon; size: 21; color: M3.inkSecondaryC }
+        Icon { visible: st.pick !== "" || st.icon !== "" || M3.sq; anchors.centerIn: parent; name: st.pick !== "" || st.icon !== "" ? st.pick : "label"; glyph: st.icon; size: 21; color: M3.mac ? M3.selection : M3.inkSecondaryC }
         Blob { visible: st.pick === "" && st.icon === "" && !M3.sq; anchors.centerIn: parent; width: 22; height: 22; kind: Prefs.accentShape || "cookie"; color: M3.primary }
     }
     Column {

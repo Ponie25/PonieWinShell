@@ -26,12 +26,13 @@ Item {
                 Blob {
                     anchors.fill: parent
                     kind: modelData.s
+                    widgetPalette: tw.pal
                     color: parent.mid ? (tw.pal ? tw.pal.tertiary : "#e8a28c") : (tw.pal ? (tw.bg > 0.02 ? tw.pal.shapeFill : "transparent") : "#22262a")
-                    SlowSpin { turn: 360; period: 60000; running: tw.running && !Look.lite && !parent.mid }
+                    SlowSpin { turn: 360; period: 60000; running: tw.running && !Look.lite && (Look.golden ? modelData.k !== "gpu" && !Look.covered && (tw.pal?.k ?? 0) > 0.02 : !parent.mid) }
                 }
                 Column {
                     anchors.centerIn: parent
-                    readonly property color ink: parent.mid ? (tw.pal ? tw.pal.inkTertiary : "#3a1a12") : (tw.pal ? tw.pal.fg : "#F6F5F4")
+                    readonly property color ink: Look.golden && tw.pal ? (parent.mid ? tw.pal.tertiary : tw.pal.fg) : parent.mid ? (tw.pal ? tw.pal.inkTertiary : "#3a1a12") : (tw.pal ? tw.pal.fg : "#F6F5F4")
                     T { kind: "number"; anchors.horizontalCenter: parent.horizontalCenter; text: parent.parent.na ? "—" : tw.st[modelData.k] + "%"
                         font.pixelSize: Math.round(parent.parent.width * 0.24); font.weight: Font.DemiBold; color: parent.ink }
                     T { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.n; font.pixelSize: Math.round(parent.parent.width * 0.12); color: parent.ink; opacity: 0.8 }

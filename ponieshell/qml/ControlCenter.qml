@@ -114,7 +114,9 @@ Window {
         id: pal
         theme: cc.nf?.theme ?? "shell"
         backgroundTone: panelGlass.backgroundTone
-        alpha: cc.deck ? Look.glassOpacity : cc.nf?.ccAlpha ?? 0.90
+        // Keep the per-panel preference independent of the theme-wide glass strength.
+        readonly property real panelOpacity: cc.nf?.ccAlpha ?? 0.90
+        alpha: cc.deck ? Look.glassOpacity * (Look.golden ? panelOpacity : 1) : panelOpacity
         readonly property bool floatingGlass: cc.deck
         readonly property Item glassSource: cc.deck ? panelGlass.sourceImage : null
     }

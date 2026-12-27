@@ -1,4 +1,5 @@
 import QtQuick
+import "LiquidGlass/material.js" as Material
 
 // The colors of ONE desktop widget. They depend on the widget style (Look.theme) and on how bright the
 // wallpaper is behind the widget: on a light wallpaper the text turns dark and the card turns light.
@@ -58,6 +59,27 @@ QtObject {
                             : (light ? Qt.hsla(hue, sat * 0.4, 0.88, Look.flat ? 1 : 0.86 * Math.max(0.3, k)) : Qt.hsla(hue, sat * 0.3, 0.17, Look.flat ? 1 : 0.8 * Math.max(0.3, k)))
     Behavior on primary { ColorAnimation { duration: 400 } }
     Behavior on inkOn { ColorAnimation { duration: 400 } }
+
+    // A traced widget uses the same tint and optical coverage as a
+    // rectangular lens, without allocating a rectangular backdrop.
+    readonly property real goldenAlpha: Look.golden && k > 0.02 && theme !== "outline"
+        ? k * Look.glassOpacity : 0
+    readonly property real coverage: !glass || Look.reduceGlass ? 1 :
+        Material.nodes3(Material.measuredOpacity(!light, 0), Material.systemBackdropOpacity, 1, Look.glassTint * 100)
+    readonly property color goldenFill: {
+        if (goldenAlpha <= 0) return "transparent"
+        if (!glass || Look.reduceGlass) return light ? Qt.rgba(0.97, 0.97, 0.99, goldenAlpha)
+                                                     : Qt.rgba(0.17, 0.17, 0.19, goldenAlpha)
+        // Fold the control shader's linear lift into the straight colour.
+        const amount = Look.glassTint * 100
+        const lift = Material.labLift(true)
+        const adjusted = light ? 0 : Material.nodes3(0, lift, lift, amount) / Material.q8(Material.measuredOpacity(true, amount))
+        const tone = Material.controlTone(!light, amount) + adjusted
+        return Qt.rgba(tone, tone, tone, coverage * goldenAlpha)
+    }
+    readonly property color goldenRim: Qt.rgba(1, 1, 1, Material.systemBackdropOpacity * goldenAlpha)
+    readonly property color goldenEdge: light ? Qt.rgba(0, 0, 0, 0.09 * goldenAlpha)
+                                             : Qt.rgba(1, 1, 1, 0.10 * goldenAlpha)
 
     // ---- the card behind the widget
     readonly property real radius: theme === "google" ? 30 : (theme === "outline" ? 20 : 26)

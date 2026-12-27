@@ -16,36 +16,42 @@ Item {
     readonly property real pos: to > from ? Math.max(0, Math.min(1, (shown - from) / (to - from))) : 0
 
     // Material 3 slider: a thick track split by a thin handle, the part before it in your color
-    readonly property real hx: (sl.width - 4) * sl.pos
+    readonly property real hx: (sl.width - (M3.mac ? handle.width : 4)) * sl.pos
+    readonly property real trackHeight: M3.mac ? 4 * Prefs.sliderThick : Math.round(14 * Prefs.sliderThick)
     Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         x: 0
-        width: Math.max(0, sl.hx - 5)
-        height: Math.round(14 * Prefs.sliderThick)
+        width: M3.mac ? sl.hx + handle.width / 2 : Math.max(0, sl.hx - 5)
+        height: sl.trackHeight
         radius: M3.sq ? 0 : (height / 2)
-        color: M3.primary
+        color: M3.selection
         Behavior on width { enabled: !sl.dragging; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
     }
     Rectangle {
         anchors.verticalCenter: parent.verticalCenter
-        x: sl.hx + 9
+        x: sl.hx + (M3.mac ? handle.width / 2 : 9)
         width: Math.max(0, sl.width - x)
-        height: Math.round(14 * Prefs.sliderThick)
+        height: sl.trackHeight
         radius: M3.sq ? 0 : (height / 2)
-        color: M3.surfaceHighest
+        color: M3.mac ? M3.track : M3.surfaceHighest
         Behavior on x { enabled: !sl.dragging; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         // the end stop
-        Rectangle { anchors.right: parent.right; anchors.rightMargin: 5; anchors.verticalCenter: parent.verticalCenter; width: 4; height: 4; radius: M3.sq ? 0 : (2); color: M3.primary; visible: parent.width > 14 }
+        Rectangle { anchors.right: parent.right; anchors.rightMargin: 5; anchors.verticalCenter: parent.verticalCenter; width: 4; height: 4; radius: M3.sq ? 0 : (2); color: M3.primary; visible: !M3.mac && parent.width > 14 }
     }
     Rectangle {
-        width: 4
-        height: Math.round((sl.dragging ? 32 : 28) * Math.max(1, Prefs.sliderThick * 0.9))
-        radius: M3.sq ? 0 : (2)
-        color: M3.primary
+        id: handle
+        width: M3.mac ? (sl.dragging ? 24 : 20) : 4
+        height: M3.mac ? width - 4 : Math.round((sl.dragging ? 32 : 28) * Math.max(1, Prefs.sliderThick * 0.9))
+        radius: M3.sq ? 0 : M3.mac ? height / 2 : 2
+        color: M3.selection
+        Behavior on width {
+            enabled: M3.mac && Prefs.animate
+            NumberAnimation { duration: M3.d(260); easing.type: Easing.BezierSpline; easing.bezierCurve: M3.smooth }
+        }
         anchors.verticalCenter: parent.verticalCenter
         x: sl.hx
         Behavior on x { enabled: !sl.dragging; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-        Behavior on height { NumberAnimation { duration: 120 } }
+        Behavior on height { enabled: !M3.mac; NumberAnimation { duration: 120 } }
         // the value while you drag
         Rectangle {
             visible: sl.dragging

@@ -15,6 +15,7 @@ Item {
     property real fillA: 0.45
     property real lineW: 2
     property real fall: 0.8
+    readonly property bool golden: Look.golden
     property real spin: 0                // turns it slowly (degrees), so the shape never sits still
     property var cur: []
     property var pts: []
@@ -51,7 +52,7 @@ Item {
         const c = cur.length >= 4 ? cur : [0, 0, 0, 0, 0, 0]
         const n = c.length, p = []
         for (let i = 0; i < n; i++) {
-            const th = -Math.PI / 2 + 2 * Math.PI * i / n + spin * Math.PI / 180
+            const th = -Math.PI / 2 + 2 * Math.PI * i / n + (golden ? 0 : spin * Math.PI / 180)
             const r = radius + 1.5 + amp * Math.max(0.03, c[i])
             p.push(Qt.point(cx + r * Math.cos(th), cy + r * Math.sin(th)))
         }
@@ -70,12 +71,16 @@ Item {
     }
     onWidthChanged: rebuild()
     onHeightChanged: rebuild()
-    onSpinChanged: rebuild()
+    // The gradient is concentric. Rotating the shape preserves it and avoids
+    // rebuilding the full spline on every display refresh between audio frames.
+    onSpinChanged: if (!golden) rebuild()
+    onGoldenChanged: Qt.callLater(lr.rebuild)
     Component.onCompleted: rebuild()
 
     function css(k, a) { return Qt.rgba(k.r, k.g, k.b, a) }
     Shape {
         anchors.fill: parent
+        rotation: lr.golden ? lr.spin : 0
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
             strokeWidth: lr.lineW
@@ -85,7 +90,7 @@ Item {
                 centerX: lr.width / 2; centerY: lr.height / 2; focalX: centerX; focalY: centerY
                 centerRadius: lr.radius + lr.amp
                 GradientStop { position: Math.max(0, lr.radius / Math.max(1, lr.radius + lr.amp) - 0.02); color: lr.css(lr.c1, lr.fillA) }
-                GradientStop { position: 1; color: lr.css(lr.c2, lr.fillA * 0.25) }
+                GradientStop { position: 1; color: lr.css(lr.c2, lr.golden && Look.reduceGlass ? 1 : lr.fillA * 0.25) }
             }
             PathPolyline { path: lr.pts }
         }

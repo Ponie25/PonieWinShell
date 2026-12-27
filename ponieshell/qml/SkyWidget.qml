@@ -30,8 +30,20 @@ Item {
         width: parent.width * 0.92; height: parent.height * 0.56
         radius: Look.sq ? 0 : (height / 2)
         rotation: -38
-        color: sk.pal ? (sk.bg > 0.02 ? sk.pal.shapeFill : "transparent") : "#22262a"
-        border.width: sk.pal ? sk.pal.edgeWidth : 0; border.color: sk.pal ? sk.pal.edge : "transparent"
+        // mapRectToScene() would register the bounding box of this tilted pill.
+        // Keep the tint, edge and shadow in the pill's own coordinate system.
+        readonly property bool golden: Look.golden && !!sk.pal
+        color: golden ? sk.pal.goldenFill : sk.pal ? (sk.bg > 0.02 ? sk.pal.shapeFill : "transparent") : "#22262a"
+        border.width: golden ? (sk.pal.k <= 0.02 ? 0 : sk.pal.theme === "outline" ? sk.pal.edgeWidth : 1) : sk.pal ? sk.pal.edgeWidth : 0
+        border.color: golden && sk.pal.theme !== "outline" ? sk.pal.goldenEdge : sk.pal ? sk.pal.edge : "transparent"
+        Shadow {
+            z: -1
+            anchors.fill: parent
+            radius: pill.radius
+            on: pill.golden && sk.pal.goldenAlpha > 0 && Look.shadows && Look.shadowWidgets && !Look.reduceGlass
+            size: Look.shadowSize * 0.8
+            strength: Look.shadowStrength * 0.16 * (sk.pal?.goldenAlpha ?? 0)
+        }
     }
     MIcon {
         x: parent.width * 0.16; y: parent.height * 0.42
