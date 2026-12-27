@@ -60,10 +60,11 @@ Item {
                 PanelGlass {
                     id: previewGlass
                     dark: !M3.lightGlass
-                    clearTint: tile.golden ? (tintLevel.dragging ? tintLevel.shown / 100 : M3.glassTint) : -1
+                    clearTint: tile.golden && M3.liveChosen ? (liveLevel.dragging ? liveLevel.shown / 100 : M3.liveSolid)
+                              : tile.golden ? (tintLevel.dragging ? tintLevel.shown / 100 : M3.glassTint) : -1
                     fineEdges: true
                     materialRole: "tile"
-                    opacity: glassLevel.dragging ? glassLevel.shown / 100 : M3.glassOpacity
+                    opacity: M3.liveChosen ? 1 : glassLevel.dragging ? glassLevel.shown / 100 : M3.glassOpacity
                     on: tile.glass && !M3.sq && !ShellConfig.effectsConfig.lite && !ShellConfig.gaming
                     scene: backdrop
                     reduce: M3.reduceGlass
@@ -115,12 +116,44 @@ Item {
             visible: text.length > 0
             text: !M3.glassChosen ? "" : !M3.liquid ? I18n.t("Glass pauses in Minimal, Lite or Gaming mode.")
                 : GraphicsInfo.api === GraphicsInfo.Software ? I18n.t("This renderer uses the solid fallback.")
-                : !M3.glassWall.toString() ? I18n.t("Choose a wallpaper to see refraction.") : ""
+                : !M3.liveGlass && !M3.glassWall.toString() ? I18n.t("Choose a wallpaper to see refraction.") : ""
+        }
+        ToggleRow {
+            objectName: "liveGlass"
+            visible: M3.golden
+            enabled: M3.liquid && !M3.reduceGlass
+            label: "Live Glass · RustyMacOS"
+            desc: M3.liveGlass && !page.ctl.liveReady
+                ? I18n.t("Waiting for a live frame. Using the standard backdrop for now.")
+                : I18n.t("Refract the desktop on the GPU using Windows Graphics Capture.")
+            checked: M3.liveChosen
+            dflt: false
+            onToggled: v => page.apply("liveGlass", v)
+        }
+        T {
+            visible: M3.golden
+            width: parent.width
+            wrapMode: Text.WordWrap
+            font.pixelSize: 13
+            color: M3.inkDim
+            text: I18n.t("Uses more video memory. Frames stay on this device and are never saved. The shell may be hidden from screenshots and screen sharing.")
+        }
+        SliderRow {
+            id: liveLevel
+            objectName: "liveSolid"
+            visible: M3.liveChosen
+            enabled: M3.liveGlass
+            label: I18n.t("Glass solidity")
+            desc: I18n.t("Clear at 0%, almost solid at 100%. RustyMacOS defaults to 50%.")
+            from: 0; to: 100; step: 1; unit: "%"
+            value: Math.round(M3.liveSolid * 100)
+            dflt: 50
+            onCommitted: v => page.apply("liveSolid", Math.round(v))
         }
         SliderRow {
             id: tintLevel
             objectName: "glassTint"
-            visible: M3.golden
+            visible: M3.golden && !M3.liveChosen
             enabled: M3.liquid && !M3.reduceGlass
             label: I18n.t("Glass tint")
             desc: I18n.t("Clear at 0%. Increase the tint for more contrast behind text.")
@@ -141,7 +174,7 @@ Item {
         }
         SliderRow {
             id: glassLevel
-            visible: M3.glassChosen
+            visible: M3.glassChosen && !M3.liveChosen
             enabled: M3.liquid && !M3.reduceGlass
             label: I18n.t("Glass opacity")
             desc: M3.golden ? I18n.t("Adjust the entire lens, including its rim and blur.") : I18n.t("Lower values reveal more of the windows behind the shell.")
@@ -152,7 +185,7 @@ Item {
         }
         ToggleRow {
             objectName: "controlCenterBlur"
-            visible: M3.glassChosen
+            visible: M3.glassChosen && !M3.liveChosen
             enabled: M3.liquid && !M3.reduceGlass
             label: I18n.t("Blur behind the control center")
             desc: I18n.t("On Windows 11, soften background details while keeping the colors visible.")

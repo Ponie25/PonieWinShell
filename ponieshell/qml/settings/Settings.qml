@@ -22,6 +22,7 @@ Window {
     readonly property string colorMode: mode.data
     readonly property bool flat: (ShellConfig.effectsConfig.lite && !ShellConfig.effectsConfig.keep_blur) || M3.minSolid
     readonly property bool noBlur: true
+    readonly property bool liveReady: sheet.liveActive
     readonly property bool stars: ShellConfig.settingsAppConfig.stars ?? !M3.golden
     function sendTest() {
         if (ShellConfig.ccConfig.engine !== "shell") {
@@ -410,11 +411,13 @@ Window {
             id: sheet
             // The static Qt tint and rim can be reused while decorations move.
             // DWM still composites the live desktop underneath this layer.
-            layer.enabled: M3.mac && sheet.painted && Prefs.animate && (win.stars || Prefs.accentShape !== "circle")
+            layer.enabled: M3.mac && !sheet.liveActive && sheet.painted && Prefs.animate && (win.stars || Prefs.accentShape !== "circle")
             layer.smooth: true
             sampleInk: true
             dark: !M3.lightGlass
             Binding { target: M3; property: "backgroundTone"; value: sheet.backgroundTone }
+            liveGlass: M3.liveGlass
+            liveSolid: M3.liveSolid
             nativeBlur: true
             opacity: M3.glassOpacity
             clearTint: M3.golden ? M3.glassTint : -1

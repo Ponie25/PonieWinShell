@@ -2,7 +2,7 @@
 
 // Windows 11 compositor-backed glass. Qt 6 already owns the lower
 // DirectComposition target of its transparent HWND. Use a nonactivating
-// visual host directly below it for the system backdrop, never screen capture.
+// visual host directly below it for the system backdrop or opt-in Live Glass.
 #include <windows.h>
 #include <dwmapi.h>
 #include <DispatcherQueue.h>
@@ -13,15 +13,35 @@
 #include <winrt/Windows.UI.Composition.Desktop.h>
 #include <algorithm>
 #include <vector>
+#include <memory>
+#include <map>
+#include <cstdint>
 
 namespace glass {
 namespace comp = winrt::Windows::UI::Composition;
 namespace sys = winrt::Windows::System;
+// Same ABI as live_glass.rs. One monitor-sized surface can feed several
+// hosts. The native renderer keeps the pixels on the graphics card.
+struct LiveTile {
+    float x, y, w, h, radius, unit, solid;
+    uint32_t role, dark;
+};
+struct LiveRect { float x, y, w, h; };
+static_assert(sizeof(LiveTile) == 36 && sizeof(LiveRect) == 16);
+extern "C" IUnknown *ponie_live_tiles(intptr_t monitor, uintptr_t host,
+    const LiveTile *tiles, size_t count, void (*changed)(), LiveRect *shade);
+struct Picture {
+    winrt::com_ptr<IUnknown> swap;
+    comp::ICompositionSurface surface{nullptr};
+};
 struct Tile {
     float x, y, w, h, radius, alpha = 1;
     float left = 0, top = 0, right = 0, bottom = 0;
+    float solid = -1;
+    uint32_t role = 3, dark = 0;
     bool operator==(const Tile &t) const {
         return x == t.x && y == t.y && w == t.w && h == t.h && radius == t.radius &&
+               solid == t.solid && role == t.role && dark == t.dark &&
                alpha == t.alpha && left == t.left && top == t.top && right == t.right && bottom == t.bottom;
     }
 };
@@ -33,6 +53,21 @@ struct Device {
     comp::Compositor compositor{nullptr};
     comp::CompositionBackdropBrush brush{nullptr};
 
+    std::map<intptr_t, std::weak_ptr<Picture>> pictures;
+
+    std::shared_ptr<Picture> picture(intptr_t monitor, winrt::com_ptr<IUnknown> swap) {
+        auto &slot = pictures[monitor];
+        if (auto existing = slot.lock(); existing && existing->swap.get() == swap.get())
+            return existing;
+        auto image = std::make_shared<Picture>();
+        using Interop = ABI::Windows::UI::Composition::ICompositorInterop;
+        winrt::check_hresult(compositor.as<Interop>()->CreateCompositionSurfaceForSwapChain(
+            swap.get(), reinterpret_cast<ABI::Windows::UI::Composition::ICompositionSurface**>(
+                winrt::put_abi(image->surface))));
+        image->swap = std::move(swap);
+        slot = image;
+        return image;
+    }
     void ensure() {
         if (brush) return;
         if (!sys::DispatcherQueue::GetForCurrentThread()) {
@@ -51,6 +86,7 @@ class Host {
         comp::SpriteVisual sprite;
         comp::CompositionRoundedRectangleGeometry shape;
         comp::InsetClip clip;
+        comp::CompositionSurfaceBrush live{nullptr};
     };
     HWND window = nullptr;
     comp::Desktop::DesktopWindowTarget target{nullptr};
@@ -92,6 +128,13 @@ public:
         target.Root(group);
     }
 
+    void clearPicture(Device &device) {
+        for (auto &l : layers) {
+            if (!l.live) continue;
+            l.sprite.Brush(device.brush);
+            l.live = nullptr;
+        }
+    }
     void hide() noexcept {
         if (window && IsWindowVisible(window)) ShowWindow(window, SW_HIDE);
     }
@@ -101,7 +144,8 @@ public:
     }
 
     void show(Device &device, HWND above, int x, int y, int width, int height,
-              const std::vector<Tile> &tiles, bool position) {
+              const std::vector<Tile> &tiles, bool position, const Picture *image = nullptr,
+              float dx = 0, float dy = 0) {
         auto &compositor = device.compositor;
         group.Size({float(width),float(height)});
         while (layers.size() > tiles.size()) {
@@ -123,8 +167,24 @@ public:
         for (size_t i = 0; i < tiles.size(); ++i) {
             auto &l = layers[i];
             const auto &t = tiles[i];
+            if (image) {
+                if (!l.live) {
+                    l.live = compositor.CreateSurfaceBrush();
+                    l.live.Stretch(comp::CompositionStretch::None);
+                    l.live.HorizontalAlignmentRatio(0);
+                    l.live.VerticalAlignmentRatio(0);
+                    l.sprite.Brush(l.live);
+                }
+                l.live.Surface(image->surface);
+                l.live.Offset({-dx-t.x, -dy-t.y});
+            } else if (l.live) {
+                l.sprite.Brush(device.brush);
+                l.live = nullptr;
+            }
             l.shape.Size({t.w,t.h});
-            l.shape.CornerRadius({t.radius,t.radius});
+            // card() already antialiases the superellipse and outside rim.
+            const float radius = image && t.role != 0 ? 0.f : t.radius;
+            l.shape.CornerRadius({radius,radius});
             l.sprite.Size({t.w,t.h});
             l.holder.Offset({t.x,t.y,0});
             l.holder.Size({t.w,t.h});

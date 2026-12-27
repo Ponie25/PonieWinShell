@@ -60,7 +60,7 @@ Item {
             nativeBlur: nc.popup ? (nc.nf?.popupBlur ?? true) : (nc.nf?.ccBlur ?? true)
             dark: !nc.pal.light
             lensColor: nc.pal.lensColor ?? null
-            materialRole: nc.historyPalette ? "tile" : "regular"
+            materialRole: liveGlass ? "note" : nc.historyPalette ? "tile" : "regular"
             scene: nc.historyPalette?.glassSource ?? null
             // Golden history already receives the combined alpha from ControlCenter.
             opacity: !Look.golden && nc.historyPalette ? (nc.nf?.ccAlpha ?? nc.pal.a) : nc.pal.a

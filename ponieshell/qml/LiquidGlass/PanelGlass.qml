@@ -11,11 +11,19 @@ Loader {
     enabled: false
     // Register the lens itself, never the preview image or a wallpaper provider.
     property bool nativeBlur: false
+    property bool liveGlass: false
+    property real liveSolid: 0.5
+    readonly property bool liveActive: liveGlass && (optics.liveActive ?? false)
+    readonly property bool useHost: nativeBlur || liveGlass
+    onLiveGlassChanged: optics?.requestSync?.()
+    onLiveSolidChanged: if (liveGlass) optics?.requestSync?.()
+    onDarkChanged: if (liveGlass) optics?.requestSync?.()
+    onMaterialRoleChanged: if (liveGlass) optics?.requestSync?.()
     GlassAnchor {
         id: optics
-        readonly property bool liveScene: backdropAvailable && plate.nativeBlur &&
+        readonly property bool liveScene: backdropAvailable && plate.useHost &&
                                           !plate.reduce && !plate.sourceOnly
-        visible: plate.nativeBlur && plate.painted && !plate.reduce && !plate.sourceOnly
+        visible: plate.useHost && plate.active && plate.painted && !plate.reduce && !plate.sourceOnly
     }
     property bool on: true
     property bool dark: true
@@ -59,7 +67,7 @@ Loader {
         id: layerRoot
         // With precompiled QSB on D3D11 the status can stay Uncompiled
         // while the effect is rendering. Match the fallback test below.
-        readonly property bool painted: !!lens.item && lens.item.shaderStatus !== ShaderEffect.Error
+        readonly property bool painted: plate.liveActive || (!!lens.item && lens.item.shaderStatus !== ShaderEffect.Error)
         readonly property Item readyImage: wall.status === Image.Ready ? wall : null
         // Track the panel's resting position, without a permanent animation
         // timer. Entrance scales and translations move the complete lens.
@@ -94,7 +102,7 @@ Loader {
         Loader {
             id: lens
             anchors.fill: parent
-            active: !plate.sourceOnly && plate.gpu &&
+            active: !plate.liveActive && !plate.sourceOnly && plate.gpu &&
                     (optics.liveScene || !!plate.scene || wall.status === Image.Ready)
             sourceComponent: GlassSurface {
                 // Nested grid cells move in the Flickable's coordinate system.

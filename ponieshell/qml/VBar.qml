@@ -176,7 +176,7 @@ Window {
                 height: modules.implicitHeight > 0 ? modules.implicitHeight + 2 * inset : 0
                 visible: height > 0
                 radius: Look.sq ? 0 : width / 2
-                ShellGlass { id: pillGlass; opacity: vb.lensOpacity; dark: !gp.light; replaceBase: false; fineEdges: true; on: Look.liquid && group.pillBackground && !vb.singlePanel }
+                ShellGlass { id: pillGlass; materialRole: liveGlass ? "dock" : "regular"; opacity: vb.lensOpacity; dark: !gp.light; replaceBase: false; fineEdges: true; on: Look.liquid && group.pillBackground && !vb.singlePanel }
                 color: pillGlass.painted || !pillBackground || (Look.golden && vb.singlePanel) ? "transparent" : zone.custom && (vb.flat || vb.sty === "island") ? Qt.lighter(vb.bg, 2.7) : vb.bg
                 border.width: !pillGlass.painted && pillBackground && !vb.goo ? 1 : 0
                 border.color: vb.line
@@ -231,7 +231,7 @@ Window {
         // island / flat: one background behind everything
         Rectangle {
             id: panel
-            ShellGlass { id: barLens; opacity: vb.lensOpacity; sampleInk: Look.golden; dark: !gp.light }
+            ShellGlass { id: barLens; materialRole: liveGlass ? "dock" : "regular"; opacity: vb.lensOpacity; sampleInk: Look.golden; dark: !gp.light }
             Frame { }      // V4.98 Minimal mode
             Shadow {
                 z: -1; anchors.fill: parent; radius: panel.radius

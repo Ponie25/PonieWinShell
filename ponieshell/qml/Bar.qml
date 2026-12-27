@@ -1186,7 +1186,7 @@ Window {
                 Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(300) } }
                 border.width: !pillGlass.painted && pillBackground ? 1 : 0
                 border.color: bar.line
-                ShellGlass { id: pillGlass; opacity: bar.lensOpacity; dark: !gp.light; replaceBase: false; fineEdges: true; on: Look.liquid && group.pillBackground && !bar.card && !bar.framed && bar.sty !== "island" && bar.sty !== "flat" }
+                ShellGlass { id: pillGlass; materialRole: liveGlass ? "dock" : "regular"; opacity: bar.lensOpacity; dark: !gp.light; replaceBase: false; fineEdges: true; on: Look.liquid && group.pillBackground && !bar.card && !bar.framed && bar.sty !== "island" && bar.sty !== "flat" }
                 Frame { visible: Look.sq && Look.frameIn > 0 && group.pillBackground && !bar.hug }
 
                 Row {
@@ -1257,7 +1257,7 @@ Window {
         // island / flat / frame / floating single background
         Rectangle {
             id: bodyBg
-            ShellGlass { id: barLens; opacity: bar.lensOpacity; sampleInk: true; dark: !gp.light }
+            ShellGlass { id: barLens; materialRole: liveGlass ? "dock" : "regular"; opacity: bar.lensOpacity; sampleInk: true; dark: !gp.light }
             Frame { }
             anchors.fill: parent
             visible: (bar.sty === "island" || bar.sty === "flat" || bar.framed || bar.card) && bar.barK > 0.01

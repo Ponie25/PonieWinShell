@@ -16,7 +16,7 @@ Item {
     // geometry, with a continuous falloff at the clear edges.
     RectangularShadow {
         anchors.fill: parent
-        visible: Look.golden && !Look.reduceGlass && Look.shadows && Look.shadowPanels &&
+        visible: Look.golden && !glass.liveActive && !Look.reduceGlass && Look.shadows && Look.shadowPanels &&
                  Look.shadowSize > 0 && plate.floating && plate.painted
         radius: plate.parent.radius
         blur: Math.min(Look.shadowSize, Layout.gap(Look.golden))

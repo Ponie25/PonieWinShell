@@ -51,6 +51,11 @@ function gateLook(role, dark, solid, unit) {
              edge: [black, side, to(1.25, clear ? 1 : 1.25)] };
 }
 
+// RustyMacOS crates/core/src/config.rs, Config::default().glass
+function liveSolidity(value) {
+    return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) / 100 : 0.5;
+}
+
 // Golden Gate has an independent Clear-to-Tinted control. Zero is intentional.
 function glassTint(value) {
     return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) / 100 : 0;

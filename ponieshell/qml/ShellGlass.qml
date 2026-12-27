@@ -3,6 +3,8 @@ import LiquidGlass
 
 PanelGlass {
     id: glass
+    liveGlass: Look.liveGlass
+    liveSolid: Look.liveSolid
     nativeBlur: Window.window?.systemGlass ?? true
     on: Look.liquid
     opacity: Look.glassOpacity

@@ -9,6 +9,9 @@ QtObject {
     id: m
     readonly property bool golden: ["golden", "liquid"].includes(ShellConfig.settingsAppConfig.shellTheme)
     readonly property bool glassChosen: golden
+    readonly property bool liveChosen: golden && ShellConfig.settingsAppConfig.liveGlass === true
+    readonly property bool liveGlass: liquid && liveChosen && !reduceGlass
+    readonly property real liveSolid: Material.liveSolidity(ShellConfig.settingsAppConfig.liveSolid)
     readonly property real glassTint: Material.glassTint(ShellConfig.settingsAppConfig.glassTint)
     readonly property bool glassSprings: golden && ShellConfig.settingsAppConfig.glassSprings !== false
     readonly property bool liquid: glassChosen && !sq && !ShellConfig.effectsConfig.lite && !ShellConfig.gaming

@@ -18,6 +18,7 @@ mod workspace_tools;
 mod recorder;
 pub mod komorebi;
 pub mod launcher;
+mod live_glass;
 mod lyrics;
 pub mod media;
 mod mixer;

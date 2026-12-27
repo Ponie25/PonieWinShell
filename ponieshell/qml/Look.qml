@@ -49,6 +49,8 @@ QtObject {
     readonly property bool liquid: (appCfg.shellTheme === "liquid" || appCfg.shellTheme === "golden") && !flat && !sq && !lite
     // Older profiles store "liquid". It now selects the same visual mode without a migration write.
     readonly property bool golden: liquid
+    readonly property bool liveGlass: golden && !reduceGlass && appCfg.liveGlass === true
+    readonly property real liveSolid: Material.liveSolidity(appCfg.liveSolid)
     readonly property real glassTint: Material.glassTint(appCfg.glassTint)
     readonly property bool glassSprings: golden && appCfg.glassSprings !== false
     readonly property color systemBlue: "#007aff"

@@ -124,6 +124,10 @@ Window {
             if (!Look.golden || !cc.deck || Look.reduceGlass) return -1
             const behind = backgroundTone >= 0 ? backgroundTone : wallTone
             if (behind < 0) return -1
+            if (Look.liveGlass) {
+                const live = Material.gateLook("control", true, Look.liveSolid, 1).light
+                return behind * live[0] + live[2]
+            }
             // Match gateMaterial at the centre, excluding the bright rim.
             // With DWM disabled the sampled image is the wallpaper, while
             // the transparent portion still shows the real window below.
