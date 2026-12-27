@@ -25,6 +25,7 @@ public:
         covered = value;
         Q_EMIT overWindowChanged();
     }
+    Q_INVOKABLE qreal sampleLuminance() const;
     explicit GlassAnchor(QQuickItem *parent = nullptr);
 };
 

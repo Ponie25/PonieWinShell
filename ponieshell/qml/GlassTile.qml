@@ -13,7 +13,7 @@ Rectangle {
     readonly property bool radio: modelTile.control.more === true
     readonly property bool sound: key === "volume"
     readonly property string title: key === "dnd" ? Tr.t("Focus") : key === "profile" ? Tr.t("Power")
-        : sound ? Tr.t("Sound") : modelTile.label
+        : sound ? Tr.t("Sound") : Look.golden && key === "output" ? Tr.t("Output") : modelTile.label
     readonly property string hint: info.label && info.label !== modelTile.label ? info.label : info.sub || ""
     readonly property string icon: key === "dnd" ? "nightlight" : info.icon || modelTile.control.icon
     readonly property string fallback: key === "dnd" ? "\uf186" : info.glyph || modelTile.control.glyph
@@ -24,7 +24,8 @@ Rectangle {
         enabled: lens.sound || lens.radio
         onTapped: lens.modelTile.details()
     }
-    radius: modelTile.slider ? 24 : Math.min(31, width / 2, height / 2)
+    radius: Look.golden ? (!tall && !modelTile.slider ? height / 2 : Math.min(26, width / 2, height / 2))
+        : modelTile.slider ? 24 : Math.min(31, width / 2, height / 2)
     opacity: modelTile.unavailable ? 0.55 : 1
     ControlGlass { id: face; colors: lens.pal; visible: !lens.modelTile.sample }
     Loader {
@@ -36,6 +37,8 @@ Rectangle {
         font.family: Fonts.main
         font.pixelSize: 12
         font.weight: Font.DemiBold
+        style: Look.golden && !lens.pal.light ? Text.Raised : Text.Normal
+        styleColor: lens.pal.cardBase
         elide: Text.ElideRight
         maximumLineCount: 1
     }
@@ -45,6 +48,8 @@ Rectangle {
             Controls.AbstractButton {
                 id: row
                 anchors.fill: parent
+                scale: Look.glassSprings && down ? 0.94 : 1
+                Behavior on scale { enabled: Look.glassSprings && Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(260); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.smooth } }
                 text: lens.modelTile.label + (lens.hint ? " · " + lens.hint : "")
                 Accessible.name: text
                 hoverEnabled: true
@@ -106,7 +111,7 @@ Rectangle {
                     visible: text !== ""
                     width: parent.width
                     horizontalAlignment: lens.narrow ? Text.AlignHCenter : Text.AlignLeft
-                    text: lens.key === "dnd" ? "" : lens.hint
+                    text: lens.key === "dnd" || (Look.golden && lens.key === "output") ? "" : lens.hint
                     font.pixelSize: 11; font.weight: Font.Normal
                     color: lens.pal.fg
                 }

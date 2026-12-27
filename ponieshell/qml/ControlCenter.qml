@@ -113,7 +113,9 @@ Window {
     NPal {
         id: pal
         theme: cc.nf?.theme ?? "shell"
+        backgroundTone: panelGlass.backgroundTone
         alpha: cc.deck ? Look.glassOpacity : cc.nf?.ccAlpha ?? 0.90
+        readonly property bool floatingGlass: cc.deck
         readonly property Item glassSource: cc.deck ? panelGlass.sourceImage : null
     }
     readonly property color primary: pal.primary
@@ -325,14 +327,14 @@ Window {
         on: !cc.deck && Look.shadows && Look.shadowPanels }
     Rectangle {
         id: panel
-        ShellGlass { id: panelGlass; materialRole: "sheet"; sourceOnly: cc.deck; dark: !pal.light; opacity: pal.a }
+        ShellGlass { id: panelGlass; sampleInk: true; materialRole: "sheet"; sourceOnly: cc.deck; dark: !pal.light; opacity: pal.a }
         Frame { }      // V4.98 Minimal mode
         width: Math.max(0, Math.min(Look.liquid ? Layout.glassWidth : 440, parent.width - 24))
-        readonly property bool slides: Look.panelMotion?.style === "glide"
+        readonly property bool slides: !Look.glassSprings && Look.panelMotion?.style === "glide"
         x: parent.width - width - 12 + (slides ? 64 * (1 - cc.t) : 0)
-        scale: slides ? 1 : 0.94 + 0.06 * cc.t
+        scale: Look.glassSprings ? Look.popoverScale(cc.t, width) : slides ? 1 : 0.94 + 0.06 * cc.t
         transformOrigin: Item.TopRight
-        anchors.top: parent.top; anchors.topMargin: 58
+        anchors.top: parent.top; anchors.topMargin: Look.golden ? Look.sourceHeight + Layout.glassGap : 58
         readonly property real availableHeight: Math.max(0, parent.height - y - 12)
         readonly property real footerSpace: cc.compactNav ? nav.height + Layout.glassGap
             : editFooter.active ? editFooter.height + 21 : 16

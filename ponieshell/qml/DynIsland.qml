@@ -196,7 +196,7 @@ Item {
         radius: Look.sq ? 0 : (height / 2)
         color: islandGlass.painted || isl.flatRest ? Qt.rgba(isl.fill.r, isl.fill.g, isl.fill.b, 0) : isl.fill
         clip: true
-        ShellGlass { id: islandGlass; replaceBase: false; fineEdges: true; on: Look.liquid && !isl.flatRest && !isl.ghost }
+        ShellGlass { id: islandGlass; dark: !isl.pal?.light; replaceBase: false; fineEdges: true; on: Look.liquid && !isl.flatRest && !isl.ghost }
         Frame { visible: Look.sq && Look.frameIn > 0 && !isl.flatRest && !isl.ghost }
 
         MouseArea {

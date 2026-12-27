@@ -22,7 +22,7 @@ Window {
     onClosing: open = false
     id: pw
     // Minimal mode: the bar's own tinted surface, so the menu matches the bar (V5.02: it was near black)
-    NPal { id: sqPal; theme: "shell"; alpha: 0.94 }
+    NPal { id: sqPal; backgroundTone: menuGlass.backgroundTone; theme: "shell"; alpha: 0.94 }
     property bool open: false
     property real t: 0
     // t runs evenly; the menu eases on its own: it grows out of the bar (quick start, soft landing) and
@@ -31,8 +31,8 @@ Window {
     readonly property real et: Look.liquid ? Look.settle(t) : 1 - Math.pow(1 - t, 4)
     onOpenChanged: t = open ? 1 : 0
 
-    readonly property color fg: "#F6F5F4"
-    readonly property color dim: Qt.rgba(0.965, 0.961, 0.957, 0.6)
+    readonly property color fg: Look.golden ? sqPal.fg : "#F6F5F4"
+    readonly property color dim: Look.golden ? sqPal.dim : Qt.rgba(0.965, 0.961, 0.957, 0.6)
     readonly property color line: Qt.rgba(1, 1, 1, 0.09)
     readonly property color bg: Look.sq ? sqPal.minSurface : Qt.rgba(0.05, 0.05, 0.05, Look.flat ? 1 : 0.62)
     readonly property var bc: host.bc
@@ -76,7 +76,7 @@ Window {
 
     Rectangle {
         id: card
-        ShellGlass { materialRole: "menu" }
+        ShellGlass { id: menuGlass; sampleInk: true; dark: !sqPal.light; materialRole: "menu" }
         Frame { }      // V4.98 Minimal mode
         width: 220
         height: col.height + 16
@@ -86,7 +86,7 @@ Window {
         color: pw.bg
         border.width: 1; border.color: pw.line
         opacity: Math.min(1, pw.et * 1.6)
-        scale: 0.9 + 0.1 * pw.et
+        scale: Look.glassSprings ? Look.popoverScale(pw.et, width) : 0.9 + 0.1 * pw.et
         transformOrigin: pw.side ? (pw.atRight ? Item.Right : Item.Left) : (pw.atBottom ? Item.Bottom : Item.Top)
         // it comes out of the bar: down from a top bar, up from a bottom one, sideways from a bar on the side
         transform: Translate { x: pw.side ? (1 - pw.et) * (pw.atRight ? pw.travel : -pw.travel) : 0

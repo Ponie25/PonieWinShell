@@ -5,7 +5,7 @@ import QtQuick
 Item {
     id: plate
     required property var colors
-    readonly property bool floating: !!colors.glassSource
+    readonly property bool floating: !!colors.glassSource || (Look.golden && colors.floatingGlass === true)
     readonly property bool painted: glass.painted
     anchors.fill: parent
     visible: Look.liquid

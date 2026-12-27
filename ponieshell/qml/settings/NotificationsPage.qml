@@ -63,6 +63,7 @@ Item {
         border.width: 1; border.color: p.line
         PanelGlass {
             id: sampleGlass
+            clearTint: M3.golden ? M3.glassTint : -1
             on: sp.glass
             dark: page.v("colors", "shell") !== "white"
             wallpaper: M3.glassWall

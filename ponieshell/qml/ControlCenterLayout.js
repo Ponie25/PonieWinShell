@@ -34,10 +34,15 @@ var glassGap = 11
 var glassStep = glassCell + glassGap
 var glassWidth = columns * glassStep - glassGap
 
-function glassDefaults() {
+function glassDefaults(golden) {
     const order = ["wifi", "media", "bluetooth", "profile", "screenshot", "record",
                    "terminal", "awake", "dnd", "brightness", "volume", "mic"]
     const sizes = { media: "2x2", profile: "2x1", dnd: "2x1", volume: "4x1", mic: "4x1" }
+    if (golden) {
+        // Retain the Windows output selector next to Focus. The existing packer
+        // removes unsupported controls and compacts the remaining rows.
+        order.splice(order.indexOf("brightness"), 0, "output", "airplane", "nightlight")
+    }
     return order.map(key => ({ key, size: sizes[key] || controls[key].size }))
 }
 

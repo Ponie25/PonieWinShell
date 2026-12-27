@@ -8,7 +8,7 @@ Window {
     signal finished()
     id: wm
     // Minimal mode: the bar's own tinted surface, so the menu matches the bar (V5.02: it was near black)
-    NPal { id: sqPal; theme: "shell"; alpha: 0.94 }
+    NPal { id: sqPal; backgroundTone: menuGlass.backgroundTone; theme: "shell"; alpha: 0.94 }
     property bool open: false
     property real t: 0
     // t runs evenly; the menu eases on its own: it grows out of the bar (quick start, soft landing) and
@@ -25,8 +25,8 @@ Window {
     }
 
     // ---------- look ----------
-    readonly property color fg: "#F6F5F4"
-    readonly property color dim: Qt.rgba(0.965, 0.961, 0.957, 0.6)
+    readonly property color fg: Look.golden ? sqPal.fg : "#F6F5F4"
+    readonly property color dim: Look.golden ? sqPal.dim : Qt.rgba(0.965, 0.961, 0.957, 0.6)
     readonly property color line: Qt.rgba(1, 1, 1, 0.09)
     readonly property color hot: Qt.rgba(1, 1, 1, 0.07)
     readonly property real alpha: Look.flat ? 1 : 0.62
@@ -119,7 +119,7 @@ Window {
     readonly property real listH: shown * rowH + (nets.length === 0 && radio && scanning ? 52 : 0)
     Rectangle {
         id: card
-        ShellGlass { materialRole: "menu" }
+        ShellGlass { id: menuGlass; sampleInk: true; dark: !sqPal.light; materialRole: "menu" }
         Frame { }      // V4.98 Minimal mode
         width: wm.cardW
         height: head.height + 14 + wm.listH + (wm.msg !== "" ? (wm.msg.length > 52 ? 48 : 34) : 0) + 14
@@ -130,7 +130,7 @@ Window {
         color: wm.bg
         border.width: 1; border.color: wm.line
         opacity: Math.min(1, wm.et * 1.6)
-        scale: 0.9 + 0.1 * wm.et
+        scale: Look.glassSprings ? Look.popoverScale(wm.et, width) : 0.9 + 0.1 * wm.et
         transformOrigin: wm.side ? (wm.atRight ? Item.Right : Item.Left) : (wm.atBottom ? Item.Bottom : Item.Top)
         // it comes out of the bar: down from a top bar, up from a bottom one, sideways from a bar on the side
         transform: Translate { x: wm.side ? (1 - wm.et) * (wm.atRight ? 26 : -26) : 0

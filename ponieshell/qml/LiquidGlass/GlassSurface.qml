@@ -18,6 +18,7 @@ Item {
     property bool dark: false
     /** 0 to 100. */
     property real tintAmount: 50
+    property real fillAlpha: 1
     /** Toward the light (y up is negative); Qt.point(0, -1) is iOS 27's measured overhead light. */
     property point light: Qt.point(0, -1)
     /** [r, g, b, a] in sRGB 0..1 replacing the tint colour and opacity, or null. */
@@ -92,7 +93,7 @@ Item {
     }
 
     // PonieShell adaptation of GlassStyle.kt and GlassMaterial.kt at
-    // shayann07/liquidglass 448acca. Keep the portable shader unmodified.
+    // shayann07/liquidglass 448acca. The final coverage is set independently.
     // Always reset role-specific uniforms, including after Reduce Transparency.
     function applyRole(v) {
         v.uOuterContour = [0, 0]
@@ -114,7 +115,7 @@ Item {
             // 4.5:1). Keep the measured transfer when it already fits.
             const maxL = (0.965 + 0.05) / 4.5 - 0.05
             const ceiling = 1.055 * Math.pow(maxL, 1 / 2.4) - 0.055
-            const peak = (tintAmount - 50) / 50
+            const peak = Math.max(0, (tintAmount - 50) / 50)
             const tileGain = 1 - 0.097
             const lift = (10.23 * tileGain + 51.1) / 255
             // Budget for the unfiltered light that a real white window
@@ -178,6 +179,7 @@ Item {
 
     GlassEffect {
         id: effect
+        uGlassFill: root.fillAlpha
         uTouch: Qt.point(root.contact.x * root.dpr, root.contact.y * root.dpr)
         uTouchAmt: root.pressure
         x: -root.padUnits

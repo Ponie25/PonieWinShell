@@ -8,6 +8,10 @@
 // PonieShell: share the GlassStyle.systemBackdrop coefficient between
 // optical colour transfer and the initial shell opacity control.
 var systemBackdropOpacity = 0.639;
+// Golden Gate has an independent Clear-to-Tinted control. Zero is intentional.
+function glassTint(value) {
+    return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) / 100 : 0;
+}
 var LIGHT_OPACITY = [[0, .435], [31, .514], [50, .565], [62, .600], [100, .733]];
 var DARK_OPACITY = [[0, .416], [29, .439], [50, .451], [62, .510], [86, .655], [100, .737]];
 

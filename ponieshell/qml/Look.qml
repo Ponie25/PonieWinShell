@@ -46,7 +46,10 @@ QtObject {
     readonly property bool minSolid: minCfg.on === true && minCfg.solid === true && (minCfg.v || 1) >= 2
     readonly property bool flat: (lite && effCfg.keep_blur !== true) || minSolid
     property bool covered: false
-    readonly property bool liquid: appCfg.shellTheme === "liquid" && !flat && !sq && !lite
+    readonly property bool liquid: (appCfg.shellTheme === "liquid" || appCfg.shellTheme === "golden") && !flat && !sq && !lite
+    readonly property bool golden: liquid && appCfg.shellTheme === "golden"
+    readonly property real glassTint: Material.glassTint(appCfg.glassTint)
+    readonly property bool glassSprings: golden && appCfg.glassSprings !== false
     readonly property color systemBlue: "#007aff"
     readonly property color systemGreen: "#34c759"
     readonly property int defaultGlassOpacity: Math.round(Material.systemBackdropOpacity * 100)
@@ -93,8 +96,17 @@ QtObject {
     readonly property real sliderThick: appCfg.sliderThick !== undefined ? Math.max(0.6, Math.min(1.6, Number(appCfg.sliderThick))) : 1
     readonly property bool switchIcons: appCfg.switchIcons !== false
 
-    function settle(t) { return Motion.smooth(t) }
-    readonly property var smooth: Motion.curve
+    function settle(t) { return glassSprings ? Motion.spring(t) : Motion.smooth(t) }
+    // A popover grows from an icon-sized footprint, including on reversal.
+    readonly property real sourceHeight: {
+        try { return JSON.parse(ConfigBackend.barConfigJson).height || 38 }
+        catch (e) { return 38 }
+    }
+    function popoverScale(progress, extent) {
+        const from = Math.min(1, sourceHeight / Math.max(1, extent))
+        return from + (1 - from) * progress
+    }
+    readonly property var smooth: glassSprings ? Motion.springCurve : Motion.curve
     // Preserve the existing curves in the other themes.
     readonly property var decel: liquid ? smooth : [0.05, 0.7, 0.1, 1, 1, 1]
     readonly property var accel: [0.3, 0, 0.8, 0.15, 1, 1]

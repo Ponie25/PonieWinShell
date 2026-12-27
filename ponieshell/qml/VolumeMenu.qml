@@ -8,7 +8,7 @@ Window {
     signal finished()
     id: vm
     // Minimal mode: the bar's own tinted surface, so the menu matches the bar (V5.02: it was near black)
-    NPal { id: sqPal; theme: "shell"; alpha: 0.94 }
+    NPal { id: sqPal; backgroundTone: menuGlass.backgroundTone; theme: "shell"; alpha: 0.94 }
     property bool open: false
     property real t: 0
     // t runs evenly; the menu eases on its own: it grows out of the bar (quick start, soft landing) and
@@ -17,8 +17,8 @@ Window {
     readonly property real et: Look.liquid ? Look.settle(t) : 1 - Math.pow(1 - t, 4)
     onOpenChanged: t = open ? 1 : 0
 
-    readonly property color fg: "#F6F5F4"
-    readonly property color dim: Qt.rgba(0.965, 0.961, 0.957, 0.6)
+    readonly property color fg: Look.golden ? sqPal.fg : "#F6F5F4"
+    readonly property color dim: Look.golden ? sqPal.dim : Qt.rgba(0.965, 0.961, 0.957, 0.6)
     readonly property color line: Qt.rgba(1, 1, 1, 0.09)
     // your theme color: the filled part of the sliders, their knobs, the chosen output and microphone
     readonly property color acc: Look.accentHi
@@ -110,7 +110,7 @@ Window {
 
     Rectangle {
         id: card
-        ShellGlass { materialRole: "menu" }
+        ShellGlass { id: menuGlass; sampleInk: true; dark: !sqPal.light; materialRole: "menu" }
         Frame { }      // V4.98 Minimal mode
         width: 380
         height: Math.min(col.implicitHeight + 28, vm.host.screenH - (vm.side ? 24 : vm.barSpace + 20))
@@ -121,7 +121,7 @@ Window {
         border.width: 1; border.color: vm.line
         clip: true
         opacity: Math.min(1, vm.et * 1.6)
-        scale: 0.9 + 0.1 * vm.et
+        scale: Look.glassSprings ? Look.popoverScale(vm.et, width) : 0.9 + 0.1 * vm.et
         transformOrigin: vm.side ? (vm.atRight ? Item.Right : Item.Left) : (vm.atBottom ? Item.Bottom : Item.Top)
         // it comes out of the bar: down from a top bar, up from a bottom one, sideways from a bar on the side
         transform: Translate { x: vm.side ? (1 - vm.et) * (vm.atRight ? 26 : -26) : 0; y: vm.side ? 0 : (1 - vm.et) * (vm.atBottom ? 26 : -26) }

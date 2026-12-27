@@ -68,7 +68,8 @@ Item {
 
     Rectangle {
         id: card
-        ShellGlass { on: Look.liquid && ln.rs.transparency !== false }
+        ShellGlass { id: searchGlass; sampleInk: true; dark: !m3.pal.light; on: Look.liquid && ln.rs.transparency !== false }
+        Binding { target: m3.pal; property: "backgroundTone"; value: searchGlass.backgroundTone; when: Look.golden && !!m3.pal }
         Frame { }      // V4.98 Minimal mode
         readonly property real fullH: 14 + 60 + 10 + m3.bodyShown + 46
         width: m3.cw
@@ -85,7 +86,7 @@ Item {
         color: m3.pal.surface
         border.width: 1; border.color: m3.pal.line
         opacity: Math.min(1, m3.p * 3.5)
-        scale: m3.side ? 1 : 0.95 + 0.05 * m3.p
+        scale: m3.side ? 1 : Look.glassSprings ? Look.popoverScale(m3.p, width) : 0.95 + 0.05 * m3.p
         transformOrigin: ln.where === "bottom" ? Item.Bottom : Item.Top
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton; onClicked: { ln.ctx = null; ln.qs = false } }
 

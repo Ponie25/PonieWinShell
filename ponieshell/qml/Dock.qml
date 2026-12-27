@@ -243,7 +243,14 @@ Item {
             // magnified: it takes more room along the dock and its icon grows out of the dock's far side
             readonly property real k0: dock.mag * dock.hovK * (appIndex >= 0 && appIndex < dock.mf.length ? dock.mf[appIndex] : 0)
             property real k: k0
-            Behavior on k { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(110); easing.type: Easing.OutQuad } }
+            Behavior on k {
+                enabled: Look.motionEnabled
+                NumberAnimation {
+                    duration: Look.motionDuration(110)
+                    easing.type: Look.glassSprings ? Easing.BezierSpline : Easing.OutQuad
+                    easing.bezierCurve: Look.smooth
+                }
+            }
             readonly property real len: dock.cell * (1 + k)
             width: dock.vert ? dock.thick - 12 : len
             height: dock.vert ? len : dock.thick - 12
@@ -435,7 +442,7 @@ Item {
             readonly property bool bare: !dock.backgroundOn || dock.style === "pills" || dock.grouped
             readonly property var pillItems: list.children.filter(part => part.dockPill && part.visible && part.width > 0 && part.height > 0)
             color: bare ? "transparent" : pal.surface
-            border.width: bare || full ? 0 : 1
+            border.width: bare || full || Look.golden ? 0 : 1
             border.color: pal.line
             Behavior on radius { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(240) } }
             // a right click on the dock: its menu (Edit dock, Add apps)

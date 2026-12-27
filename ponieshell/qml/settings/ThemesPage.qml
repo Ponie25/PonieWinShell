@@ -14,11 +14,12 @@ Item {
     component ThemeTile: Rectangle {
         id: tile
         required property bool glass
+        property bool golden: false
         required property string label
         readonly property real reserved: 0 // Indexed by the Settings row search.
         required property string desc
-        readonly property bool selected: glass === M3.glassChosen
-        objectName: glass ? "liquidTheme" : "classicTheme"
+        readonly property bool selected: glass === M3.glassChosen && golden === M3.golden
+        objectName: golden ? "goldenTheme" : glass ? "liquidTheme" : "classicTheme"
         width: (tiles.width - (tiles.columns - 1) * tiles.spacing) / tiles.columns
         height: details.y + details.implicitHeight + 16
         radius: M3.sq ? 0 : M3.rL
@@ -32,7 +33,7 @@ Item {
         Accessible.onPressAction: choose()
         Keys.onSpacePressed: choose()
         Keys.onReturnPressed: choose()
-        function choose() { page.apply("shellTheme", glass ? "liquid" : "classic") }
+        function choose() { page.apply("shellTheme", golden ? "golden" : glass ? "liquid" : "classic") }
 
         Item {
             id: miniature
@@ -58,6 +59,8 @@ Item {
                 color: previewGlass.painted ? "transparent" : M3.surface
                 PanelGlass {
                     id: previewGlass
+                    dark: !M3.lightGlass
+                    clearTint: tile.golden ? (tintLevel.dragging ? tintLevel.shown / 100 : M3.glassTint) : -1
                     fineEdges: true
                     materialRole: "tile"
                     opacity: glassLevel.dragging ? glassLevel.shown / 100 : M3.glassOpacity
@@ -102,10 +105,11 @@ Item {
         Grid {
             id: tiles
             width: parent.width
-            columns: width >= 480 ? 2 : 1
+            columns: width >= 720 ? 3 : width >= 480 ? 2 : 1
             spacing: 12
             ThemeTile { glass: false; label: "DarkShadow"; desc: I18n.t("Solid tonal surfaces") }
-            ThemeTile { glass: true; label: "Liquid Glass"; desc: I18n.t("Refracted wallpaper") }
+            ThemeTile { glass: true; label: "Liquid Glass"; desc: I18n.t("Regular glass") }
+            ThemeTile { glass: true; golden: true; label: "Golden Gate"; desc: I18n.t("Clear glass and spring motion") }
         }
         T {
             width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: M3.inkDim
@@ -115,11 +119,33 @@ Item {
                 : !M3.glassWall.toString() ? I18n.t("Choose a wallpaper to see refraction.") : ""
         }
         SliderRow {
+            id: tintLevel
+            objectName: "glassTint"
+            visible: M3.golden
+            enabled: M3.liquid && !M3.reduceGlass
+            label: I18n.t("Glass tint")
+            desc: I18n.t("Clear at 0%. Increase the tint for more contrast behind text.")
+            from: 0; to: 100; step: 1; unit: "%"
+            value: Math.round(M3.glassTint * 100)
+            dflt: 0
+            onCommitted: v => page.apply("glassTint", Math.round(v))
+        }
+        ToggleRow {
+            objectName: "glassSprings"
+            visible: M3.golden
+            enabled: M3.liquid
+            label: I18n.t("Spring animations")
+            desc: I18n.t("Let panels and controls settle with a gentle bounce.")
+            checked: M3.glassSprings
+            dflt: true
+            onToggled: v => page.apply("glassSprings", v)
+        }
+        SliderRow {
             id: glassLevel
             visible: M3.glassChosen
             enabled: M3.liquid && !M3.reduceGlass
             label: I18n.t("Glass opacity")
-            desc: I18n.t("Lower values reveal more of the windows behind the shell.")
+            desc: M3.golden ? I18n.t("Adjust the entire lens, including its rim and blur.") : I18n.t("Lower values reveal more of the windows behind the shell.")
             from: 0; to: 100; step: 1; unit: "%"
             value: Math.round(M3.glassOpacity * 100)
             dflt: M3.defaultGlassOpacity

@@ -405,8 +405,12 @@ Window {
         radius: M3.liquid ? M3.rXL : 0
         PanelGlass {
             id: sheet
+            sampleInk: true
+            dark: !M3.lightGlass
+            Binding { target: M3; property: "backgroundTone"; value: sheet.backgroundTone }
             nativeBlur: true
             opacity: M3.glassOpacity
+            clearTint: M3.golden ? M3.glassTint : -1
             materialRole: "sheet"
             on: M3.liquid
             wallpaper: M3.glassWall

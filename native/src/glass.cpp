@@ -171,6 +171,28 @@ public:
 };
 }
 
+// Read one desktop point at the panel's resting centre when it opens.
+// No desktop image, per-frame readback or persistent screen DC. Keep the
+// luminance convention of WallLum.qml and let the QML palette choose ink.
+qreal GlassAnchor::sampleLuminance() const {
+    auto *w = window();
+    auto *item = parentItem();
+    if (!w || !w->isVisible() || !item || !available) return -1;
+    QPointF center = item->boundingRect().center();
+    for (auto *p = item; p && p != w->contentItem(); p = p->parentItem())
+        center += p->position();
+    const auto at = (center * w->devicePixelRatio()).toPoint();
+    POINT pt{at.x(), at.y()};
+    if (!ClientToScreen(reinterpret_cast<HWND>(w->winId()), &pt)) return -1;
+    auto dc = GetDC(nullptr);
+    if (!dc) return -1;
+    const auto pixel = GetPixel(dc, pt.x, pt.y);
+    ReleaseDC(nullptr, dc);
+    if (pixel == CLR_INVALID) return -1;
+    return (0.2126 * GetRValue(pixel) + 0.7152 * GetGValue(pixel) +
+            0.0722 * GetBValue(pixel)) / 255.;
+}
+
 GlassAnchor::GlassAnchor(QQuickItem *parent) : QQuickItem(parent) {
     if (!supported) return;
     connect(this, &QQuickItem::windowChanged, this, [this](QQuickWindow *w) {

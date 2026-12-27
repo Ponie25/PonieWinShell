@@ -27,7 +27,7 @@ Window {
 
     readonly property string edge: dock ? dock.edge : "bottom"
     readonly property var pinnedIds: dock && dock.config.apps ? dock.config.apps : []
-    NPal { id: pal; theme: "shell"; alpha: dock ? Math.min(1, dock.alpha + 0.12) : 0.9 }
+    NPal { id: pal; backgroundTone: menuGlass.backgroundTone; theme: "shell"; alpha: dock ? Math.min(1, dock.alpha + 0.12) : 0.9 }
 
     function idOf(e) { return (e.id || "").replace(/\.desktop$/, "") }
     function isPinned(e) { const i = idOf(e); return pinnedIds.indexOf(i) >= 0 }
@@ -64,7 +64,7 @@ Window {
         transformOrigin: panel.transformOrigin; on: Look.shadows && Look.shadowPanels }
     Rectangle {
         id: panel
-        ShellGlass { materialRole: "menu" }
+        ShellGlass { id: menuGlass; sampleInk: true; dark: !pal.light; materialRole: "menu" }
         Frame { }      // V4.98 Minimal mode
         width: Math.min(Screen.width - 40, 640)
         height: Math.min(Screen.height - 140, 560)
@@ -74,7 +74,7 @@ Window {
         color: pal.surface
         border.width: 1; border.color: pal.line
         opacity: Math.min(1, am.et * 1.5)
-        scale: 0.9 + 0.1 * am.et
+        scale: Look.glassSprings ? Look.popoverScale(am.et, width) : 0.9 + 0.1 * am.et
         transformOrigin: am.edge === "left" ? Item.Left : (am.edge === "right" ? Item.Right : Item.Bottom)
         transform: Translate { y: am.edge === "bottom" ? (1 - am.et) * 40 : 0; x: am.edge === "left" ? (1 - am.et) * -40 : (am.edge === "right" ? (1 - am.et) * 40 : 0) }
         clip: true

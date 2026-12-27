@@ -97,6 +97,7 @@ ShaderEffect {
     property vector4d uPoseE
     property real uEndpointAlpha
     property real uEdgeFold
+    property real uGlassFill: 1
 
     /** Sets every material uniform from {name: [numbers]} (material.js). */
     function setUniforms(values) {

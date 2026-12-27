@@ -96,6 +96,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 uPoseE;
     float uEndpointAlpha;
     float uEdgeFold;
+    float uGlassFill; // PonieShell: independent interior coverage.
 };
 
 layout(binding = 1) uniform sampler2D source;  // the live backdrop under the padded layer
@@ -1763,6 +1764,12 @@ vec4 glassMain(vec2 coord) {
     // and the complete endpoint then replaced under one aperture coverage
     // (V3-MODEL section 8). Production mode is unchanged: B1 premultiplied by coverage.
     float outAlpha = (uEndpointAlpha > 0.5) ? 1.0 : coverage;
+    // PonieShell: gate the interior before premultiplication. The existing
+    // analytic rim and specular highlights remain visible even at Clear.
+    if (uGlassFill < 1.0) {
+        float highlight = clamp(max(edge, max(edgeLine, heldGlow)) + touchFall * 0.06, 0.0, 1.0);
+        outAlpha *= mix(uGlassFill, 1.0, highlight);
+    }
     vec4 result = vec4(clamp(col, vec3(0.0), vec3(1.0)), 1.0) * float(outAlpha);
     // Where the outline is partly covered, the contour fills the uncovered share (black, so only
     // the alpha grows).

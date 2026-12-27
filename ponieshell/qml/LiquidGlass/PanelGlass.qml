@@ -26,6 +26,21 @@ Loader {
     property bool fineEdges: materialRole === "tile" || materialRole === "dock"
     readonly property bool painted: item?.painted ?? false
     property bool reduce: false
+    // Negative leaves the existing Regular material untouched.
+    property real clearTint: -1
+    property bool sampleInk: false
+    property real backgroundTone: -1
+    // The dynamic bar reuses its full-width base for choosing ink, even
+    // while only its individual groups paint. Sample once per window show.
+    readonly property bool sampling: sampleInk && on && !!win?.visible && clearTint >= 0 &&
+                                     !reduce && optics.backdropAvailable
+    function updateInk() {
+        if (sampling) backgroundTone = optics.sampleLuminance()
+    }
+    onSamplingChanged: {
+        if (sampling) Qt.callLater(updateInk)
+        else backgroundTone = -1
+    }
     property string materialRole: "regular"
     property point contact: Qt.point(width / 2, height / 2)
     property real pressure: 0
@@ -104,7 +119,9 @@ Loader {
                     const screen = plate.win.screen
                     return plate.backdropTone(layerRoot.offset, width, height, screen, dark)
                 }
-                tintAmount: 50 + 50 * opposingTone
+                readonly property bool customTint: !plate.reduce && plate.clearTint >= 0
+                tintAmount: customTint ? plate.clearTint * 100 : 50 + 50 * opposingTone
+                fillAlpha: customTint ? plate.clearTint : 1
                 reducedTransparency: plate.reduce ? 1 : 0
                 // Keep the analytic edge and its highlight in the same
                 // texture. Supersample only small chrome, never the text.

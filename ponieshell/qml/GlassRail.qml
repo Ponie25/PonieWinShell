@@ -14,7 +14,7 @@ Item {
         width: parent.width
         height: 4 * Look.sliderThick
         radius: height / 2
-        color: rail.track
+        color: Look.golden ? Qt.rgba(rail.ink.r, rail.ink.g, rail.ink.b, 0.25) : rail.track
         Rectangle {
             x: 0; height: parent.height
             width: rail.position * parent.width
@@ -24,12 +24,19 @@ Item {
         }
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            x: rail.position * parent.width - width / 2
-            width: rail.engaged ? 12 : 0
-            height: width
+            x: rail.position * (parent.width - (Look.golden ? width : 0)) - (Look.golden ? 0 : width / 2)
+            width: Look.golden ? (rail.engaged ? 24 : 20) : rail.engaged ? 12 : 0
+            height: Look.golden ? width - 4 : width
             radius: width / 2
             color: rail.ink
-            Behavior on width { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(100) } }
+            Behavior on width {
+                enabled: Look.motionEnabled
+                NumberAnimation {
+                    duration: Look.motionDuration(Look.glassSprings ? 260 : 100)
+                    easing.type: Look.glassSprings ? Easing.BezierSpline : Easing.Linear
+                    easing.bezierCurve: Look.smooth
+                }
+            }
         }
     }
 }

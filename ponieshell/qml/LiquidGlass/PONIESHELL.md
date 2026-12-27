@@ -1,5 +1,17 @@
 # Liquid Glass in PonieShell
 
+## Golden Gate on Windows
+
+The optional `shellTheme` value `golden` keeps the Liquid Glass surfaces and Windows actions. The visual reference is [macOS 27](https://support.apple.com/en-euro/guide/mac-help/mchlp1225/27/mac/27) and the behavior of WacOS 2.0 Golden Gate (4b5bfec). No WacOS implementation or assets are included.
+
+- The Themes page stores `glassTint` as 0–100, default 0. Clear suppresses the interior coverage before premultiplication while retaining the existing edge and touch light. DWM owns the live backdrop. The separate opacity control affects the whole lens. Reduce transparency bypasses Clear. Classic and Regular ignore both Golden Gate options.
+- The local changes to the Qt shader pair add the same final uniform to both blocks. Rebuild both QSBs in the MSVC environment with Qt qsb, using GLSL 300 es and 330, HLSL 50 with offline compilation and MSL 12. Regenerating upstream sources requires reapplying this change.
+- On Windows, selected panels use a single desktop pixel at opening to choose ink with the existing WallLum and WPal rules. No image is retained. Brightness can vary across a panel or change while it is open. The material itself remains live through DWM.
+- The optional `glassSprings` flag defaults to true. Motion.js uses the underdamped unit step from the [Apple spring model](https://developer.apple.com/videos/play/wwdc2023/10158/) and the existing Qt spline builder. The shell and Settings retain their own motion controls. No animation timer is added.
+- Control Center uses the existing four-column editor, including the Windows audio output selector. Existing user layouts have priority over defaults.
+
+## Shared material
+
 The material comes from [shayann07/liquidglass, Qt Quick port](https://github.com/shayann07/liquidglass/tree/448acca07b8e0f13c7d318ee561f3bdfb6202f93/ports/qt) at revision 448acca07b8e0f13c7d318ee561f3bdfb6202f93. See LICENSE and NOTICE (Apache-2.0). This is an independent Qt implementation.
 
 - The upstream optical functions in material.js, GlassEffect.qml and the GLSL shaders supply the optical model. GlassSurface.qml updates uniforms synchronously after construction to avoid queued calls on destroyed QML loaders. qmldir also registers the local PanelGlass adapter.

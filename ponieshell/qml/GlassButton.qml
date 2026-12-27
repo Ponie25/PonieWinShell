@@ -11,6 +11,11 @@ Controls.AbstractButton {
     property bool selected: false
     Accessible.name: text
     hoverEnabled: true
+    scale: Look.glassSprings && down ? 0.9 : 1
+    Behavior on scale {
+        enabled: Look.motionEnabled && Look.glassSprings
+        NumberAnimation { duration: Look.motionDuration(260); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.smooth }
+    }
     Controls.ToolTip.visible: hovered || visualFocus
     Controls.ToolTip.text: text
     Controls.ToolTip.delay: 450

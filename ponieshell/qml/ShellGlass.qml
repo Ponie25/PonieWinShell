@@ -6,6 +6,7 @@ PanelGlass {
     nativeBlur: Window.window?.systemGlass ?? true
     on: Look.liquid
     opacity: Look.glassOpacity
+    clearTint: Look.golden ? Look.glassTint : -1
     // Restore the original binding automatically on unload, fallback or
     // theme switch. A painted Rectangle beneath the shader blocks real
     // desktop transparency, even when the shader itself is translucent.

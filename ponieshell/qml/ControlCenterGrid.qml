@@ -18,7 +18,7 @@ Column {
 
     spacing: 10
     property var saved: Layout.defaults()
-    readonly property var layout: Look.liquid && Layout.isStock(saved) ? Layout.glassDefaults() : saved
+    readonly property var layout: Look.liquid && Layout.isStock(saved) ? Layout.glassDefaults(Look.golden) : saved
     property var draft: null
     property var original: null
     property var pendingLayout: null
@@ -97,7 +97,7 @@ Column {
         tileOptions?.close()
         preview = null
         hiddenWhileEditing = unavailable.split(" ")
-        draft = Look.liquid ? Layout.glassDefaults() : Layout.defaults()
+        draft = Look.liquid ? Layout.glassDefaults(Look.golden) : Layout.defaults()
         selected = ""
         status = ""
     }

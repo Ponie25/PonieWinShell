@@ -9,7 +9,10 @@ QtObject {
     readonly property bool mono: Look.accent.hslHue < 0 || Look.accent.hslSaturation < 0.1
     readonly property real hue: Look.accent.hslHue < 0 ? 0.55 : Look.accent.hslHue
     readonly property real sat: mono ? 0 : Math.max(0.35, Math.min(0.85, Look.accent.hslSaturation))
-    readonly property bool light: theme === "white"
+    // Use the same light-background threshold as WPal.decide().
+    property real backgroundTone: -1
+    readonly property bool adaptiveLight: Look.golden && !Look.reduceGlass && backgroundTone > 0.58
+    readonly property bool light: theme === "white" || adaptiveLight
     // One alpha per surface, applied to the lens or its fallback, never both.
     readonly property real a: Look.flat || (Look.liquid && Look.reduceGlass) ? 1 : alpha
 
@@ -20,6 +23,7 @@ QtObject {
 
     readonly property color surface: theme === "shell" && Look.sq ? minSurface : baseSurface
     readonly property color baseSurface: {
+        if (adaptiveLight) return Qt.rgba(0.96, 0.96, 0.965, a)
         switch (theme) {
         case "black": return Qt.rgba(0, 0, 0, a)
         case "graphite": return Qt.rgba(0.16, 0.16, 0.17, a)

@@ -61,6 +61,7 @@ Window {
     NPal {
         id: gp
         theme: "shell"
+        backgroundTone: barLens.backgroundTone
         alpha: Math.min(1, bar.alpha + 0.04)
     }
     readonly property var gpal: gp
@@ -118,7 +119,7 @@ Window {
         return "blackhole"
     }
 
-    readonly property color fg: goo ? gp.fg : "#F6F5F4"
+    readonly property color fg: goo || Look.golden ? gp.fg : "#F6F5F4"
     readonly property color dim: Look.liquid ? fg : goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
     readonly property color line: goo ? "transparent" : Qt.rgba(1, 1, 1, 0.09)
     readonly property real alpha: Look.flat ? 1 : (bc.opacity !== undefined ? Number(bc.opacity) : 0.72)
@@ -518,12 +519,14 @@ Window {
                 height: (empty.visible ? empty.implicitHeight : icons.height) + 16
                 opacity: Math.min(1, trayWin.t * 1.6)
                 transform: Scale {
-                    origin.x: panel.width / 2; origin.y: bar.atBottom ? panel.height : 0
-                    xScale: 0.86 + 0.14 * trayWin.t; yScale: 0.6 + 0.4 * trayWin.t
+                    origin.x: Look.golden ? Math.max(0, Math.min(panel.width, bar.screenX + trayFlyout.centerX - trayWin.x - panel.x)) : panel.width / 2
+                    origin.y: bar.atBottom ? panel.height : 0
+                    xScale: Look.glassSprings ? Look.popoverScale(trayWin.t, panel.width) : 0.86 + 0.14 * trayWin.t
+                    yScale: Look.glassSprings ? xScale : 0.6 + 0.4 * trayWin.t
                 }
                 Keys.onEscapePressed: trayWin.dismiss()
                 Shadow { anchors.fill: bg; radius: bg.radius; on: Look.shadows && Look.shadowPanels; size: Look.shadowSize * 0.8; strength: Look.shadowStrength }
-                Rectangle { id: bg; ShellGlass {} anchors.fill: parent; radius: Look.sq ? 0 : 14; color: gp.surface; border.width: 1; border.color: gp.line }
+                Rectangle { id: bg; ShellGlass { dark: !gp.light; materialRole: Look.golden ? "menu" : "regular" } anchors.fill: parent; radius: Look.sq ? 0 : Look.golden ? 24 : 14; color: gp.surface; border.width: Look.golden ? 0 : 1; border.color: gp.line }
                 Text {
                     id: empty
                     anchors.centerIn: parent
@@ -1113,7 +1116,7 @@ Window {
                 readonly property var mods: modelData
                 readonly property bool legacyPill: bar.sty === "pills" && !zone.custom
                 readonly property bool onlyIsland: mods.length === 1 && mods[0] === "island"
-                readonly property bool pillBackground: (zone.custom || body.soft || legacyPill) && !onlyIsland
+                readonly property bool pillBackground: (zone.custom || body.soft || legacyPill) && !onlyIsland && !(Look.golden && bar.sty === "flat")
                 readonly property real gap: legacyPill ? 0 : (bar.goo ? 2 : 14)
                 readonly property real inset: !pillBackground || legacyPill ? 0 : (bar.goo ? 12 : 28)
                 width: row.width > 0 ? Math.max(0, row.width - gap) + inset : 0
@@ -1127,7 +1130,7 @@ Window {
                 Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(300) } }
                 border.width: !pillGlass.painted && pillBackground ? 1 : 0
                 border.color: bar.line
-                ShellGlass { id: pillGlass; replaceBase: false; fineEdges: true; on: Look.liquid && group.pillBackground && !bar.card && !bar.framed && bar.sty !== "island" && bar.sty !== "flat" }
+                ShellGlass { id: pillGlass; dark: !gp.light; replaceBase: false; fineEdges: true; on: Look.liquid && group.pillBackground && !bar.card && !bar.framed && bar.sty !== "island" && bar.sty !== "flat" }
                 Frame { visible: Look.sq && Look.frameIn > 0 && group.pillBackground && !bar.hug }
 
                 Row {
@@ -1194,7 +1197,7 @@ Window {
         // island / flat / frame / floating single background
         Rectangle {
             id: bodyBg
-            ShellGlass {}
+            ShellGlass { id: barLens; sampleInk: true; dark: !gp.light }
             Frame { }
             anchors.fill: parent
             visible: (bar.sty === "island" || bar.sty === "flat" || bar.framed || bar.card) && bar.barK > 0.01

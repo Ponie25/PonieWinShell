@@ -33,7 +33,7 @@ Item {
     onOutChanged: if (out) t = 0
     Behavior on t { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(nc.out ? 240 : 640); easing.type: Easing.Linear } }
     opacity: nc.popup ? Math.min(1, et * 1.4) : 1
-    scale: nc.popup ? 0.92 + 0.08 * et : 1
+    scale: nc.popup ? (Look.glassSprings ? Look.popoverScale(et, width) : 0.92 + 0.08 * et) : 1
     transformOrigin: fromRight ? Item.Right : Item.Left
     transform: Translate { x: nc.popup ? (1 - nc.et) * (nc.fromRight ? 70 : -70) : 0 }
 
