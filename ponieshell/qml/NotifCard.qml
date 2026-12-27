@@ -16,12 +16,12 @@ Item {
         id: fallback
         theme: Look.golden && nc.popup ? (nc.nf?.theme ?? "shell") : "shell"
         alpha: Look.golden && nc.popup ? (nc.nf?.popupAlpha ?? 0.9) * Look.glassOpacity : 0.9
-        backgroundTone: cardGlass.backgroundTone
     }
     property var historyPalette: null
     property bool inViewport: true
     readonly property var pal: historyPalette ?? (Look.golden && popup ? fallback : (nf?.pal ?? fallback))
     readonly property bool urgent: n && n.urgency === 2
+    readonly property color warning: Look.macMode && Look.macLight ? "#ff3b30" : "#FFB4AB"
     readonly property var made: new Date(n?.created ?? Date.now())
     readonly property int fs: nf ? nf.fontSize : 14
     readonly property bool glass: Look.liquid
@@ -55,7 +55,6 @@ Item {
         id: bg
         ShellGlass {
             id: cardGlass
-            sampleInk: Look.golden && nc.popup
             on: Look.liquid && (nc.popup || (!!nc.historyPalette && nc.inViewport))
             nativeBlur: nc.popup ? (nc.nf?.popupBlur ?? true) : (nc.nf?.ccBlur ?? true)
             dark: !nc.pal.light
@@ -70,7 +69,7 @@ Item {
         radius: Look.sq ? 0 : (nc.nf ? nc.nf.radius : 26)
         color: nc.popup || nc.historyPalette ? nc.pal.surface : nc.glass ? nc.pal.inset : nc.pal.card
         border.width: nc.urgent ? 1.5 : (nc.historyPalette || (Look.golden && cardGlass.painted)) ? 0 : (nc.popup || nc.glass ? 1 : 0)
-        border.color: nc.urgent ? "#FFB4AB" : nc.pal.line
+        border.color: nc.urgent ? nc.warning : nc.pal.line
         clip: true
         // the time it has left, as a thin line along the bottom
         Rectangle {
@@ -89,7 +88,7 @@ Item {
         id: ic
         x: nc.narrow ? 15 : 16; y: nc.narrow ? 13 : 16; width: nc.narrow ? 30 : nc.glass ? 40 : 46; height: width
         Blob { anchors.fill: parent; kind: Look.shape; visible: !icImg.visible && !nc.glass
-            color: nc.urgent ? Qt.rgba(1, 0.42, 0.42, 0.35) : nc.pal.container
+            color: nc.urgent ? (Look.macMode ? nc.pal.track : Qt.rgba(1, 0.42, 0.42, 0.35)) : nc.pal.container
             SlowSpin { turn: 360; period: 30000; running: nc.popup && !nc.glass && !Look.lite } }
         Rectangle {
             anchors.fill: parent
@@ -107,7 +106,7 @@ Item {
             asynchronous: true; visible: status === Image.Ready && sourceSize.width > 1
         }
         MIcon { anchors.centerIn: parent; size: 20; filled: true; name: nc.urgent ? "warning" : "notifications"; glyph: ""
-            color: nc.urgent ? "#FFB4AB" : nc.glass ? nc.pal.fg : nc.pal.inkContainer; visible: !icImg.visible }
+            color: nc.urgent ? nc.warning : nc.glass ? nc.pal.fg : nc.pal.inkContainer; visible: !icImg.visible }
     }
     Column {
         id: body

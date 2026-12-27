@@ -45,35 +45,35 @@ QtObject {
     // the key color, light enough to read on the dark surfaces
     function lift(c, target) { let k = 0; while (k < 0.9 && lum(mix(c, "#ffffff", k)) < target) k += 0.05; return mix(c, "#ffffff", k) }
 
-    property real backgroundTone: -1
-    readonly property bool lightGlass: liquid && golden && !reduceGlass && backgroundTone > 0.58
+    readonly property var macPalette: Material.macPalette(ShellConfig.colorMode, Qt.styleHints.colorScheme === Qt.ColorScheme.Light, liveGlass)
+    readonly property bool lightGlass: golden && macPalette.light
     readonly property color primary: lightGlass ? inversePrimary : lift(seed, 0.62)
     readonly property color inkPrimary: lightGlass ? "#ffffff" : mix(seed, "#000000", 0.82)
     // Use the user's accent for selections. Monochrome wallpapers
     // use the same system blue as Control Center.
-    readonly property color selection: mac && primary.hslSaturation < 0.08 ? "#007aff" : primary
-    readonly property color selectionInk: mac ? (lum(selection) > 0.58 ? "#13151a" : "#ffffff") : inkPrimary
-    readonly property color primaryContainer: mac ? alpha(selection, 0.14) : mix(primary, "#151718", 0.68)
-    readonly property color inkPrimaryC: mac ? ink : mix(primary, "#ffffff", 0.55)
-    readonly property color secondaryContainer: mac ? alpha(ink, 0.10) : mix(primary, "#1b1d1e", 0.8)
-    readonly property color inkSecondaryC: mac ? ink : mix(primary, "#ffffff", 0.7)
+    readonly property color selection: golden && primary.hslSaturation < 0.08 ? macPalette.accent : primary
+    readonly property color selectionInk: golden ? (lum(selection) > 0.58 ? "#13151a" : "#ffffff") : inkPrimary
+    readonly property color primaryContainer: golden ? alpha(selection, 0.14) : mix(primary, "#151718", 0.68)
+    readonly property color inkPrimaryC: golden ? ink : mix(primary, "#ffffff", 0.55)
+    readonly property color secondaryContainer: golden ? alpha(ink, 0.10) : mix(primary, "#1b1d1e", 0.8)
+    readonly property color inkSecondaryC: golden ? ink : mix(primary, "#ffffff", 0.7)
     readonly property color tertiary: lift(mix(seed, "#e8a87c", 0.55), 0.6)
 
     // surfaces: near black with a hint of the key color, each container a step lighter
-    // RustyMacOS ui.rs Theme::new, using the existing backdrop classifier.
-    readonly property color surface: mac ? (lightGlass ? "#f6f6f8" : "#1e1e20") : mix("#111213", seed, 0.035)
+    // RustyMacOS ui.rs Theme::new, shared with the shell.
+    readonly property color surface: golden ? macPalette.surface : mix("#111213", seed, 0.035)
     readonly property color surfaceLow: lightGlass ? "#F6F5F4" : mix("#17181a", seed, 0.04)
     readonly property color surfaceC: lightGlass ? "#ECEDEE" : mix("#1f2023", seed, 0.055)
     readonly property color surfaceHigh: lightGlass ? "#E5E3E3" : mix("#292a2e", seed, 0.065)
     readonly property color surfaceHighest: lightGlass ? "#D7DBE2" : mix("#333539", seed, 0.075)
-    readonly property color ink: mac ? alpha(lightGlass ? "#000000" : "#ffffff", 0.90) : "#E5E3E3"
-    readonly property color inkDim: mac ? alpha(ink, 0.72) : "#B6B8BA"
+    readonly property color ink: golden ? macPalette.ink : "#E5E3E3"
+    readonly property color inkDim: golden ? macPalette.dim : "#B6B8BA"
     readonly property color outline: "#8C8F92"
     readonly property color outlineVariant: lightGlass ? "#B6B8BA" : "#3B3E42"
     readonly property color error: lightGlass ? "#93000A" : "#FFB4AB"
     // The window owns one backdrop. Inset controls share its colour
     // and never start a separate DWM blur for each settings row.
-    readonly property color inset: reduceGlass ? surfaceC : mac ? alpha("#ffffff", lightGlass ? 0.50 : 0.10) : alpha(ink, 0.06)
+    readonly property color inset: reduceGlass ? surfaceC : golden ? macPalette.card : alpha(ink, 0.06)
     readonly property color insetHover: reduceGlass ? surfaceHigh : alpha(lightGlass ? "#ffffff" : ink, lightGlass ? 0.75 : 0.12)
     readonly property color hairline: alpha(ink, mac ? 0.12 : 0.10)
     readonly property color track: alpha(ink, 0.25)

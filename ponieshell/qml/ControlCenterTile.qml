@@ -247,7 +247,7 @@ Item {
         visible: tile.editing && (tile.selected || tile.dropPreview)
         color: "transparent"
         border.width: tile.dropPreview ? 2 : 1
-        border.color: tile.on ? Qt.rgba(tile.ink.r, tile.ink.g, tile.ink.b, 0.6) : tile.colors.primary
+        border.color: tile.on && !tile.glass ? Qt.rgba(tile.ink.r, tile.ink.g, tile.ink.b, 0.6) : tile.colors.primary
         radius: tile.glass ? tile.glassRadius : tile.slider ? (Look.sq ? 0 : Math.min(pill.width, pill.height) / 2) : tile.corner
     }
     Rectangle {
@@ -261,7 +261,7 @@ Item {
         width: tile.removeRect.width - 4; height: width; radius: width / 2
         color: tile.colors.fg
         border.width: 1; border.color: tile.colors.track
-        Rectangle { anchors.centerIn: parent; width: 9; height: 2; radius: 1; color: tile.colors.cardBase }
+        Rectangle { anchors.centerIn: parent; width: 9; height: 2; radius: 1; color: Look.macMode ? Look.macSurface : tile.colors.cardBase }
     }
     Item {
         id: resizeMark
@@ -270,7 +270,7 @@ Item {
         width: 8; height: 8
         readonly property bool onFill: tile.slider && !tile.state.muted
             && (tile.stacked || tile.state.level > x / tile.width)
-        readonly property color ink: onFill ? tile.colors.inkPrimary : tile.dim
+        readonly property color ink: tile.glass ? tile.colors.dim : onFill ? tile.colors.inkPrimary : tile.dim
         Rectangle { anchors.right: parent.right; width: 2; height: parent.height; radius: 1; color: resizeMark.ink }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; radius: 1; color: resizeMark.ink }
     }

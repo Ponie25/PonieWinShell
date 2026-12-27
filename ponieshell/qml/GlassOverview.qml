@@ -43,7 +43,7 @@ Column {
             anchors.right: parent.right; anchors.rightMargin: 16
             anchors.verticalCenter: parent.verticalCenter
             width: 58; height: width; radius: width / 2
-            color: "#fafafa"
+            color: Look.macSurface
             Repeater {
                 model: 12
                 delegate: Item {
@@ -52,18 +52,18 @@ Column {
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: 3; width: 1.5; height: index % 3 ? 3 : 5; radius: 1
-                        color: index % 3 ? "#909095" : "#222224"
+                        color: index % 3 ? overview.colors.dim : overview.colors.fg
                     }
                 }
             }
             component Hand: Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: face.height / 2 - height
-                transformOrigin: Item.Bottom; color: "#171719"; radius: width / 2
+                transformOrigin: Item.Bottom; color: overview.colors.fg; radius: width / 2
             }
             Hand { width: 3; height: 14; rotation: overview.now.getHours() * 30 + overview.now.getMinutes() / 2 }
             Hand { width: 2; height: 20; rotation: overview.now.getMinutes() * 6 }
-            Rectangle { anchors.centerIn: parent; width: 5; height: 5; radius: 2.5; color: Look.systemBlue }
+            Rectangle { anchors.centerIn: parent; width: 5; height: 5; radius: 2.5; color: overview.colors.primary }
         }
     }
 
@@ -128,12 +128,12 @@ Column {
                     Rectangle {
                         visible: parent.today
                         anchors.centerIn: parent; width: 25; height: width; radius: width / 2
-                        color: Look.systemBlue
+                        color: overview.colors.primary
                     }
                     Label {
                         anchors.centerIn: parent
                         text: parent.day > 0 ? parent.day : ""
-                        color: parent.today ? "white" : overview.colors.fg
+                        color: parent.today ? overview.colors.inkPrimary : overview.colors.fg
                         font.family: Fonts.numbers; font.weight: parent.today ? Font.Bold : Font.Normal
                     }
                 }
@@ -157,7 +157,7 @@ Column {
                         PathAngleArc { centerX: 24; centerY: 24; radiusX: 22; radiusY: 22; sweepAngle: 360 }
                     }
                     ShapePath {
-                        fillColor: "transparent"; strokeColor: Look.systemBlue; strokeWidth: 4; capStyle: ShapePath.RoundCap
+                        fillColor: "transparent"; strokeColor: overview.colors.primary; strokeWidth: 4; capStyle: ShapePath.RoundCap
                         PathAngleArc {
                             centerX: 24; centerY: 24; radiusX: 22; radiusY: 22
                             startAngle: -90; sweepAngle: 3.6 * Math.min(100, Math.max(0, metric.value ?? 0))

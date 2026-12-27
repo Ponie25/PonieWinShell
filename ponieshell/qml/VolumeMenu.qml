@@ -8,7 +8,7 @@ Window {
     signal finished()
     id: vm
     // Minimal mode: the bar's own tinted surface, so the menu matches the bar (V5.02: it was near black)
-    NPal { id: sqPal; backgroundTone: menuGlass.backgroundTone; theme: "shell"; alpha: 0.94 }
+    NPal { id: sqPal; theme: "shell"; alpha: 0.94 }
     property bool open: false
     property real t: 0
     // t runs evenly; the menu eases on its own: it grows out of the bar (quick start, soft landing) and
@@ -17,12 +17,12 @@ Window {
     readonly property real et: Look.liquid ? Look.settle(t) : 1 - Math.pow(1 - t, 4)
     onOpenChanged: t = open ? 1 : 0
 
-    readonly property color fg: Look.golden ? sqPal.fg : "#F6F5F4"
-    readonly property color dim: Look.golden ? sqPal.dim : Qt.rgba(0.965, 0.961, 0.957, 0.6)
-    readonly property color line: Look.golden ? sqPal.line : Qt.rgba(1, 1, 1, 0.09)
+    readonly property color fg: Look.macMode ? sqPal.fg : "#F6F5F4"
+    readonly property color dim: Look.macMode ? sqPal.dim : Qt.rgba(0.965, 0.961, 0.957, 0.6)
+    readonly property color line: Look.macMode ? sqPal.line : Qt.rgba(1, 1, 1, 0.09)
     // your theme color: the filled part of the sliders, their knobs, the chosen output and microphone
-    readonly property color acc: Look.accentHi
-    readonly property color bg: Look.sq ? sqPal.minSurface : Qt.rgba(0.05, 0.05, 0.05, Look.flat ? 1 : 0.62)
+    readonly property color acc: Look.macMode ? Look.macAccent : Look.accentHi
+    readonly property color bg: Look.macMode ? sqPal.surface : Look.sq ? sqPal.minSurface : Qt.rgba(0.05, 0.05, 0.05, Look.flat ? 1 : 0.62)
     readonly property var bc: host.bc
     // V4.95: opened from the dock ("dock:SPACE" after the place): it opens above the dock, not by the bar
     property real dockSpace: -1
@@ -73,7 +73,7 @@ Window {
             MIcon { visible: vr.iconSrc === ""; anchors.centerIn: parent; size: 20; color: vr.muted ? vm.dim : vm.fg
                 name: vr.muted ? (vr.iconName === "mic" ? "mic_off" : "volume_off") : vr.iconName
                 glyph: String.fromCodePoint(vr.muted ? (vr.iconName === "mic" ? 0xF036D : 0xF0581) : vr.glyph) }
-            Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (10); color: Look.golden && ibm.containsMouse ? sqPal.track : Qt.rgba(1, 1, 1, ibm.containsMouse ? 0.08 : 0) }
+            Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (10); color: Look.macMode && ibm.containsMouse ? Look.macHover : Qt.rgba(1, 1, 1, ibm.containsMouse ? 0.08 : 0) }
             MouseArea { id: ibm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                 onClicked: if (vr.node === "mic") Vol.toggleMic(); else if (vr.node) Vol.toggleMute() }
         }
@@ -91,7 +91,7 @@ Window {
             }
             Rectangle { visible: !Look.liquid; anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 6 * Look.sliderThick; radius: Look.sq ? 0 : height / 2; color: Qt.rgba(vm.acc.r, vm.acc.g, vm.acc.b, 0.18) }
             Rectangle { visible: !Look.liquid; anchors.verticalCenter: parent.verticalCenter; width: Math.max(height, parent.width * vr.v); height: 6 * Look.sliderThick; radius: Look.sq ? 0 : height / 2
-                color: vr.muted ? Qt.rgba(1, 1, 1, 0.3) : vm.acc
+                color: vr.muted ? (Look.macMode ? Look.macFaint : Qt.rgba(1, 1, 1, 0.3)) : vm.acc
                 Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(160) } }
                 Behavior on width { enabled: Look.motionEnabled && !sm.pressed; NumberAnimation { duration: Look.motionDuration(120) } } }
             Rectangle { visible: !Look.liquid; x: parent.width * vr.v - width / 2; anchors.verticalCenter: parent.verticalCenter
@@ -111,7 +111,7 @@ Window {
 
     Rectangle {
         id: card
-        ShellGlass { id: menuGlass; sampleInk: true; dark: !sqPal.light; materialRole: "menu" }
+        ShellGlass { id: menuGlass; dark: !sqPal.light; materialRole: "menu" }
         Frame { }      // V4.98 Minimal mode
         width: 380
         height: Math.min(col.implicitHeight + 28, vm.host.screenH - (vm.side ? 24 : vm.barSpace + 20))
@@ -148,7 +148,7 @@ Window {
                     Rectangle {
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                         width: pv.implicitWidth + 22; height: 28; radius: Look.sq ? 0 : (9)
-                        color: Look.golden ? (pvm.containsMouse ? sqPal.container : sqPal.track) : pvm.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.07)
+                        color: Look.macMode ? (pvm.containsMouse ? sqPal.container : sqPal.track) : pvm.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.07)
                         Text { id: pv; anchors.centerIn: parent; text: Tr.t("More…"); color: vm.fg; font.family: Fonts.main; font.pixelSize: 12 }
                         MouseArea { id: pvm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: { vm.open = false; Qt.openUrlExternally("ms-settings:sound") } }

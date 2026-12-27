@@ -103,7 +103,7 @@ Item {
             columns: dm.vert ? 1 : 2; spacing: 4
             horizontalItemAlignment: Grid.AlignHCenter; verticalItemAlignment: Grid.AlignVCenter
             MIcon { size: 18; name: dm.charging ? "battery_charging_full" : "battery_full"; glyph: String.fromCodePoint(dm.charging ? 0xF0084 : 0xF0079)
-                color: !dm.charging && dm.battPct <= 15 ? "#ff8a80" : dm.np.primary }
+                color: !dm.charging && dm.battPct <= 15 ? (Look.macMode && Look.macLight ? "#ff3b30" : "#ff8a80") : dm.np.primary }
             Text { text: dm.battPct + (dm.vert ? "" : "%"); color: dm.np.fg; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium }
         }
     }
@@ -149,13 +149,17 @@ Item {
                     Canvas {
                         id: ring
                         anchors.fill: parent
+                        readonly property color ringColor: dm.np.primary
+                        readonly property color ringTrack: dm.np.track
+                        onRingColorChanged: requestPaint()
+                        onRingTrackChanged: requestPaint()
                         property real v: modelData[1]
                         onVChanged: requestPaint()
                         onPaint: {
                             const c = getContext("2d"); c.reset()
                             c.lineWidth = 3; c.lineCap = "round"
-                            c.strokeStyle = dm.np.track; c.beginPath(); c.arc(14, 14, 11, 0, Math.PI * 2); c.stroke()
-                            c.strokeStyle = dm.np.primary; c.beginPath(); c.arc(14, 14, 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, v)); c.stroke()
+                            c.strokeStyle = ring.ringTrack; c.beginPath(); c.arc(14, 14, 11, 0, Math.PI * 2); c.stroke()
+                            c.strokeStyle = ring.ringColor; c.beginPath(); c.arc(14, 14, 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, v)); c.stroke()
                         }
                     }
                     Text { anchors.centerIn: parent; text: Math.round(modelData[1] * 100); color: dm.np.fg; font.family: Fonts.main; font.pixelSize: 9; font.weight: Font.DemiBold }

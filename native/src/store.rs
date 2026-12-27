@@ -477,6 +477,15 @@ impl Store {
 
     pub fn update(&self, name: &str, key: &str, raw: &str) -> io::Result<()> {
         let value: Value = serde_json::from_str(raw)?;
+        // color-mode is plain text. Both the Settings and shell bridges
+        // use update(), whereas the CLI already goes directly to save().
+        if name == "color_mode" {
+            if !matches!(value.as_str(), Some("light" | "dark" | "auto")) {
+                return Err(io::Error::other("Unknown appearance mode"));
+            }
+            self.save(name, value)?;
+            return Ok(());
+        }
         let mut patch = json!({(key):value});
         match name {
             "bar" if key == "layout" => {
@@ -560,6 +569,21 @@ fn notification_contrast_and_capture_defaults() {
 #[cfg(test)]
 mod workspace_tests {
     use super::*;
+    #[test]
+    fn appearance_updates_use_the_existing_scalar_profile() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store { root: dir.path().into() };
+        let prefs = br#"{"shellTheme":"golden","liveGlass":true,"future":0}"#;
+        fs::write(store.root.join("settings-app.json"), prefs).unwrap();
+        for mode in ["light", "dark", "auto"] {
+            store.update("color_mode", "", &json!(mode).to_string()).unwrap();
+            assert_eq!(fs::read_to_string(store.root.join("color-mode")).unwrap(), format!("{mode}\n"));
+            assert_eq!(store.load().unwrap()["color_mode"], mode);
+        }
+        assert!(store.update("color_mode", "", "false").is_err());
+        assert_eq!(store.load().unwrap()["color_mode"], "auto");
+        assert_eq!(fs::read(store.root.join("settings-app.json")).unwrap(), prefs);
+    }
     #[test]
     fn archived_rules_validate_each_field_and_report_the_offending_slot() {
         assert!(validate_workspace_rules(&json!({"default": {}, "20":{"layout":"Floating"}, "1":{"columns":8,"insert":"Focused"}})).is_ok());

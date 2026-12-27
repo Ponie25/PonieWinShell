@@ -115,8 +115,8 @@ Window {
                     Rectangle {
                         visible: !en.e.isSeparator
                         anchors.fill: parent; radius: Look.sq ? 0 : (14)
-                        color: tmu.pal ? tmu.pal.fg : "white"
-                        opacity: em.containsMouse && en.e.enabled ? 0.08 : 0
+                        color: Look.macMode ? Look.macHover : tmu.pal ? tmu.pal.fg : "white"
+                        opacity: em.containsMouse && en.e.enabled ? (Look.macMode ? 1 : 0.08) : 0
                         Behavior on opacity { NumberAnimation { duration: 140 } }
                     }
                     Row {
@@ -130,7 +130,7 @@ Window {
                             color: tmu.pal ? tmu.pal.primary : "white" }
                         Image { visible: en.e.buttonType === 0 && en.e.icon !== ""; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; source: en.e.icon }
                         Text { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 60; elide: Text.ElideRight
-                            text: String(en.e.text || "").replace(/_(?=\S)/, ""); color: tmu.pal ? tmu.pal.fg : "white"; opacity: en.e.enabled ? 1 : 0.4
+                            text: String(en.e.text || "").replace(/_(?=\S)/, ""); color: Look.macMode && !en.e.enabled ? Look.macFaint : tmu.pal ? tmu.pal.fg : "white"; opacity: en.e.enabled || Look.macMode ? 1 : 0.4
                             font.family: Fonts.main; font.pixelSize: 13 }
                     }
                     MIcon { visible: en.e.hasChildren; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter

@@ -37,15 +37,15 @@ Item {
         clip: true
         Behavior on height { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(460); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
         opacity: ep.stg(sec.order); transform: Translate { x: (1 - ep.stg(sec.order)) * -30 }
-        Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (22); color: sec.open ? pal.card : (hm.containsMouse ? pal.card : Qt.rgba(1, 1, 1, 0.03))
+        Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (22); color: Look.macMode ? (hm.containsMouse ? pal.cardHi : pal.card) : sec.open ? pal.card : (hm.containsMouse ? pal.card : Qt.rgba(1, 1, 1, 0.03))
             Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(200) } } }
         Item {
             id: head
             width: parent.width; height: 58
             Item {
                 x: 12; anchors.verticalCenter: parent.verticalCenter; width: 36; height: 36
-                Blob { anchors.fill: parent; kind: sec.open ? Look.shape : "circle"; color: sec.open ? pal.primary : pal.container
-                    SlowSpin { turn: 360; period: 30000; running: sec.open && ep.shown && !Look.lite } }
+                Blob { anchors.fill: parent; kind: !Look.macMode && sec.open ? Look.shape : "circle"; color: sec.open ? pal.primary : pal.container
+                    SlowSpin { turn: 360; period: 30000; running: !Look.macMode && sec.open && ep.shown && !Look.lite } }
                 MIcon { anchors.centerIn: parent; size: 17; name: sec.icon; glyph: sec.glyph; filled: sec.open; color: sec.open ? pal.inkPrimary : pal.inkContainer }
             }
             Column {
@@ -108,7 +108,7 @@ Item {
                 readonly property bool on: pls.current === modelData[0]
                 width: pt.implicitWidth + 22; height: 30
                 radius: Look.sq ? 0 : (on ? 15 : 9)
-                color: on ? pal.primary : (pm.containsMouse ? pal.cardHi : Qt.rgba(1, 1, 1, 0.05))
+                color: on ? pal.primary : Look.macMode ? (pm.containsMouse ? pal.cardHi : pal.card) : (pm.containsMouse ? pal.cardHi : Qt.rgba(1, 1, 1, 0.05))
                 Behavior on radius { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(300); easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
                 Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(160) } }
                 Text { id: pt; anchors.centerIn: parent; text: modelData[1]; color: parent.on ? pal.inkPrimary : pal.fg; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium }
@@ -123,7 +123,7 @@ Item {
         id: bgr
         anchors.fill: parent
         radius: Look.sq ? 0 : (28)
-        ShellGlass { id: surfaceGlass; sampleInk: Look.golden; dark: !Look.golden || !pal.light; materialRole: "menu" }
+        ShellGlass { id: surfaceGlass; dark: Look.macMode ? !Look.macLight : !Look.golden || !pal.light; materialRole: "menu" }
         color: pal.surface
         border.width: Look.golden && surfaceGlass.painted ? 0 : 1; border.color: pal.line
         MouseArea { anchors.fill: parent }     // clicks here do not deselect the widget
@@ -192,7 +192,7 @@ Item {
                             readonly property bool picked: ep.ed.sel === modelData.id || (ep.ed.sel !== "" && ep.root.famOf(ep.ed.sel) === modelData.id)
                             width: (parent.width - 12) / 3; height: 70
                             radius: Look.sq ? 0 : (wc.on ? 20 : 14)
-                            color: wc.picked ? pal.primary : (wc.on ? pal.container : (wm.containsMouse ? pal.cardHi : Qt.rgba(1, 1, 1, 0.05)))
+                            color: wc.picked ? pal.primary : Look.macMode ? (wm.containsMouse ? pal.cardHi : pal.card) : (wc.on ? pal.container : (wm.containsMouse ? pal.cardHi : Qt.rgba(1, 1, 1, 0.05)))
                             Behavior on radius { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(320); easing.type: Easing.OutBack; easing.overshoot: 1.5 } }
                             Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(180) } }
                             scale: wm.pressed ? 0.94 : 1

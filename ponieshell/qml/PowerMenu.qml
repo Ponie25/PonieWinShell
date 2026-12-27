@@ -32,10 +32,10 @@ Window {
     readonly property real et: Look.liquid ? Look.settle(t) : 1 - Math.pow(1 - t, 4)
     onOpenChanged: t = open ? 1 : 0
 
-    readonly property color fg: Look.golden ? sqPal.fg : "#F6F5F4"
-    readonly property color dim: Look.golden ? sqPal.dim : Qt.rgba(0.965, 0.961, 0.957, 0.6)
-    readonly property color line: Look.golden ? sqPal.line : Qt.rgba(1, 1, 1, 0.09)
-    readonly property color bg: Look.sq ? sqPal.minSurface : Qt.rgba(0.05, 0.05, 0.05, Look.flat ? 1 : 0.62)
+    readonly property color fg: Look.macMode ? sqPal.fg : "#F6F5F4"
+    readonly property color dim: Look.macMode ? sqPal.dim : Qt.rgba(0.965, 0.961, 0.957, 0.6)
+    readonly property color line: Look.macMode ? sqPal.line : Qt.rgba(1, 1, 1, 0.09)
+    readonly property color bg: Look.macMode ? sqPal.surface : Look.sq ? sqPal.minSurface : Qt.rgba(0.05, 0.05, 0.05, Look.flat ? 1 : 0.62)
     readonly property var bc: host.bc
     // V4.95: opened from the dock ("dock:SPACE" after the place): it opens above the dock, not by the bar
     property real dockSpace: -1
@@ -120,14 +120,14 @@ Window {
                     }
                     Rectangle {
                         anchors.fill: parent; anchors.topMargin: 2; anchors.bottomMargin: 2; radius: Look.sq ? 0 : 13
-                        color: row.hot ? (row.danger ? Qt.rgba(1, 0.42, 0.42, 0.22) : Look.golden ? sqPal.container : Qt.rgba(1, 1, 1, 0.14)) : (rm.containsMouse ? (row.red ? Qt.rgba(1, 0.42, 0.42, 0.14) : Look.golden ? sqPal.track : Qt.rgba(1, 1, 1, 0.07)) : "transparent")
+                        color: row.hot ? (row.danger ? Qt.rgba(1, 0.42, 0.42, 0.22) : Look.macMode ? sqPal.container : Qt.rgba(1, 1, 1, 0.14)) : (rm.containsMouse ? (row.red ? Qt.rgba(1, 0.42, 0.42, 0.14) : Look.macMode ? Look.macHover : Qt.rgba(1, 1, 1, 0.07)) : "transparent")
                         Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(140) } }
                     }
                     MIcon { x: 14; anchors.verticalCenter: parent.verticalCenter; size: 19; name: modelData.icon; glyph: String.fromCodePoint(modelData.glyph)
-                        color: (row.hot && row.danger) || row.red ? "#ff8a8a" : pw.fg }
+                        color: (row.hot && row.danger) || row.red ? (Look.macMode && Look.macLight ? "#93000a" : "#ff8a8a") : pw.fg }
                     Text { x: 46; anchors.verticalCenter: parent.verticalCenter; font.family: Fonts.main; font.pixelSize: 14
                         text: row.hot ? Tr.t("Click again: ") + modelData.label.toLowerCase() : modelData.label
-                        color: (row.hot && row.danger) || row.red ? "#ff8a8a" : pw.fg }
+                        color: (row.hot && row.danger) || row.red ? (Look.macMode && Look.macLight ? "#93000a" : "#ff8a8a") : pw.fg }
                     MouseArea { id: rm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pw.run(modelData) }
                 }
             }

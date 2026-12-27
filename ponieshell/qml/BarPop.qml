@@ -56,10 +56,10 @@ Item {
     height: (kind === "weather" ? wxColLoader.implicitHeight : (kind === "system" ? 228 : (kind === "music" ? musicColLoader.implicitHeight : calColLoader.implicitHeight))) + 28
     Behavior on height { enabled: Look.motionEnabled && bp.t > 0.98; NumberAnimation { duration: Look.motionDuration(260); easing.type: Easing.OutCubic } }
     x: Math.max(8, Math.min(areaW - width - 8, ax - width / 2))
-    readonly property color fg: pal ? pal.fg : "#ECEDEE"
-    readonly property color dim: pal ? pal.dim : "#A9ADB2"
-    readonly property color acc: pal ? pal.primary : "#9ec9bd"
-    readonly property color chip: pal ? pal.card : "#2a2c30"
+    readonly property color fg: pal ? pal.fg : Look.macMode ? Look.macInk : "#ECEDEE"
+    readonly property color dim: pal ? pal.dim : Look.macMode ? Look.macDim : "#A9ADB2"
+    readonly property color acc: pal ? pal.primary : Look.macMode ? Look.macAccent : "#9ec9bd"
+    readonly property color chip: pal ? pal.card : Look.macMode ? Look.macCard : "#2a2c30"
 
     function gb(v) { return v === undefined ? "?" : (v >= 100 ? Math.round(v) : Number(v).toFixed(1)) }
     readonly property var sys: [
@@ -103,7 +103,7 @@ Item {
             on: Look.shadows && Look.shadowPanels
             size: Look.shadowSize * 0.8; strength: Look.shadowStrength * bp.k1
         }
-        Rectangle { id: bg; ShellGlass { id: popGlass; materialRole: "menu"; dark: !Look.golden || !bp.pal?.light } anchors.fill: parent; radius: Look.sq ? 0 : (Math.min(height / 2, 24 + (1 - bp.k1) * 30)); color: bp.pal ? bp.pal.surface : "#141414"; border.width: Look.golden && popGlass.painted ? 0 : 1; border.color: bp.pal ? bp.pal.line : Qt.rgba(1, 1, 1, 0.06) }
+        Rectangle { id: bg; ShellGlass { id: popGlass; materialRole: "menu"; dark: !Look.macMode || !Look.macLight } anchors.fill: parent; radius: Look.sq ? 0 : (Math.min(height / 2, 24 + (1 - bp.k1) * 30)); color: bp.pal ? bp.pal.surface : Look.macMode ? Look.macSurface : "#141414"; border.width: Look.golden && popGlass.painted ? 0 : 1; border.color: bp.pal ? bp.pal.line : Look.macMode ? Look.macLine : Qt.rgba(1, 1, 1, 0.06) }
         MouseArea { anchors.fill: parent }        // clicks inside do not fall through to the desktop
         // the content stays where it belongs while the shape opens over it
         Item {
@@ -224,14 +224,14 @@ Item {
                                     x: 14; width: parent.width - 28; height: 26
                                     anchors.bottom: parent.bottom; anchors.bottomMargin: 10
                                     values: index === 0 ? StatsBackend.stats.hist?.cpu : StatsBackend.stats.hist?.ram
-                                    color: md.v >= 90 ? "#e06c75" : bp.acc
+                                    color: md.v >= 90 ? (Look.macMode && Look.macLight ? "#ff3b30" : "#e06c75") : bp.acc
                                 }
                                 Rectangle {
                                     visible: index >= 2
                                     x: 14; width: parent.width - 28; height: 6; radius: Look.sq ? 0 : (3)
                                     anchors.bottom: parent.bottom; anchors.bottomMargin: 13
                                     color: Qt.rgba(bp.acc.r, bp.acc.g, bp.acc.b, 0.2)
-                                    Rectangle { width: Math.max(6, parent.width * Math.min(1, md.v / 100)); height: 6; radius: Look.sq ? 0 : (3); color: md.v >= 90 ? "#e06c75" : bp.acc
+                                    Rectangle { width: Math.max(6, parent.width * Math.min(1, md.v / 100)); height: 6; radius: Look.sq ? 0 : (3); color: md.v >= 90 ? (Look.macMode && Look.macLight ? "#ff3b30" : "#e06c75") : bp.acc
                                         Behavior on width { NumberAnimation { duration: Look.motionDuration(500); easing.type: Easing.OutCubic } } }
                                 }
                             }

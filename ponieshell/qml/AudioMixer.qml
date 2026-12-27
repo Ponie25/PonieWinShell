@@ -112,7 +112,7 @@ Column {
                 Rectangle {
                     anchors.fill: parent; radius: width / 2
                     visible: line.card && !artwork.visible
-                    color: line.master ? Look.systemBlue : mixer.pal.track
+                    color: line.master ? (Look.macMode ? mixer.pal.primary : Look.systemBlue) : mixer.pal.track
                 }
                 Image {
                     id: artwork
@@ -126,7 +126,7 @@ Column {
                 MIcon {
                     anchors.centerIn: parent; visible: !artwork.visible
                     name: line.master ? "speaker" : "graphic_eq"; glyph: "󰑐"
-                    size: line.card ? 19 : 15; color: line.master ? "white" : mixer.pal.dim
+                    size: line.card ? 19 : 15; color: line.master ? (Look.macMode ? (line.card ? mixer.pal.inkPrimary : mixer.pal.fg) : "white") : mixer.pal.dim
                 }
             }
             Text {

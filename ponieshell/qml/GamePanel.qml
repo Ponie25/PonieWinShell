@@ -24,24 +24,25 @@ Window {
     function stg(i) { return ease(Math.max(0, Math.min(1, (gp.t - 0.08 - i * 0.04) / 0.6))) }   // i up to 8
     onOpenChanged: { t = open ? 1 : 0; if (open) { game = ActiveWindowBackend.title || Tr.t("Desktop"); refresh(); raise(); requestActivate() } }
 
-    // ---------- colors: dark tonal surfaces with the theme color ----------
+    // The game bar also runs in Lite mode. Its mixer reads these same colors.
+    NPal { id: gamePal; theme: "shell"; alpha: gp.alpha }
     readonly property real hue: Look.accent.hslHue < 0 ? 0.55 : Look.accent.hslHue
     readonly property bool mono: Look.accent.hslHue < 0 || Look.accent.hslSaturation < 0.1
     readonly property real sat: mono ? 0 : Math.max(0.35, Math.min(0.85, Look.accent.hslSaturation))
-    readonly property color primary: Qt.hsla(hue, sat, 0.78, 1)
-    readonly property color inkPrimary: Qt.hsla(hue, Math.min(sat, 0.5), 0.13, 1)
-    readonly property color container: Qt.hsla(hue, sat * 0.35, 0.24, 1)
-    readonly property color inkContainer: Qt.hsla(hue, sat * 0.6, 0.88, 1)
+    readonly property color primary: Look.macMode ? gamePal.primary : Qt.hsla(hue, sat, 0.78, 1)
+    readonly property color inkPrimary: Look.macMode ? gamePal.inkPrimary : Qt.hsla(hue, Math.min(sat, 0.5), 0.13, 1)
+    readonly property color container: Look.macMode ? gamePal.container : Qt.hsla(hue, sat * 0.35, 0.24, 1)
+    readonly property color inkContainer: Look.macMode ? gamePal.inkContainer : Qt.hsla(hue, sat * 0.6, 0.88, 1)
     // Settings > Gaming > Game bar: how see-through it is and the blur behind it (desktop.json "gamebar")
     property var gb: ({})
     readonly property real alpha: Look.flat ? 1 : Math.max(0.2, Math.min(1, gb.opacity !== undefined ? Number(gb.opacity) : 0.9))
     readonly property bool blurOn: !Look.flat && gb.blur !== false
-    readonly property color surface: Qt.hsla(hue, 0.08, 0.085, alpha)
-    readonly property color card: Qt.hsla(hue, 0.1, 0.14, Math.min(1, alpha + 0.1))
-    readonly property color cardHi: Qt.hsla(hue, 0.12, 0.19, Math.min(1, alpha + 0.16))
-    readonly property color fg: "#ECEDEE"
-    readonly property color dim: "#A9ADB2"
-    readonly property color track: Qt.rgba(1, 1, 1, 0.1)
+    readonly property color surface: Look.macMode ? gamePal.surface : Qt.hsla(hue, 0.08, 0.085, alpha)
+    readonly property color card: Look.macMode ? gamePal.card : Qt.hsla(hue, 0.1, 0.14, Math.min(1, alpha + 0.1))
+    readonly property color cardHi: Look.macMode ? gamePal.cardHi : Qt.hsla(hue, 0.12, 0.19, Math.min(1, alpha + 0.16))
+    readonly property color fg: Look.macMode ? gamePal.fg : "#ECEDEE"
+    readonly property color dim: Look.macMode ? gamePal.dim : "#A9ADB2"
+    readonly property color track: Look.macMode ? gamePal.track : Qt.rgba(1, 1, 1, 0.1)
     readonly property var fx: ConfigBackend
     readonly property bool dnd: ConfigBackend.ccConfig.dnd === true
     readonly property bool micMuted: Vol.micMuted
@@ -78,6 +79,10 @@ Window {
         Canvas {
             id: rc
             anchors.fill: parent
+            readonly property color ringColor: gp.primary
+            readonly property color ringTrack: gp.track
+            onRingColorChanged: requestPaint()
+            onRingTrackChanged: requestPaint()
             property real vv: g.na ? 0 : g.v
             property real ph: 0
             readonly property bool wavy: Look.wavy
@@ -93,14 +98,14 @@ Window {
                 const cx = width / 2, cy = height / 2 + 6, r = width / 2 - 14
                 const len = Math.PI * 2 * Math.max(0.005, Math.min(1, vv / 100)), s = -Math.PI / 2
                 c.lineCap = "round"; c.lineWidth = rc.stroke
-                c.strokeStyle = gp.track
+                c.strokeStyle = rc.ringTrack
                 if (Look.golden && vv <= 0) {
                     c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke()
                     return
                 }
                 if (vv < 99 && (!Look.golden || len + 2 * 0.32 < Math.PI * 2)) { c.beginPath(); c.arc(cx, cy, r, s + len + 0.32, s + Math.PI * 2 - 0.32); c.stroke() }
                 if (g.na) return
-                c.strokeStyle = gp.primary; c.beginPath()
+                c.strokeStyle = rc.ringColor; c.beginPath()
                 const n = Math.max(10, Math.round(len * 18)), amp = (rc.wavy ? 2.6 : 0) * Math.sin(Math.PI * Math.min(1, vv / 100))
                 for (let i = 0; i <= n; i++) { const a = s + len * i / n, rr = r + amp * Math.sin(a * 10 - ph); const x = cx + rr * Math.cos(a), y = cy + rr * Math.sin(a); if (i === 0) c.moveTo(x, y); else c.lineTo(x, y) }
                 c.stroke()
@@ -191,6 +196,7 @@ Window {
         ShellGlass {
             id: menuGlass
             materialRole: "menu"
+            dark: !Look.macMode || !gamePal.light
             nativeBlur: Look.golden ? gp.blurOn : (Window.window?.systemGlass ?? true)
             opacity: Look.golden && !Look.reduceGlass ? gp.alpha * Look.glassOpacity : Look.glassOpacity
         }
@@ -203,7 +209,7 @@ Window {
         anchors.verticalCenter: parent.verticalCenter
         radius: Look.sq ? 0 : (30)
         color: gp.surface
-        border.width: Look.golden && menuGlass.painted ? 0 : 1; border.color: Qt.rgba(1, 1, 1, 0.06)
+        border.width: Look.golden && menuGlass.painted ? 0 : 1; border.color: Look.macMode ? gamePal.line : Qt.rgba(1, 1, 1, 0.06)
         opacity: Math.min(1, gp.et * 1.5)
         clip: true
         MouseArea { anchors.fill: parent }       // clicks on the panel do not close it
@@ -280,7 +286,7 @@ Window {
                     }
                     Pip { id: cameraButton; icon: "photo_camera"; glyph: ""; onClicked: { gp.open = false; shotT.restart() } }
                     Pip { icon: gp.micMuted ? "mic_off" : "mic"; glyph: gp.micMuted ? "󰍭" : "󰍬"
-                        on: gp.micMuted; onColor: "#FFB4AB"
+                        on: gp.micMuted; onColor: Look.macMode ? "#ff3b30" : "#FFB4AB"
                         onClicked: Vol.toggleMic() }
                     Pip { icon: gp.dnd ? "notifications_off" : "notifications"; glyph: ""; on: gp.dnd
                         onClicked: ConfigBackend.setDnd(!gp.dnd) }

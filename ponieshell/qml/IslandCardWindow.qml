@@ -83,7 +83,7 @@ Window {
 
     Rectangle {
         id: card
-        ShellGlass { materialRole: "menu"; dark: !Look.golden || !win.pal?.light }
+        ShellGlass { materialRole: "menu"; dark: Look.macMode ? !Look.macLight : !Look.golden || !win.pal?.light }
         Frame { }
         property real t: win.isOpen ? 1 : 0
         Component.onCompleted: {
@@ -114,7 +114,7 @@ Window {
         x: Math.round((win.width - width) / 2)
         y: win.down ? win.pad : Math.round(win.height - win.pad - height)
         radius: Look.sq ? 0 : Math.min(height / 2, bh / 2 + (30 - bh / 2) * Math.min(1, tc))
-        color: isl ? isl.fill : "#1a1a1a"
+        color: isl ? isl.fill : Look.macMode ? Look.macSurface : "#1a1a1a"
         opacity: t < 0.02 ? 0 : Math.min(1, t * 4)
         clip: true
 
@@ -144,7 +144,7 @@ Window {
                         y: 14
                         width: tabRow.width + 8
                         height: 38
-                        Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (height / 2); color: fInfo.pp ? fInfo.pp.card : "#222222" }
+                        Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (height / 2); color: fInfo.pp ? fInfo.pp.card : Look.macMode ? Look.macCard : "#222222" }
                         Rectangle {
                             id: tabPill
                             readonly property Item cur: isl.infoTab === "audio" ? tAudio : isl && isl.infoTab === "system" ? tSys : (isl && isl.infoTab === "about" ? tAbout : tToday)
@@ -216,9 +216,9 @@ Window {
                                 Item {
                                     x: 22; y: 74; width: 228; height: 72
                                     Item { id: wIc; width: 66; height: 66; anchors.verticalCenter: parent.verticalCenter
-                                        Blob { anchors.fill: parent; kind: Look.shape; color: fInfo.pp ? fInfo.pp.container : "#333333"
-                                            SlowSpin { turn: 360; period: 40000; running: fInfo.act && !Look.lite } }
-                                        Text { anchors.centerIn: parent; text: isl.wGlyph(isl.wCond); font.family: Fonts.icons; font.pixelSize: 30; color: fInfo.pp ? fInfo.pp.inkContainer : "white" } }
+                                        Blob { anchors.fill: parent; kind: Look.macMode ? "circle" : Look.shape; color: fInfo.pp ? fInfo.pp.container : Look.macMode ? Look.macCard : "#333333"
+                                            SlowSpin { turn: 360; period: 40000; running: !Look.macMode && fInfo.act && !Look.lite } }
+                                        Text { anchors.centerIn: parent; text: isl.wGlyph(isl.wCond); font.family: Fonts.icons; font.pixelSize: 30; color: Look.macMode ? Look.macInk : fInfo.pp ? fInfo.pp.inkContainer : "white" } }
                                     Column {
                                         anchors.left: wIc.right; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter; spacing: 1
                                         width: parent.width - 80
@@ -364,7 +364,7 @@ Window {
                                 }
                                 Rectangle {
                                     x: 24; y: 136; width: parent.width - 48; height: 84; radius: Look.sq ? 0 : 22
-                                    color: fInfo.pp ? fInfo.pp.card : "#222222"
+                                    color: fInfo.pp ? fInfo.pp.card : Look.macMode ? Look.macCard : "#222222"
                                     Column {
                                         x: 20; anchors.verticalCenter: parent.verticalCenter; spacing: 3
                                         Text { text: Tr.t("DarkShadow Settings"); color: fInfo.pp ? fInfo.pp.fg : "white"; font.family: Fonts.main; font.pixelSize: 15; font.weight: Font.DemiBold }
@@ -395,13 +395,13 @@ Window {
                 Item {
                     id: nIc
                     x: 16; y: 16; width: 46; height: 46
-                    Blob { anchors.fill: parent; kind: Look.shape; color: isl.pal ? isl.pal.container : "#333333"
-                        SlowSpin { turn: 360; period: 24000; running: isl.big && isl.cardMode === "notif" && !Look.lite } }
+                    Blob { anchors.fill: parent; kind: Look.macMode ? "circle" : Look.shape; color: isl.pal ? isl.pal.container : Look.macMode ? Look.macCard : "#333333"
+                        SlowSpin { turn: 360; period: 24000; running: !Look.macMode && isl.big && isl.cardMode === "notif" && !Look.lite } }
                     Image { id: nImg; anchors.centerIn: parent; width: 24; height: 24; sourceSize.width: 48; sourceSize.height: 48
                         source: isl.note?.appIcon ?? ""
                         asynchronous: true; visible: status === Image.Ready && sourceSize.width > 1 }
                     MIcon { anchors.centerIn: parent; size: 20; filled: true; name: "notifications"; glyph: ""; visible: !nImg.visible
-                        color: isl.pal ? isl.pal.inkContainer : "white" }
+                        color: Look.macMode ? Look.macInk : isl.pal ? isl.pal.inkContainer : "white" }
                 }
                 Column {
                     x: 74; y: 14; width: parent.width - 74 - 46; spacing: 2
@@ -419,7 +419,7 @@ Window {
                     onClicked: { isl.note = null; isl.nf.history = true } }
                 Rectangle {
                     anchors.right: parent.right; anchors.rightMargin: 10; y: 10; width: 28; height: 28; radius: Look.sq ? 0 : (14)
-                    color: xm.containsMouse ? (isl.pal ? isl.pal.cardHi : "#444444") : "transparent"
+                    color: xm.containsMouse ? (Look.macMode ? Look.macHover : isl.pal ? isl.pal.cardHi : "#444444") : "transparent"
                     MIcon { anchors.centerIn: parent; size: 15; name: "close"; glyph: ""; color: isl.pal ? isl.pal.dim : "#aaaaaa" }
                     MouseArea { id: xm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: { if (isl.note && isl.nf) isl.nf.dismiss(isl.note); isl.note = null } }
@@ -436,7 +436,7 @@ Window {
                 ShapeImage {
                     x: 16; y: 16; width: 78; height: 78
                     kind: Look.shape; source: Player.art
-                    empty: isl.pal ? isl.pal.container : "#333333"; fallbackColor: isl.pal ? isl.pal.inkContainer : "#cccccc"
+                    empty: isl.pal ? isl.pal.container : Look.macMode ? Look.macCard : "#333333"; fallbackColor: Look.macMode ? Look.macInk : isl.pal ? isl.pal.inkContainer : "#cccccc"
                 }
                 Column {
                     x: 110; y: 18; width: parent.width - 110 - 70; spacing: 3
@@ -536,6 +536,11 @@ Window {
         property bool on: false
         signal hit()
         width: visible ? tr.implicitWidth + 28 : 0; height: parent ? parent.height : 30
+        Rectangle {
+            anchors.fill: parent; radius: Look.sq ? 0 : height / 2
+            visible: Look.macMode && !tb.on && tabMouse.containsMouse
+            color: Look.macHover
+        }
         Row {
             id: tr; anchors.centerIn: parent; spacing: 6
             MIcon { anchors.verticalCenter: parent.verticalCenter; size: 16; filled: tb.on; name: tb.icon; glyph: ""
@@ -544,7 +549,7 @@ Window {
                 color: tb.on ? (win.pal ? win.pal.inkPrimary : "black") : (win.pal ? win.pal.fg : "white")
                 Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(200) } } }
         }
-        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tb.hit() }
+        MouseArea { id: tabMouse; hoverEnabled: Look.macMode; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tb.hit() }
     }
 
     component Ring: Item {

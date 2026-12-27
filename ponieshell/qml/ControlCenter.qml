@@ -4,7 +4,6 @@ import QtQuick.Controls.Basic as Basic
 import PonieShell.Backend 1.0
 import QtQuick.Window
 import "ControlCenterLayout.js" as Layout
-import "LiquidGlass/material.js" as Material
 
 // The control center (the bell on the bar, SUPER + N).
 // Control: brightness, volume and microphone, Wi-Fi and Bluetooth, quick switches, the music and your notifications.
@@ -114,29 +113,6 @@ Window {
     NPal {
         id: pal
         theme: cc.nf?.theme ?? "shell"
-        backgroundTone: panelGlass.backgroundTone
-        // One sample per opening, including when blur is off. Unlike a solid
-        // palette, a transparent Graphite tile can still be almost white.
-        readonly property real wallTone: Look.lumGrid.length > 0
-            ? Look.lumAt(cc.x - host.screenX + panel.x, cc.y - host.screenY + panel.y,
-                         panel.width, panel.height, host.screenW, host.screenH) : -1
-        inkTone: {
-            if (!Look.golden || !cc.deck || Look.reduceGlass) return -1
-            const behind = backgroundTone >= 0 ? backgroundTone : wallTone
-            if (behind < 0) return -1
-            if (Look.liveGlass) {
-                const live = Material.gateLook("control", true, Look.liveSolid, 1).light
-                return behind * live[0] + live[2]
-            }
-            // Match gateMaterial at the centre, excluding the bright rim.
-            // With DWM disabled the sampled image is the wallpaper, while
-            // the transparent portion still shows the real window below.
-            const input = !cc.systemGlass && wallTone >= 0 ? wallTone : behind
-            const l = Material.gateLook("control", true, Look.glassTint, 1).light
-            const mix = lensColor ? (1 - l[0]) * (0.2126 * lensColor.r +
-                0.7152 * lensColor.g + 0.0722 * lensColor.b) : l[2]
-            return (1 - a) * behind + a * (input * l[0] + mix)
-        }
         // Keep the per-panel preference independent of the theme-wide glass strength.
         readonly property real panelOpacity: cc.nf?.ccAlpha ?? 0.90
         alpha: cc.deck ? Look.glassOpacity * (Look.golden ? panelOpacity : 1) : panelOpacity
@@ -293,7 +269,7 @@ Window {
                         delegate: Rectangle {
                             readonly property bool big: modelData.a === "toggle"
                             width: transport.unit * (big ? 1.59 : 1); height: 38; radius: Look.sq ? 0 : (pm.pressed ? 12 : 19)
-                            color: big ? cc.primary : (pm.containsMouse ? cc.cardHi : Qt.rgba(1, 1, 1, 0.06))
+                            color: big ? cc.primary : (pm.containsMouse ? cc.cardHi : Look.macMode ? Look.macCard : Qt.rgba(1, 1, 1, 0.06))
                             Behavior on radius { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(260); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.6 } }
                             MIcon { anchors.centerIn: parent; size: parent.big ? 21 : 16; filled: true
                                 name: parent.big ? (Player.playing ? "pause" : "play_arrow") : modelData.i
@@ -352,7 +328,7 @@ Window {
         on: !cc.deck && Look.shadows && Look.shadowPanels }
     Rectangle {
         id: panel
-        ShellGlass { id: panelGlass; sampleInk: true; materialRole: "sheet"; sourceOnly: cc.deck; dark: !pal.light; opacity: pal.a }
+        ShellGlass { id: panelGlass; materialRole: "sheet"; sourceOnly: cc.deck; dark: !pal.light; opacity: pal.a }
         Frame { }      // V4.98 Minimal mode
         width: Math.max(0, Math.min(Look.liquid ? Layout.width(Look.golden) : 440, parent.width - 24))
         readonly property bool slides: !Look.glassSprings && Look.panelMotion?.style === "glide"
@@ -446,7 +422,8 @@ Window {
                             width: tr.implicitWidth + (head.width >= 360 ? 30 : 20); height: 40
                             onWidthChanged: tabs.setWidth(modelData.k, width)
                             Component.onCompleted: tabs.setWidth(modelData.k, width)
-                            Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (20); color: Qt.rgba(1, 1, 1, tbm.containsMouse && !parent.on ? 0.06 : 0) }
+                            Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (20); color: Look.macMode ? (tbm.containsMouse && !parent.on ? Look.macHover : "transparent")
+                                       : Qt.rgba(1, 1, 1, tbm.containsMouse && !parent.on ? 0.06 : 0) }
                             Row { id: tr; anchors.centerIn: parent; spacing: 6
                                 MIcon { visible: head.width >= 360; size: 17; name: modelData.i; glyph: modelData.g; filled: parent.parent.on; color: parent.parent.on ? cc.inkPrimary : cc.fg; anchors.verticalCenter: parent.verticalCenter
                                     Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(300) } } }
@@ -803,7 +780,7 @@ Window {
                     Rectangle {
                         width: parent.width; height: 140; radius: Look.sq ? 0 : (28); color: Look.liquid ? pal.inset : cc.container
                         clip: true
-                        Blob { visible: !Look.liquid; width: 150; height: 150; x: parent.width - 120; y: -30; kind: Look.shape; color: Qt.rgba(1, 1, 1, 0.06)
+                        Blob { visible: !Look.liquid; width: 150; height: 150; x: parent.width - 120; y: -30; kind: Look.shape; color: Look.macMode ? Look.macCard : Qt.rgba(1, 1, 1, 0.06)
                             SlowSpin { turn: 360; period: 40000; running: !Look.liquid && cc.open && cc.tab === "overview" } }
                         Column {
                             x: 22; anchors.verticalCenter: parent.verticalCenter
@@ -918,7 +895,7 @@ Window {
                             symbol: modelData[1]
                             fallback: modelData[3]
                             readonly property bool underPill: Math.abs(index - pager.indicator) < 0.5
-                            ink: underPill ? pal.cardBase : cc.fg
+                            ink: underPill ? (Look.macMode ? Look.macSurface : pal.cardBase) : cc.fg
                             highlight: underPill || slide.running ? "transparent" : pal.track
                             Rectangle {
                                 visible: action.page === "history" && !action.selected && cc.nf?.count > 0
@@ -946,12 +923,33 @@ Window {
                 opacity: 1 - nav.editProgress
                 visible: opacity > 0
                 enabled: !controls.editing
-                width: 90; height: parent.height; radius: height / 2
+                // Give all seven buttons the same minimum hit width. Keep
+                // Settings on the right when the Edit command disappears.
+                readonly property real unit: Math.max(0, (nav.width - Layout.gap(Look.golden) - 28) / 7)
+                width: 3 * unit + 16; height: parent.height; radius: height / 2
+                Command {
+                    id: darkMode
+                    objectName: "toggleDarkMode"
+                    parent: cc.compactNav ? actions : head
+                    visible: Look.macMode && !controls.editing &&
+                             (cc.compactNav || tabs.x >= closeButton.width + width)
+                    x: cc.compactNav ? 4 : closeButton.width
+                    width: cc.compactNav ? actions.unit : 36
+                    text: Tr.t("Dark Mode")
+                    Accessible.name: text
+                    checkable: true
+                    checked: !Look.macLight
+                    ink: checked ? Look.macAccent : cc.fg
+                    highlight: Look.macHover
+                    symbol: checked ? "dark_mode" : "light_mode"
+                    fallback: checked ? "\uf186" : "\uf185"
+                    onClicked: Look.toggleMacMode()
+                }
                 Command {
                     id: editButton
                     objectName: "edit-controls"
                     visible: cc.pageIndex === 0
-                    x: 4; width: 40
+                    x: 4 + actions.unit; width: actions.unit + 2
                     symbol: "edit"; fallback: "\uf044"; text: Tr.t("Edit layout")
                     onClicked: {
                         fl.cancelFlick()
@@ -959,14 +957,15 @@ Window {
                     }
                 }
                 Rectangle {
-                    visible: editButton.visible
-                    anchors.centerIn: parent
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: settingsButton.x - 1.5
                     width: 1; height: 18; color: pal.track
                 }
                 Command {
+                    id: settingsButton
                     objectName: "section-settings"
                     anchors.right: parent.right; anchors.rightMargin: 4
-                    width: editButton.visible ? 40 : parent.width - 8
+                    width: editButton.visible ? actions.unit + 4 : parent.width - actions.unit - 10
                     symbol: "settings"; fallback: "\uf013"; text: Tr.t("Settings")
                     caption: !editButton.visible; trailingIcon: true
                     onClicked: { cc.open = false; ConfigBackend.openSettings("notifications") }
@@ -1001,7 +1000,7 @@ Window {
                     width: 66
                     anchors.right: parent.right; anchors.rightMargin: 4
                     caption: true; symbol: ""; fallback: ""; text: Tr.t("Done")
-                    selected: true; highlight: Look.systemBlue; ink: "white"
+                    selected: true; highlight: cc.primary; ink: cc.inkPrimary
                     onClicked: controls.save()
                 }
                 Controls.ToolTip.visible: visible && controls.status !== ""

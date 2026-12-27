@@ -163,8 +163,8 @@ Window {
         Behavior on color { ColorAnimation { duration: Look.golden ? Look.motionDuration(120) : 120 } }
         opacity: de.stg(mi.idx)
         transform: Translate { y: (de.fromBottom ? 10 : -10) * (1 - de.stg(mi.idx)) }
-        MIcon { x: 14; anchors.verticalCenter: parent.verticalCenter; name: mi.sym; glyph: mi.glyph; size: 18; color: mi.danger ? "#ffb4ab" : pal.dim }
-        Text { x: 46; anchors.verticalCenter: parent.verticalCenter; text: mi.text; color: mi.danger ? "#ffb4ab" : pal.fg; font.family: Fonts.main; font.pixelSize: 13 }
+        MIcon { x: 14; anchors.verticalCenter: parent.verticalCenter; name: mi.sym; glyph: mi.glyph; size: 18; color: mi.danger ? (Look.macMode && Look.macLight ? "#93000a" : "#ffb4ab") : pal.dim }
+        Text { x: 46; anchors.verticalCenter: parent.verticalCenter; text: mi.text; color: mi.danger ? (Look.macMode && Look.macLight ? "#93000a" : "#ffb4ab") : pal.fg; font.family: Fonts.main; font.pixelSize: 13 }
         MouseArea { id: mim; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: mi.picked() }
     }
 }

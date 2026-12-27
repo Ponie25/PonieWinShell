@@ -76,16 +76,12 @@ Window {
     NPal {
         id: gp
         theme: "shell"
-        backgroundTone: Look.golden && (barLens.backgroundTone < 0 || (!vb.singlePanel && Look.lumGrid.length > 0))
-            ? Look.lumAt(vb.atRight ? vb.host.screenW - vb.barW - vb.gap : vb.gap, 0,
-                         vb.barW, vb.host.screenH, vb.host.screenW, vb.host.screenH)
-            : barLens.backgroundTone
         alpha: Look.golden ? vb.lensOpacity : Math.min(1, vb.alpha + 0.14)
     }
     readonly property var gpal: gp
-    readonly property color fg: Look.golden ? (gp.light ? Qt.rgba(0, 0, 0, 0.88) : "white") : goo ? gp.fg : "#F6F5F4"
-    readonly property color dim: Look.liquid ? fg : goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
-    readonly property color bg: Look.sq ? gp.minSurface : (goo ? gp.surface : Qt.rgba(0.05, 0.05, 0.05, alpha))
+    readonly property color fg: Look.macMode ? Look.macInk : goo ? gp.fg : "#F6F5F4"
+    readonly property color dim: Look.macMode ? Look.macDim : goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
+    readonly property color bg: Look.macMode ? gp.surface : Look.sq ? gp.minSurface : (goo ? gp.surface : Qt.rgba(0.05, 0.05, 0.05, alpha))
     readonly property color line: goo || Look.golden ? "transparent" : Qt.rgba(1, 1, 1, 0.07)
     readonly property int nws: bc.workspaces ? bc.workspaces : 4
     function noClock(l) { return (l || []).map(function(m) { return m === "clock" ? "island" : m }) }
@@ -231,7 +227,7 @@ Window {
         // island / flat: one background behind everything
         Rectangle {
             id: panel
-            ShellGlass { id: barLens; materialRole: liveGlass ? "dock" : "regular"; opacity: vb.lensOpacity; sampleInk: Look.golden; dark: !gp.light }
+            ShellGlass { id: barLens; materialRole: liveGlass ? "dock" : "regular"; opacity: vb.lensOpacity; dark: !gp.light }
             Frame { }      // V4.98 Minimal mode
             Shadow {
                 z: -1; anchors.fill: parent; radius: panel.radius
@@ -492,7 +488,7 @@ Window {
             size: Look.golden ? Vibe.barSize : "medium"
             thick: vb.barW - 18
             active: vb.on
-            color: Look.golden || vb.goo ? gp.primary : vb.fg
+            color: Look.macMode && Vibe.active ? Vibe.tint : Look.golden || vb.goo ? gp.primary : vb.fg
             ink: gp.fg
         }
     }

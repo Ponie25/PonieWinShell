@@ -1,10 +1,16 @@
 # Liquid Glass in PonieShell
 
+## Appearance in Golden Gate
+
+In Settings → Appearance → Themes, choose Light, Dark or Auto. Auto follows the Windows app color scheme. The sun or moon next to Edit in Control Center switches to the opposite manual mode. Choose Auto in Settings to resume tracking Windows.
+
+Both controls write the existing `color-mode` file. The shell and Settings use the same palette even when glass effects are disabled. Switching to Shadow restores its saved widget and notification palettes.
+
 ## Live Glass in Golden Gate
 
 Open Appearance → Themes → Golden Gate → Live Glass · RustyMacOS. The switch stores `settings_app.liveGlass` and defaults to off. The independent `liveSolid` percentage corresponds to RustyMacOS `Config.glass` and defaults to 50. Turning the switch off restores the saved tint, opacity and Control Center blur. Shadow, Lite, Gaming and Reduce transparency suspend the live renderer.
 
-The native build uses the [RustyMacOS renderer at 1b5ebe57](https://github.com/ndhuy05/RustyMacOS/tree/1b5ebe57fdeaf15b4d54139ca11832b4332127ba/vendor/smooth-compose/src) in `native/src/live_glass.rs` and the original `lens.hlsl`. Qt provides physical bounds and animation updates instead of RustyMacOS's single overlay. Each visible monitor shares one Windows Graphics Capture session and one D3D11 swap chain. The host displays the finished surface below Qt. The regular material stays in place until the first frame arrives and during device recovery. The bar uses independent lenses to preserve its gaps. The Windows layout, controls and adaptive foreground stay in place.
+The native build uses the [RustyMacOS renderer at 1b5ebe57](https://github.com/ndhuy05/RustyMacOS/tree/1b5ebe57fdeaf15b4d54139ca11832b4332127ba/vendor/smooth-compose/src) in `native/src/live_glass.rs` and the original `lens.hlsl`. Qt provides physical bounds and animation updates instead of RustyMacOS's single overlay. Each visible monitor shares one Windows Graphics Capture session and one D3D11 swap chain. The host displays the finished surface below Qt. The regular material stays in place until the first frame arrives and during device recovery. The bar uses independent lenses to preserve its gaps. The Windows layout and controls stay in place. Light tiles, fields and night panels use the light menu tint while retaining their own lens geometry.
 
 Frames stay in GPU resources and are never saved by Live Glass. While active, participating windows are excluded from capture, including other screen sharing and screenshot tools. Turn the option off before sharing the shell. The reference app's temporary screenshot hotkey is not installed.
 
@@ -15,7 +21,7 @@ The optional `shellTheme` value `golden` keeps the Liquid Glass surfaces and Win
 - Golden Gate control tiles follow the supplied iPhone reference IMG_3120.PNG (1320 × 2868). The reference has a 225 px cell, a 498 px double tile, a 36 px-equivalent media route button on this grid and an off-state grey of 60 on a background of 10. Preserve the user's Windows grid and navigation. Use the sampled grey only on dark backdrops. Pale tiles share the light glass tint and use the shadow cap from Shadow.qml. Full-width volume and microphone rows keep the slider's 32-point height and retain the stronger shadow for contrast at the fill boundary. The media route button and right-click on Sound use the Windows output chooser.
 - The Themes page stores `glassTint` as 0–100, default 0. Clear uses the measured zero-tint opacity in material.js before compositing the edge and touch light. Free-standing Control Center tiles use the size, offset and six shadow weights of PonieShadowShell f311fd2 Shadow.qml in one Qt RectangularShadow, bounded by the grid gutter. DWM owns the live backdrop. The separate opacity control affects the whole lens. Reduce transparency bypasses Clear. Classic and Regular ignore both Golden Gate options.
 - The local changes to the Qt shader pair add the same final uniform to both blocks. Rebuild both QSBs in the MSVC environment with Qt qsb, using GLSL 300 es and 330, HLSL 50 with offline compilation and MSL 12. Regenerating upstream sources requires reapplying this change.
-- On Windows, selected panels use a single desktop pixel at opening to choose ink with the existing WallLum and WPal rules. No image is retained. Brightness can vary across a panel or change while it is open. The material itself remains live through DWM.
+- Appearance sets the foreground for the whole shell. Desktop colors still show through the material, without independently switching the foreground on individual panels.
 - The optional `glassSprings` flag defaults to true. Motion.js uses the underdamped unit step from the [Apple spring model](https://developer.apple.com/videos/play/wwdc2023/10158/) and the existing Qt spline builder. The shell and Settings retain their own motion controls. No animation timer is added.
 - Control Center uses the existing four-column editor, including the Windows audio output selector. Existing user layouts have priority over defaults.
 

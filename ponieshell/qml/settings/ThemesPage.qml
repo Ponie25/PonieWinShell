@@ -111,6 +111,20 @@ Item {
             ThemeTile { golden: false; label: "DarkShadow"; desc: I18n.t("Solid tonal surfaces") }
             ThemeTile { golden: true; label: "Golden Gate"; desc: I18n.t("Clear glass and spring motion") }
         }
+        SegRow {
+            objectName: "shellAppearance"
+            visible: M3.golden
+            label: I18n.t("Appearance")
+            desc: I18n.t("Auto follows the Windows app mode across the shell.")
+            options: [
+                { label: I18n.t("Light"), value: "light" },
+                { label: I18n.t("Dark"), value: "dark" },
+                { label: I18n.t("Auto"), value: "auto" }
+            ]
+            current: page.ctl.colorMode
+            dflt: "auto"
+            onChosen: value => page.ctl.setColorMode(value)
+        }
         T {
             width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: M3.inkDim
             visible: text.length > 0

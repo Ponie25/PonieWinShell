@@ -131,7 +131,7 @@ Window {
     // ---------- the scrim: a click outside closes ----------
     Rectangle {
         anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.5 * wp.et)
+        color: Look.macMode ? Qt.alpha(Look.macSurface, 0.5 * wp.et) : Qt.rgba(0, 0, 0, 0.5 * wp.et)
         MouseArea { anchors.fill: parent; onClicked: wp.open = false
             onWheel: function(e) { wp.wheel(-(e.angleDelta.y !== 0 ? e.angleDelta.y : e.angleDelta.x)) } }
     }
@@ -308,11 +308,11 @@ Window {
                     visible: card.width > 90 && (card.focus0 || fav)
                     anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 14
                     width: 40; height: 40; radius: Look.sq ? 0 : (stM.containsMouse ? 14 : 20)
-                    color: fav ? pal.primary : Qt.rgba(0, 0, 0, 0.5)
+                    color: fav ? pal.primary : Look.macMode ? pal.surface : Qt.rgba(0, 0, 0, 0.5)
                     Behavior on radius { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(200) } }
                     Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(200) } }
                     scale: card.focus0 ? 1 + 0.25 * starS.v : 1
-                    MIcon { anchors.centerIn: parent; size: 20; filled: starB.fav; name: "star"; glyph: ""; color: starB.fav ? pal.inkPrimary : "white" }
+                    MIcon { anchors.centerIn: parent; size: 20; filled: starB.fav; name: "star"; glyph: ""; color: starB.fav ? pal.inkPrimary : Look.macMode ? pal.fg : "white" }
                     MouseArea { id: stM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; enabled: card.focus0
                         onClicked: if (card.w) wp.toggleFav(card.w.path) }
                 }
@@ -320,11 +320,11 @@ Window {
                 Rectangle {
                     anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 14
                     width: Math.min(parent.width - 28, nmT.implicitWidth + 26); height: 30; radius: Look.sq ? 0 : (15)
-                    color: Qt.rgba(0, 0, 0, 0.5)
+                    color: Look.macMode ? pal.surface : Qt.rgba(0, 0, 0, 0.5)
                     opacity: card.focus0 && Math.abs(card.d) < 0.3 ? 1 : 0
                     Behavior on opacity { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(200) } }
                     Text { id: nmT; anchors.centerIn: parent; width: Math.min(implicitWidth, parent.width - 26); elide: Text.ElideRight
-                        text: card.w ? card.w.name : ""; color: "white"; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium }
+                        text: card.w ? card.w.name : ""; color: Look.macMode ? pal.fg : "white"; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium }
                 }
                 MouseArea {
                     id: cm
@@ -349,7 +349,7 @@ Window {
             Text { anchors.horizontalCenter: parent.horizontalCenter
                 text: wp.all.length === 0 ? Tr.t("No wallpapers yet")
                     : (wp.kind === "favs" && wp.favs.length === 0 ? Tr.t("No favourites yet: the star on a wallpaper (or Ctrl+S) keeps it here") : Tr.t("Nothing matches"))
-                color: "white"; font.family: Fonts.main; font.pixelSize: 15; font.weight: Font.Medium }
+                color: Look.macMode ? pal.fg : "white"; font.family: Fonts.main; font.pixelSize: 15; font.weight: Font.Medium }
         }
         // still reading the list: three soft cards breathe
         Row {
@@ -381,7 +381,7 @@ Window {
     Shadow { anchors.fill: bar; radius: Look.sq ? 0 : (bar.radius); on: Look.shadows && Look.shadowPanels; opacity: bar.opacity; size: Look.shadowSize; strength: Look.shadowStrength }
     Rectangle {
         id: bar
-        ShellGlass { materialRole: "menu"; textPanel: false }
+        ShellGlass { materialRole: "menu"; dark: !Look.macMode || !pal.light; textPanel: false }
         Frame { }      // V4.98 Minimal mode
         width: barRow.implicitWidth + 16; height: 60
         radius: Look.sq ? 0 : (30)
@@ -471,8 +471,8 @@ Window {
             anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
             spacing: 2
             Text { text: (wp.sel + 1) + " / " + wp.shown.length + (wp.dirs > 1 ? "  ·  " + wp.dirs + Tr.t(" folders") : "")
-                color: "white"; font.family: Fonts.main; font.pixelSize: 14; font.weight: Font.DemiBold }
-            Text { text: Tr.t("Enter sets it  ·  Ctrl+S: favourite  ·  Tab: All, Pictures, Favourites"); color: Qt.rgba(1, 1, 1, 0.6); font.family: Fonts.main; font.pixelSize: 11 }
+                color: Look.macMode ? pal.fg : "white"; font.family: Fonts.main; font.pixelSize: 14; font.weight: Font.DemiBold }
+            Text { text: Tr.t("Enter sets it  ·  Ctrl+S: favourite  ·  Tab: All, Pictures, Favourites"); color: Look.macMode ? pal.dim : Qt.rgba(1, 1, 1, 0.6); font.family: Fonts.main; font.pixelSize: 11 }
         }
         // Set as wallpaper, or "In use" when it is the one you have (the button turns into a pill with a check)
         Rectangle {

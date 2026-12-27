@@ -50,7 +50,11 @@ Item {
     }
     readonly property real requested: v("popup_opacity", 0.94)
     readonly property real effective: M3.liquid && M3.reduceGlass ? 1 : M3.mac ? requested * M3.glassOpacity : requested
-    readonly property var cur: pal(v("colors", "shell"), effective)
+    readonly property var cur: M3.golden ? ({
+        surface: M3.alpha(M3.surface, effective), fg: M3.ink, dim: M3.inkDim,
+        primary: M3.selection, container: M3.secondaryContainer,
+        inkContainer: M3.ink, line: M3.hairline
+    }) : pal(v("colors", "shell"), effective)
 
     // a sample pop-up in the chosen look
     component Sample: Rectangle {
@@ -65,8 +69,8 @@ Item {
             id: sampleGlass
             clearTint: M3.golden ? M3.glassTint : -1
             on: sp.glass
-            dark: page.v("colors", "shell") !== "white"
-            lensColor: M3.mac && page.v("colors", "shell") !== "shell" ? sp.p.surface : null
+            dark: M3.golden ? !M3.lightGlass : page.v("colors", "shell") !== "white"
+            lensColor: null
             wallpaper: M3.glassWall
             reduce: M3.reduceGlass
             opacity: page.effective
@@ -173,7 +177,7 @@ Item {
         }
 
         // ---------- the look ----------
-        SectionTitle { text: I18n.t("Theme"); sub: I18n.t("For the pop-ups and the control center.") }
+        SectionTitle { text: I18n.t("Theme"); sub: M3.golden ? I18n.t("Notifications and Control Center follow the shell appearance.") : I18n.t("For the pop-ups and the control center.") }
         Btn {
             sym: "auto_awesome"
             text: M3.glassChosen ? (M3.golden ? "Golden Gate" : "Liquid Glass") + "  ·  " + I18n.t("Themes") : I18n.t("Shell themes")
@@ -181,6 +185,7 @@ Item {
         }
         Grid {
             id: tgrid
+            visible: !M3.golden
             width: parent.width
             columns: width > 700 ? 3 : 2
             spacing: 10

@@ -65,7 +65,7 @@ Item {
     readonly property real glassAlpha: Look.golden && !Look.reduceGlass ? Look.glassOpacity * alpha : Look.glassOpacity
     readonly property bool backgroundOn: minimal ? config.minimalBackground === true : config.background !== false
     readonly property bool groupBackground: grouped && backgroundOn
-    readonly property color groupFill: alpha === barFill.a ? barFill : Qt.rgba(barFill.r, barFill.g, barFill.b, alpha)
+    readonly property color groupFill: Look.macMode ? pal.surface : alpha === barFill.a ? barFill : Qt.rgba(barFill.r, barFill.g, barFill.b, alpha)
     readonly property int groupSpacing: 8
     readonly property int groupInset: 4
     readonly property bool separateApps: !minimal && !grouped && style !== "pills"
@@ -143,6 +143,7 @@ Item {
     NPal { id: pal; theme: "shell"; alpha: dock.alpha; backgroundTone: dockGlass.backgroundTone }
     function buttonFill(active, hovered) {
         if (active && !minimal && !grouped) return pal.primary
+        if (minimal && Look.macMode) return hovered || active ? Look.macHover : "transparent"
         if (minimal) return hovered || active ? Qt.rgba(pal.cardHi.r, pal.cardHi.g, pal.cardHi.b, alpha) : "transparent"
         if (hovered) return pal.cardHi
         if (grouped) return "transparent"

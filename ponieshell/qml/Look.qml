@@ -46,7 +46,23 @@ QtObject {
     readonly property bool minSolid: minCfg.on === true && minCfg.solid === true && (minCfg.v || 1) >= 2
     readonly property bool flat: (lite && effCfg.keep_blur !== true) || minSolid
     property bool covered: false
-    readonly property bool liquid: (appCfg.shellTheme === "liquid" || appCfg.shellTheme === "golden") && !flat && !sq && !lite
+    // Appearance remains active when effects are suspended.
+    readonly property bool macMode: appCfg.shellTheme === "liquid" || appCfg.shellTheme === "golden"
+    readonly property bool liquid: macMode && !flat && !sq && !lite
+    readonly property string colorMode: ConfigBackend.colorMode
+    readonly property var macPalette: Material.macPalette(colorMode, Qt.styleHints.colorScheme === Qt.ColorScheme.Light, liveGlass)
+    readonly property bool macLight: macMode && macPalette.light
+    readonly property color macSurface: macPalette.surface
+    readonly property color macInk: macPalette.ink
+    readonly property color macDim: macPalette.dim
+    readonly property color macFaint: macPalette.faint
+    readonly property color macCard: macPalette.card
+    readonly property color macHover: macPalette.hover
+    readonly property color macLine: macPalette.line
+    readonly property color macAccent: macPalette.accent
+    function toggleMacMode() {
+        return macMode && ConfigBackend.save("color_mode", "", JSON.stringify(macLight ? "dark" : "light"))
+    }
     // Older profiles store "liquid". It now selects the same visual mode without a migration write.
     readonly property bool golden: liquid
     readonly property bool liveGlass: golden && !reduceGlass && appCfg.liveGlass === true
@@ -77,7 +93,7 @@ QtObject {
     readonly property string frame: (minCfg.frame === "single" || minCfg.frame === "thin") ? minCfg.frame : "double"
     readonly property real frameOut: sq && frame === "double" ? 1 : 0
     readonly property real frameIn: sq ? (frame === "thin" ? 1 : 2) : 0
-    readonly property color frameColor: frame === "thin" ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(accentHi.r, accentHi.g, accentHi.b, 0.85)
+    readonly property color frameColor: macMode ? macLine : frame === "thin" ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(accentHi.r, accentHi.g, accentHi.b, 0.85)
 
     property string theme: "google"
     readonly property bool adapt: desktop.widgetAdapt !== false

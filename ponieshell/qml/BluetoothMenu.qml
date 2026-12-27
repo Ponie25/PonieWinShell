@@ -8,7 +8,7 @@ Window {
     signal finished()
     id: wm
     // Minimal mode: the bar's own tinted surface, so the menu matches the bar (V5.02: it was near black)
-    NPal { id: sqPal; backgroundTone: menuGlass.backgroundTone; theme: "shell"; alpha: 0.94 }
+    NPal { id: sqPal; theme: "shell"; alpha: 0.94 }
     property bool open: false
     property real t: 0
     // t runs evenly; the menu eases on its own: it grows out of the bar (quick start, soft landing) and
@@ -25,12 +25,12 @@ Window {
     }
 
     // ---------- look ----------
-    readonly property color fg: Look.golden ? sqPal.fg : "#F6F5F4"
-    readonly property color dim: Look.golden ? sqPal.dim : Qt.rgba(0.965, 0.961, 0.957, 0.6)
-    readonly property color line: Look.golden ? sqPal.line : Qt.rgba(1, 1, 1, 0.09)
-    readonly property color hot: Look.golden ? sqPal.track : Qt.rgba(1, 1, 1, 0.07)
+    readonly property color fg: Look.macMode ? sqPal.fg : "#F6F5F4"
+    readonly property color dim: Look.macMode ? sqPal.dim : Qt.rgba(0.965, 0.961, 0.957, 0.6)
+    readonly property color line: Look.macMode ? sqPal.line : Qt.rgba(1, 1, 1, 0.09)
+    readonly property color hot: Look.macMode ? Look.macHover : Qt.rgba(1, 1, 1, 0.07)
     readonly property real alpha: Look.flat ? 1 : 0.62
-    readonly property color bg: Look.sq ? sqPal.minSurface : Qt.rgba(0.05, 0.05, 0.05, alpha)
+    readonly property color bg: Look.macMode ? sqPal.surface : Look.sq ? sqPal.minSurface : Qt.rgba(0.05, 0.05, 0.05, alpha)
     readonly property var bc: host.bc
     // V4.95: opened from the dock ("dock:SPACE" after the place): it opens above the dock, not by the bar
     property real dockSpace: -1
@@ -120,7 +120,7 @@ Window {
     readonly property real listH: shown * rowH + (nets.length === 0 && radio && scanning ? 52 : 0)
     Rectangle {
         id: card
-        ShellGlass { id: menuGlass; sampleInk: true; dark: !sqPal.light; materialRole: "menu" }
+        ShellGlass { id: menuGlass; dark: !sqPal.light; materialRole: "menu" }
         Frame { }      // V4.98 Minimal mode
         width: wm.cardW
         height: head.height + 14 + wm.listH + (wm.msg !== "" ? (wm.msg.length > 52 ? 48 : 34) : 0) + 14
@@ -158,12 +158,12 @@ Window {
                 id: sw
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                 width: 42; height: 24; radius: Look.sq ? 0 : (12)
-                color: wm.radio ? (Look.liquid ? Look.systemGreen : Look.accentHi) : Look.golden ? sqPal.track : Qt.rgba(1, 1, 1, 0.14)
+                color: wm.radio ? (Look.macMode ? Look.systemGreen : Look.accentHi) : Look.macMode ? sqPal.track : Qt.rgba(1, 1, 1, 0.14)
                 Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(160) } }
-                Rectangle { y: 3; x: wm.radio ? 21 : 3; width: 18; height: 18; radius: Look.sq ? 0 : (9); color: Look.liquid ? "white" : wm.radio ? "#0d0d0d" : "#F6F5F4"
+                Rectangle { y: 3; x: wm.radio ? 21 : 3; width: 18; height: 18; radius: Look.sq ? 0 : (9); color: Look.macMode ? sqPal.inkPrimary : wm.radio ? "#0d0d0d" : "#F6F5F4"
                     MIcon { anchors.centerIn: parent; visible: Look.switchIcons; size: 12
                         name: wm.radio ? "check" : "close"; glyph: wm.radio ? "" : ""
-                        color: Look.liquid ? "#0d0d0d" : wm.radio ? Look.accentHi : "#0d0d0d" }
+                        color: Look.macMode ? Look.macAccent : wm.radio ? Look.accentHi : "#0d0d0d" }
                     Behavior on x { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } } }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                     onClicked: { Sfx.play(wm.radio ? "switch-off" : "switch-on"); PowerBackend.setRadio("bluetooth", !wm.radio) } }
@@ -184,7 +184,7 @@ Window {
             y: head.height + 54
             width: 34; height: 34
             kind: Look.shape
-            color: Look.golden ? sqPal.dim : Qt.rgba(1, 1, 1, 0.75)
+            color: Look.macMode ? sqPal.dim : Qt.rgba(1, 1, 1, 0.75)
             RotationAnimation on rotation { from: 0; to: 360; duration: 2200; loops: Animation.Infinite; running: Look.motionEnabled && wm.open && wm.scanning }
             SequentialAnimation on scale { running: Look.motionEnabled && wm.open && wm.scanning; loops: Animation.Infinite
                 NumberAnimation { to: 0.8; duration: 700; easing.type: Easing.InOutSine } NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine } }
@@ -228,17 +228,17 @@ Window {
                         }
                         Rectangle {
                             x: 0; y: 2; width: parent.width; height: parent.height - 4; radius: Look.sq ? 0 : (14)
-                            color: modelData.active ? (Look.golden ? sqPal.container : Qt.rgba(1, 1, 1, 0.1)) : (rm.containsMouse ? wm.hot : "transparent")
+                            color: modelData.active ? (Look.macMode ? sqPal.container : Qt.rgba(1, 1, 1, 0.1)) : (rm.containsMouse ? wm.hot : "transparent")
                             Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(120) } }
                         }
                         MouseArea { id: rm; x: 0; y: 0; width: parent.width; height: wm.rowH; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: wm.pick(modelData) }
-                        MIcon { x: 14; y: (wm.rowH - height) / 2; size: 22; color: modelData.active ? Look.accentHi : wm.fg
+                        MIcon { x: 14; y: (wm.rowH - height) / 2; size: 22; color: modelData.active ? (Look.macMode ? Look.macAccent : Look.accentHi) : wm.fg
                             name: wm.iconOf(modelData)[0]; glyph: String.fromCodePoint(wm.iconOf(modelData)[1]) }
                         Column {
                             x: 50; y: (wm.rowH - height) / 2; spacing: 2
                             width: parent.width - 50 - 60
                             Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: modelData.name; color: wm.fg; font.family: Fonts.main; font.pixelSize: 14; font.weight: modelData.active ? Font.DemiBold : Font.Normal }
-                            Text { visible: text !== ""; width: parent.width; elide: Text.ElideRight; color: modelData.active ? Look.accentHi : wm.dim; font.family: Fonts.main; font.pixelSize: 11
+                            Text { visible: text !== ""; width: parent.width; elide: Text.ElideRight; color: modelData.active ? (Look.macMode ? Look.macAccent : Look.accentHi) : wm.dim; font.family: Fonts.main; font.pixelSize: 11
                                 text: modelData.active ? Tr.t("Connected") : (modelData.paired ? Tr.t("Paired") : Tr.t("Tap to pair")) }
                         }
                     }
@@ -251,7 +251,7 @@ Window {
             visible: wm.msg !== ""
             x: 18; y: parent.height - 14 - height; width: parent.width - 36
             wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
-            textFormat: Text.PlainText; text: wm.msg; color: "#ff8a8a"; font.family: Fonts.main; font.pixelSize: 12
+            textFormat: Text.PlainText; text: wm.msg; color: Look.macMode && Look.macLight ? "#ff3b30" : "#ff8a8a"; font.family: Fonts.main; font.pixelSize: 12
         }
     }
 }

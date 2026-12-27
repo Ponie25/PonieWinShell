@@ -118,7 +118,7 @@ Item {
         Rectangle {
             visible: Look.golden && m3.bodyH > 0
             x: 12; y: 86; width: parent.width - 24; height: 1
-            color: Qt.rgba(1, 1, 1, 0.12)
+            color: m3.pal.line
         }
         // ---------- the search bar ----------
         Rectangle {
@@ -143,7 +143,7 @@ Item {
                 onTextChanged: { if (text !== ln.query) { ln.query = text; if (activeFocus) Sfx.play("type") } }
                 Keys.onPressed: function(e) { ln.keyNav(e, input) }
                 Text { visible: input.text.length === 0; anchors.verticalCenter: parent.verticalCenter
-                    text: Look.golden ? Tr.t("Search") : Tr.t("Search apps, files, sums and the web  ·  : for emoji"); font: input.font; color: Look.golden ? Qt.rgba(1, 1, 1, 0.60) : m3.pal.dim }
+                    text: Look.golden ? Tr.t("Search") : Tr.t("Search apps, files, sums and the web  ·  : for emoji"); font: input.font; color: m3.pal.dim }
             }
             Row {
                 id: tools
@@ -235,7 +235,7 @@ Item {
                             height: 34; width: chT.implicitWidth + (on ? 50 : 30)
                             radius: Look.sq ? 0 : (on ? 12 : 17)
                             color: on ? m3.pal.container : (chm.containsMouse ? m3.pal.card : "transparent")
-                            border.width: on ? 0 : 1; border.color: Qt.rgba(1, 1, 1, 0.14)
+                            border.width: on ? 0 : 1; border.color: Look.macMode ? Look.macLine : Qt.rgba(1, 1, 1, 0.14)
                             Behavior on radius { NumberAnimation { duration: m3.itemDuration(300); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.6 } }
                             Behavior on width { NumberAnimation { duration: m3.itemDuration(220); easing.type: Easing.OutCubic } }
                             Behavior on color { ColorAnimation { duration: m3.itemDuration(160) } }
@@ -344,13 +344,13 @@ Item {
                     width: row.sel ? parent.width : parent.width * 0.6
                     x: (parent.width - width) / 2
                     radius: Look.golden ? 25 : Look.sq ? 0 : (height / 2 > 28 ? 28 : height / 2)
-                    color: Look.golden ? Qt.rgba(1, 1, 1, 0.10) : m3.pal.container
+                    color: Look.macMode ? Look.macHover : m3.pal.container
                     opacity: row.sel ? 1 : 0
                     Behavior on width { NumberAnimation { duration: m3.itemDuration(260); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.2 } }
                     Behavior on opacity { NumberAnimation { duration: m3.itemDuration(140) } }
                 }
                 Rectangle { y: row.head + (Look.golden ? 1 : 2); height: parent.height - row.head - (Look.golden ? 2 : 4); width: parent.width; radius: Look.golden ? 25 : Look.sq ? 0 : (28)
-                    color: rowM.containsMouse && !row.sel ? (Look.golden ? Qt.rgba(1, 1, 1, 0.10) : m3.pal.card) : "transparent" }
+                    color: rowM.containsMouse && !row.sel ? (Look.macMode ? Look.macHover : m3.pal.card) : "transparent" }
                 opacity: 0
                 property real slide: 16
                 transform: Translate { y: row.slide }
@@ -400,10 +400,10 @@ Item {
                     y: row.head + (parent.height - row.head - height) / 2
                     spacing: 1
                     Text { width: parent.width; elide: Text.ElideRight; text: row.modelData.name
-                        color: !Look.golden && row.sel ? m3.pal.inkContainer : m3.pal.fg
+                        color: !Look.macMode && row.sel ? m3.pal.inkContainer : m3.pal.fg
                         font.family: Fonts.main; font.pixelSize: row.sum ? 24 : Look.golden ? Math.round(16.3) : 15; font.weight: Look.golden ? 520 : row.sum ? Font.DemiBold : (row.sel ? Font.DemiBold : Font.Medium) }
                     Text { visible: text !== ""; width: parent.width; elide: Text.ElideMiddle; text: row.modelData.sub || ""
-                        color: !Look.golden && row.sel ? Qt.rgba(m3.pal.inkContainer.r, m3.pal.inkContainer.g, m3.pal.inkContainer.b, 0.75) : m3.pal.dim
+                        color: !Look.macMode && row.sel ? Qt.rgba(m3.pal.inkContainer.r, m3.pal.inkContainer.g, m3.pal.inkContainer.b, 0.75) : m3.pal.dim
                         font.family: Fonts.main; font.pixelSize: Look.golden ? Math.round(14.4) : 12; font.weight: Look.golden ? 440 : Font.Normal }
                 }
                 // the chosen one's buttons (or a star for a favorite)

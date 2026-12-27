@@ -37,19 +37,19 @@ Item {
 
     readonly property bool golden: Look.golden
     readonly property real glassFill: Look.glassOpacity
-    readonly property bool lightBg: pal ? pal.light : false
-    readonly property color acc: Look.accent
+    readonly property bool lightBg: Look.macMode ? Look.macLight : pal ? pal.light : false
+    readonly property color acc: Look.macMode && !Vibe.active ? Look.macAccent : Look.accent
     readonly property real hue: acc.hslHue < 0 ? 0 : acc.hslHue
     readonly property real sat: acc.hslSaturation < 0.08 ? acc.hslSaturation : Math.max(0.5, Math.min(0.95, acc.hslSaturation))
-    readonly property real tone: golden ? (lightBg ? 0.36 : 0.78) : (lightBg ? 0.38 : 0.72)
+    readonly property real tone: Look.macMode ? acc.hslLightness : (lightBg ? 0.38 : 0.72)
     // the color of bar i (0..count-1)
     function colorAt(i) {
         const t = count > 1 ? i / (count - 1) : 0
         switch (colorMode) {
         case "gradient": return Qt.hsla((hue + 0.22 * t) % 1, Math.max(sat, 0.55), tone, 1)
         case "rainbow": return Qt.hsla(t * 0.85, 0.75, lightBg ? 0.42 : 0.68, 1)
-        case "mono": return golden && pal ? monoInk : lightBg ? Qt.rgba(0.08, 0.08, 0.1, 1) : Qt.rgba(1, 1, 1, 1)
-        default: return Qt.hsla(hue, sat, tone, 1)
+        case "mono": return Look.macMode ? monoInk : lightBg ? Qt.rgba(0.08, 0.08, 0.1, 1) : Qt.rgba(1, 1, 1, 1)
+        default: return Look.macMode ? acc : Qt.hsla(hue, sat, tone, 1)
         }
     }
     // the colour of every bar, worked out once (when the theme, the colours or the number of bars change), not
@@ -80,8 +80,8 @@ Item {
         cv.requestPaint()
     }
     onGoldenChanged: vz.refreshLater()
-    readonly property color monoInk: golden && colorMode === "mono" && pal ? pal.fg : "transparent"
-    onMonoInkChanged: if (golden) vz.refreshLater()
+    readonly property color monoInk: Look.macMode && colorMode === "mono" ? Look.macInk : "transparent"
+    onMonoInkChanged: vz.refreshLater()
     onGlassFillChanged: if (golden) cv.requestPaint()
     onFlipChanged: cv.requestPaint()
     onWidthChanged: cv.requestPaint()

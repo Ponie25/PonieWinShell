@@ -303,7 +303,7 @@ Window {
                         anchors.centerIn: parent
                         width: ed.ci === index ? 28 : 22; height: width; radius: width / 2
                         color: modelData
-                        border.width: ed.ci === index ? 3 : 1; border.color: ed.ci === index ? pal.fg : Qt.rgba(1, 1, 1, 0.25)
+                        border.width: ed.ci === index ? 3 : 1; border.color: ed.ci === index ? pal.fg : Look.macMode ? pal.line : Qt.rgba(1, 1, 1, 0.25)
                         Behavior on width { NumberAnimation { duration: Look.motionDuration(200); easing.type: Easing.OutBack } }
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ed.ci = index }

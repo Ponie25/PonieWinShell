@@ -348,7 +348,7 @@ Window {
 
     Rectangle {
         anchors.fill: parent
-        color: "#101114"
+        color: Look.macMode ? Look.macSurface : "#101114"
         visible: view.wallpaperReady || !view.dataSet.wallpaper || backdrop.status === Image.Error
     }
     Image {
@@ -369,7 +369,7 @@ Window {
         blur: 1
         blurMax: 48
         saturation: 0.15
-        brightness: -0.12
+        brightness: Look.macMode && Look.macLight ? 0 : -0.12
     }
     Item {
         id: input
@@ -555,8 +555,8 @@ Window {
         }
         Rectangle {
             anchors.fill: parent; radius: Look.sq ? 0 : 11
-            color: view.hoverTile?.closeHovered ? "#e06c75" : Qt.rgba(0, 0, 0, 0.6)
-            MIcon { anchors.centerIn: parent; size: 13; name: "close"; glyph: String.fromCodePoint(0xF0156); color: "white" }
+            color: view.hoverTile?.closeHovered ? "#e06c75" : Look.macMode ? pal.surface : Qt.rgba(0, 0, 0, 0.6)
+            MIcon { anchors.centerIn: parent; size: 13; name: "close"; glyph: String.fromCodePoint(0xF0156); color: Look.macMode && !view.hoverTile?.closeHovered ? pal.fg : "white" }
         }
     }
     Window {

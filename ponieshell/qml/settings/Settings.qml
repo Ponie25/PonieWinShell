@@ -19,7 +19,10 @@ Window {
     ProfileSection { id: hypr; name: "hypr" }
     readonly property var ha: hypr.data.anim
     ProfileSection { id: mode; name: "color_mode" }
-    readonly property string colorMode: mode.data
+    readonly property string colorMode: M3.golden ? ShellConfig.colorMode : mode.data
+    function setColorMode(value) {
+        if (M3.golden && mode.set("", value)) status = I18n.t("Applied")
+    }
     readonly property bool flat: (ShellConfig.effectsConfig.lite && !ShellConfig.effectsConfig.keep_blur) || M3.minSolid
     readonly property bool noBlur: true
     readonly property bool liveReady: sheet.liveActive
@@ -413,9 +416,7 @@ Window {
             // DWM still composites the live desktop underneath this layer.
             layer.enabled: M3.mac && !sheet.liveActive && sheet.painted && Prefs.animate && (win.stars || Prefs.accentShape !== "circle")
             layer.smooth: true
-            sampleInk: true
             dark: !M3.lightGlass
-            Binding { target: M3; property: "backgroundTone"; value: sheet.backgroundTone }
             liveGlass: M3.liveGlass
             liveSolid: M3.liveSolid
             nativeBlur: true

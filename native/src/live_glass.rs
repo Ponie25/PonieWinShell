@@ -403,7 +403,14 @@ fn panels(tiles: &[LiveTile]) -> Vec<Pane> {
             rect: rect(t.x, t.y, t.w, t.h),
             radius: t.radius,
         };
-        let look = make.look(t.dark != 0, t.solid, t.unit);
+        let mut look = make.look(t.dark != 0, t.solid, t.unit);
+        // RustyMacOS keeps these roles dark in both appearances. Golden Gate
+        // uses its light Menu transfer with the original rim, blur and shadow.
+        if t.dark == 0 && matches!(make, Tile | Field | Night) {
+            let light = Menu.look(false, t.solid, t.unit);
+            look.light = light.light;
+            look.own = light.own;
+        }
         if make == Dock {
             lenses.push(Pane {
                 shape,
@@ -1122,16 +1129,29 @@ mod tests {
             unit: 1.5,
             solid,
             role: 2,
-            dark: 0,
+            dark: 1,
         };
         let cards = panels(&[tile(0.0, 0.0), tile(135.0, 0.5), tile(270.0, 1.0)]);
         assert_eq!(cards.len(), 4);
         assert_eq!(cards[0].shape.rect, rect(0.0, 30.0, 390.0, 60.0));
         assert!(cards[0].part == Part::Shade(Make::Tile.shade(1.5)));
         for (p, solid) in cards[1..].iter().zip([0.0, 0.5, 1.0]) {
-            assert!(p.part == Part::Card(Make::Tile.look(false, solid, 1.5)));
+            assert!(p.part == Part::Card(Make::Tile.look(true, solid, 1.5)));
         }
         assert!(panels(&[]).is_empty());
+    }
+    #[test]
+    fn light_tiles_and_search_retain_their_rims_but_follow_the_menu_tone() {
+        for (role, make) in [(2, Make::Tile), (7, Make::Field), (8, Make::Night)] {
+            for solid in [0.0, 0.5, 1.0] {
+                let panes = panels(&[LiveTile {
+                    x: 0.0, y: 0.0, w: 144.0, h: 64.0, radius: 32.0, unit: 1.5, solid, role, dark: 0,
+                }]);
+                let menu = Make::Menu.look(false, solid, 1.5);
+                let expected = Look { light: menu.light, own: menu.own, ..make.look(false, solid, 1.5) };
+                assert!(panes[1].part == Part::Card(expected));
+            }
+        }
     }
     #[test]
     fn flat_bar_has_no_group_shadow_or_infinite_exponent() {

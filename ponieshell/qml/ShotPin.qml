@@ -53,7 +53,7 @@ Item {
                 radius: Look.sq ? 0 : 14
                 color: "transparent"
                 border.width: hov.hovered ? 2 : 1
-                border.color: hov.hovered ? Look.accentHi : Qt.rgba(1, 1, 1, 0.18)
+                border.color: Look.macMode ? (hov.hovered ? Look.macAccent : Look.macLine) : hov.hovered ? Look.accentHi : Qt.rgba(1, 1, 1, 0.18)
                 scale: 0.85 + 0.15 * pw.born
                 opacity: pw.born * pw.alpha
                 clip: true
@@ -84,8 +84,9 @@ Item {
                         model: [{ i: "content_copy", k: "copy" }, { i: "opacity", k: "alpha" }, { i: "close", k: "close" }]
                         delegate: Rectangle {
                             width: 32; height: 32; radius: Look.sq ? 0 : 16
-                            color: bm.containsMouse ? Qt.rgba(0, 0, 0, 0.8) : Qt.rgba(0, 0, 0, 0.55)
-                            MIcon { anchors.centerIn: parent; size: 16; name: modelData.i; glyph: ""; color: "white" }
+                            color: Look.macMode ? Qt.alpha(Look.macSurface, bm.containsMouse ? 0.8 : 0.55)
+                                 : bm.containsMouse ? Qt.rgba(0, 0, 0, 0.8) : Qt.rgba(0, 0, 0, 0.55)
+                            MIcon { anchors.centerIn: parent; size: 16; name: modelData.i; glyph: ""; color: Look.macMode ? Look.macInk : "white" }
                             MouseArea {
                                 id: bm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onClicked: {

@@ -109,7 +109,7 @@ Window {
                 width: 20; height: 20
                 MIcon { anchors.centerIn: parent; size: 18; name: tl.icon; glyph: tl.glyph; color: tl.on ? pal.inkPrimary : pal.fg
                     // a small turn and pop when it flips
-                    rotation: tl.on ? 0 : -8; scale: tl.on ? 1.08 : 1
+                    rotation: Look.macMode || tl.on ? 0 : -8; scale: tl.on ? 1.08 : 1
                     Behavior on rotation { NumberAnimation { duration: dm.shape; easing.type: Easing.OutBack } }
                     Behavior on scale { NumberAnimation { duration: dm.shape; easing.type: Easing.OutBack; easing.overshoot: 2 } }
                     Behavior on color { ColorAnimation { duration: dm.quick } } }
@@ -130,17 +130,17 @@ Window {
         property string label: ""
         signal clicked()
         height: 72
-        Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (18); color: scm.containsMouse ? pal.card : "transparent"
+        Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (18); color: scm.containsMouse ? (Look.macMode ? Look.macHover : pal.card) : "transparent"
             Behavior on color { ColorAnimation { duration: dm.quick } } }
         Blob {
             visible: sc.app === ""
             anchors.horizontalCenter: parent.horizontalCenter; y: 8
-            width: 38; height: 38; kind: "cookie"
-            color: scm.containsMouse ? pal.primary : pal.container
-            rotation: scm.containsMouse ? 30 : 0
+            width: 38; height: 38; kind: Look.macMode ? "circle" : "cookie"
+            color: Look.macMode ? pal.card : scm.containsMouse ? pal.primary : pal.container
+            rotation: !Look.macMode && scm.containsMouse ? 30 : 0
             Behavior on rotation { NumberAnimation { duration: Look.golden ? Look.motionDuration(520) : 520; easing.type: Easing.OutBack } }
             MIcon { anchors.centerIn: parent; rotation: -parent.rotation; size: 18; name: sc.icon; glyph: sc.glyph
-                color: scm.containsMouse ? pal.inkPrimary : pal.inkContainer }
+                color: Look.macMode ? Look.macInk : scm.containsMouse ? pal.inkPrimary : pal.inkContainer }
         }
         Text { anchors.horizontalCenter: parent.horizontalCenter; y: 52; width: parent.width - 4; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
             text: sc.label; color: pal.fg; font.family: Fonts.main; font.pixelSize: 11 }
@@ -157,7 +157,7 @@ Window {
             on: Look.shadows && Look.shadowPanels; size: Look.shadowSize; strength: Look.shadowStrength }
         Rectangle {
             id: card
-            ShellGlass { id: surfaceGlass; sampleInk: Look.golden; dark: !Look.golden || !pal.light; materialRole: "menu" }
+            ShellGlass { id: surfaceGlass; dark: Look.macMode ? !Look.macLight : !Look.golden || !pal.light; materialRole: "menu" }
             Frame { }      // V4.98 Minimal mode
             readonly property real w: 316
             readonly property real fullH: col.implicitHeight + 24
@@ -198,13 +198,13 @@ Window {
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                         width: allRow.implicitWidth + 20; height: 28
                         radius: Look.sq ? 0 : (allM.pressed ? 10 : 16)
-                        color: allM.containsMouse ? pal.primary : pal.container
+                        color: Look.macMode ? (allM.containsMouse ? pal.cardHi : pal.card) : allM.containsMouse ? pal.primary : pal.container
                         Behavior on color { ColorAnimation { duration: dm.quick } }
                         Behavior on radius { NumberAnimation { duration: dm.shape; easing.type: Easing.OutBack } }
                         Row { id: allRow; anchors.centerIn: parent; spacing: 4
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: Tr.t("All"); color: allM.containsMouse ? pal.inkPrimary : pal.inkContainer
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: Tr.t("All"); color: Look.macMode ? Look.macInk : allM.containsMouse ? pal.inkPrimary : pal.inkContainer
                                 font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.DemiBold }
-                            MIcon { anchors.verticalCenter: parent.verticalCenter; size: 16; name: "arrow_forward"; glyph: ""; color: allM.containsMouse ? pal.inkPrimary : pal.inkContainer } }
+                            MIcon { anchors.verticalCenter: parent.verticalCenter; size: 16; name: "arrow_forward"; glyph: ""; color: Look.macMode ? Look.macInk : allM.containsMouse ? pal.inkPrimary : pal.inkContainer } }
                         MouseArea { id: allM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: { Sfx.play("click"); dm.run("wallpaper") } }
                     }

@@ -57,7 +57,6 @@ Window {
     NPal {
         id: lpal
         theme: "shell"
-        backgroundTone: -1  // RustyMacOS Spotlight uses Theme::night on both desktops.
         alpha: Look.golden ? (ln.rs.transparency === false ? 1 : ln.alpha * Look.glassOpacity) : Math.max(0.6, ln.alpha)
     }
     // the menus' colors (col() turns them into colors with their own see-through)
@@ -391,7 +390,7 @@ Window {
             radius: Look.sq ? 0 : 22
             ShellGlass {
                 id: popupGlass
-                dark: !Look.golden || !lpal.light
+                dark: !Look.macMode || !lpal.light
                 on: Look.liquid && ln.rs.transparency !== false
                 opacity: Look.golden ? ln.menuAlpha : Look.glassOpacity
             }
@@ -431,7 +430,7 @@ Window {
             radius: Look.sq ? 0 : 28
             ShellGlass {
                 id: popupGlass
-                dark: !Look.golden || !lpal.light
+                dark: !Look.macMode || !lpal.light
                 on: Look.liquid && ln.rs.transparency !== false
                 opacity: Look.golden ? ln.menuAlpha : Look.glassOpacity
             }
@@ -470,7 +469,7 @@ Window {
         width: parent ? parent.width : 200
         height: visible ? 40 : 0
         radius: Look.sq ? 0 : (14)
-        color: lim.containsMouse ? ln.col(ln.th.alt) : "transparent"
+        color: lim.containsMouse ? (Look.macMode ? Look.macHover : ln.col(ln.th.alt)) : "transparent"
         MIcon { x: 12; anchors.verticalCenter: parent.verticalCenter; name: li.sym; glyph: li.glyph; size: 17; color: ln.col(ln.th.dim) }
         DText { x: 42; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 50; elide: Text.ElideRight
             text: li.text; font.family: ln.ff; font.pixelSize: 13; color: ln.col(ln.th.fg) }

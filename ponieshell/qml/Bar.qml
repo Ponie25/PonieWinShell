@@ -72,12 +72,6 @@ Window {
     NPal {
         id: gp
         theme: "shell"
-        // A floating bar has no shared background under the centre probe.
-        // The clock itself can cover that pixel during a live theme switch.
-        backgroundTone: Look.golden && (barLens.backgroundTone < 0 || (!bar.oneSurface && Look.lumGrid.length > 0))
-            ? Look.lumAt(0, bar.atBottom ? bar.screenH - bar.barH - bar.gap : bar.gap,
-                         bar.screenW, bar.barH, bar.screenW, bar.screenH)
-            : barLens.backgroundTone
         alpha: Look.golden ? bar.lensOpacity : Math.min(1, bar.alpha + 0.04)
     }
     readonly property var gpal: Look.golden && vertical && verticalWindow ? verticalWindow.gpal : gp
@@ -135,14 +129,14 @@ Window {
         return "blackhole"
     }
 
-    readonly property color fg: Look.golden ? (gpal.light ? Qt.rgba(0, 0, 0, 0.88) : "white") : goo ? gpal.fg : "#F6F5F4"
-    readonly property color dim: Look.liquid ? fg : goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
+    readonly property color fg: Look.macMode ? Look.macInk : goo ? gpal.fg : "#F6F5F4"
+    readonly property color dim: Look.macMode ? Look.macDim : goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
     readonly property color line: goo || Look.golden ? "transparent" : Qt.rgba(1, 1, 1, 0.09)
     readonly property real alpha: Look.flat ? 1 : (bc.opacity !== undefined ? Number(bc.opacity) : 0.72)
     // Bar transparency scales only the lens. Foreground, geometry and popups stay independent.
     readonly property real lensOpacity: Look.golden && !Look.reduceGlass ? Look.glassOpacity * alpha : Look.glassOpacity
     readonly property bool oneSurface: Look.golden && (sty === "flat" || sty === "island" || framed || card)
-    readonly property color bg: Look.sq ? gp.minSurface : (goo ? gp.surface : Qt.rgba(0.05, 0.05, 0.05, alpha))
+    readonly property color bg: Look.macMode ? gp.surface : Look.sq ? gp.minSurface : (goo ? gp.surface : Qt.rgba(0.05, 0.05, 0.05, alpha))
     readonly property real gap: hug ? 3 : (floating ? 8 : 0)
     readonly property real windowGap: (bc.window_gap !== undefined && bc.window_gap !== null && Number.isFinite(Number(bc.window_gap)))
         ? Math.max(0, Math.min(24, Number(bc.window_gap))) : gap
@@ -731,7 +725,7 @@ Window {
         Item { property bool shown: true; width: vz.implicitWidth + 8; height: bar.barH
             BarViz { id: vz; anchors.centerIn: parent; active: bar.on; style: Vibe.barStyle; size: Vibe.barSize
                 thick: Math.round(bar.barH * (style === "liquid" ? 0.64 : 0.5))
-                color: Look.golden || bar.goo || style !== "bars" ? gp.primary : bar.fg
+                color: Look.macMode && Vibe.active ? Vibe.tint : Look.golden || bar.goo || style !== "bars" ? gp.primary : bar.fg
                 ink: gp.fg
             }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (Player.has) Player.toggle() }
@@ -1257,7 +1251,7 @@ Window {
         // island / flat / frame / floating single background
         Rectangle {
             id: bodyBg
-            ShellGlass { id: barLens; materialRole: liveGlass ? "dock" : "regular"; opacity: bar.lensOpacity; sampleInk: true; dark: !gp.light }
+            ShellGlass { id: barLens; materialRole: liveGlass ? "dock" : "regular"; opacity: bar.lensOpacity; dark: !gp.light }
             Frame { }
             anchors.fill: parent
             visible: (bar.sty === "island" || bar.sty === "flat" || bar.framed || bar.card) && bar.barK > 0.01
@@ -1314,7 +1308,7 @@ Window {
             }
         }
 
-        readonly property color notchFill: Look.golden ? bar.gpal.surface : Look.sq ? gp.minSurface : Qt.rgba(0.02, 0.02, 0.025, Look.flat ? 1 : bar.alpha)
+        readonly property color notchFill: Look.macMode ? bar.gpal.surface : Look.sq ? gp.minSurface : Qt.rgba(0.02, 0.02, 0.025, Look.flat ? 1 : bar.alpha)
 
         // Notch background (lazy-loaded: 0 MB Canvas RAM when not in notch style)
         Loader {
@@ -1335,9 +1329,9 @@ Window {
 
         // Edge (hug) shapes (lazy-loaded: 0 MB Canvas RAM when not in edge style)
         readonly property real hpad: 7
-        readonly property color hbase: Look.sq ? bar.gpal.minSurface : Qt.darker(bar.gpal.surface, 1.35)
+        readonly property color hbase: Look.macMode ? Look.macSurface : Look.sq ? bar.gpal.minSurface : Qt.darker(bar.gpal.surface, 1.35)
         readonly property color hfill: Qt.rgba(hbase.r, hbase.g, hbase.b, Look.golden ? bar.lensOpacity : Look.flat ? 1 : Math.min(1, bar.alpha + 0.1))
-        readonly property color hcard: Qt.lighter(gp.card, 1.12)
+        readonly property color hcard: Look.macMode ? Qt.tint(Look.macSurface, Look.macCard) : Qt.lighter(gp.card, 1.12)
         readonly property color hpill: Qt.rgba(hcard.r, hcard.g, hcard.b, Look.flat ? 1 : Math.min(1, bar.alpha + (bar.hugFrame ? 0.16 : 0.1)))
         function spanOf(z) {
             let a = z.x, b = z.x + z.width

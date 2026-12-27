@@ -13,17 +13,17 @@ Rectangle {
     readonly property bool radio: modelTile.control.more === true
     readonly property bool sound: key === "volume"
     // RustyMacOS 1b5ebe5: pops.rs draw_control and ui.rs control/badge.
-    // An explicit light palette keeps its own foreground.
+    // Follow the same mode as the shell, even over a contrasting wallpaper.
     readonly property bool mac: Look.golden
-    readonly property color ink: mac && !pal.light ? "white" : pal.fg
-    readonly property color hover: mac ? Qt.alpha(ink, 0.08) : pal.track
-    readonly property color disc: modelTile.on ? "white" : Qt.alpha(ink, 0.24)
+    readonly property color ink: pal.fg
+    readonly property color hover: mac ? Look.macHover : pal.track
+    readonly property color disc: modelTile.on ? pal.primary : Look.macCard
     readonly property string title: key === "dnd" ? Tr.t("Focus") : key === "profile" ? Tr.t("Power")
         : sound ? Tr.t("Sound") : Look.golden && key === "output" ? Tr.t("Output") : modelTile.label
     readonly property string hint: info.label && info.label !== modelTile.label ? info.label : info.sub || ""
     readonly property string icon: key === "dnd" ? "nightlight" : info.icon || modelTile.control.icon
     readonly property string fallback: key === "dnd" ? "\uf186" : info.glyph || modelTile.control.glyph
-    readonly property color activeInk: mac ? "#007aff" : key === "record" ? "#ff3b30" : Look.systemBlue
+    readonly property color activeInk: mac ? pal.inkPrimary : key === "record" ? "#ff3b30" : Look.systemBlue
     color: face.painted ? "transparent" : pal.glassSource ? pal.surface : pal.track
     TapHandler {
         acceptedButtons: Qt.RightButton
@@ -99,7 +99,7 @@ Rectangle {
                 iconSize: 12
                 text: Tr.t("More…")
                 highlight: lens.pal.track
-                ink: lens.modelTile.on ? lens.activeInk : lens.pal.fg
+                ink: lens.modelTile.on ? lens.pal.primary : lens.pal.fg
                 onClicked: lens.modelTile.details()
             }
             Column {
@@ -118,6 +118,7 @@ Rectangle {
                     width: parent.width
                     height: lens.mac ? 16.5 : implicitHeight
                     horizontalAlignment: lens.narrow ? Text.AlignHCenter : Text.AlignLeft
+                    color: lens.mac ? lens.pal.dim : lens.ink
                     text: lens.key === "dnd" || (Look.golden && lens.key === "output") ? "" : lens.hint
                     font.pixelSize: 11; font.weight: lens.mac ? Font.Medium : Font.Normal
                     fontSizeMode: lens.mac ? Text.HorizontalFit : Text.FixedSize
@@ -187,7 +188,7 @@ Rectangle {
                 anchors.fill: parent
                 visible: lens.mac && level.visualFocus
                 radius: lens.radius; color: "transparent"
-                border.width: 1; border.color: Look.systemBlue
+                border.width: 1; border.color: lens.pal.primary
             }
             GlassButton {
                 id: high
@@ -207,7 +208,7 @@ Rectangle {
                 x: parent.width - 40; y: gauge.mid - 13
                 width: 26; height: 26
                 selected: true
-                highlight: Qt.alpha(lens.ink, 0.24)
+                highlight: Look.macCard
                 symbol: "speaker"; fallback: String.fromCodePoint(0xF04C3)
                 iconSize: 16; ink: lens.ink
                 text: Tr.t("Audio output")
@@ -257,6 +258,7 @@ Rectangle {
                 x: cover.x; y: player.titleY + 16.5
                 width: parent.width - 28; height: 16
                 font.pixelSize: 11; font.weight: Font.Medium
+                color: lens.pal.dim
                 text: player.artist
             }
             Row {

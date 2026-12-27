@@ -3,6 +3,13 @@ import LiquidGlass
 
 PanelGlass {
     id: glass
+    // Keep local Shadow bindings intact when switching the theme back.
+    Binding {
+        target: glass
+        property: "dark"
+        when: Look.macMode
+        value: !Look.macLight
+    }
     liveGlass: Look.liveGlass
     liveSolid: Look.liveSolid
     nativeBlur: Window.window?.systemGlass ?? true

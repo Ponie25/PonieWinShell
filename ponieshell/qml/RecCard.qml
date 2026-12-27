@@ -74,7 +74,7 @@ Window {
             anchors.centerIn: parent; spacing: 6
             MIcon { anchors.verticalCenter: parent.verticalCenter; size: 20; name: ac.icon; glyph: ""; color: ac.danger ? "#ffdad6" : (ac.main ? pal.inkPrimary : pal.fg) }
             Text { id: lt; visible: ac.label !== ""; anchors.verticalCenter: parent.verticalCenter; text: ac.label
-                color: ac.main ? pal.inkPrimary : pal.fg; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.DemiBold }
+                color: Look.macMode && ac.danger ? "#ffdad6" : ac.main ? pal.inkPrimary : pal.fg; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.DemiBold }
         }
         MouseArea { id: am; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("click"); ac.hit() } }
     }
@@ -125,8 +125,8 @@ Window {
                 Rectangle {
                     anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 10
                     visible: rc.info.sec > 0
-                    width: dur.implicitWidth + 16; height: 24; radius: Look.sq ? 0 : 12; color: Qt.rgba(0, 0, 0, 0.6)
-                    Text { id: dur; anchors.centerIn: parent; text: rc.clock(rc.info.sec).replace(/\.\d$/, ""); color: "white"
+                    width: dur.implicitWidth + 16; height: 24; radius: Look.sq ? 0 : 12; color: Look.macMode ? pal.surface : Qt.rgba(0, 0, 0, 0.6)
+                    Text { id: dur; anchors.centerIn: parent; text: rc.clock(rc.info.sec).replace(/\.\d$/, ""); color: Look.macMode ? pal.fg : "white"
                         font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.DemiBold }
                 }
                 Rectangle { anchors.bottom: parent.bottom; height: 3; color: pal.primary; width: parent.width * (hov.hovered ? 1 : life.v) }

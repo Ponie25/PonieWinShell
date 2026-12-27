@@ -46,9 +46,31 @@ function gateLook(role, dark, solid, unit) {
     }
     var far = Math.min(1, Math.abs(2 * solid - 1));
     function to(a, b) { return a + (b - a) * far; }
-    return { light: [to(top, light), to(bottom, light), to(own, lift), to(end, lift)],
+    // Match native/live_glass.rs for the roles RustyMacOS keeps dark.
+    var transfer = !dark && (tile || field || night)
+        ? gateLook("menu", false, solid, unit).light
+        : [to(top, light), to(bottom, light), to(own, lift), to(end, lift)];
+    return { light: transfer,
              lens: [unit, blur * unit * to(1, clear ? (dock || tile ? 0.1 : 0.5) : 1), shine, glow],
              edge: [black, side, to(1.25, clear ? 1 : 1.25)] };
+}
+
+// RustyMacOS ui.rs Theme::new. Both Qt engines resolve the same saved mode
+// and application-wide Windows color scheme, regardless of the local backdrop.
+function macPalette(mode, systemLight, live) {
+    var light = mode === "light" || (mode !== "dark" && systemLight);
+    var ink = light ? 0 : 1;
+    return {
+        light: light,
+        surface: light ? "#f6f6f8" : "#1e1e20",
+        ink: Qt.rgba(ink, ink, ink, 0.90),
+        dim: Qt.rgba(ink, ink, ink, live ? 0.72 : 0.58),
+        faint: Qt.rgba(ink, ink, ink, live ? 0.45 : 0.34),
+        accent: light ? "#007aff" : "#0a84ff",
+        card: Qt.rgba(1, 1, 1, light ? 0.50 : 0.10),
+        hover: Qt.rgba(ink, ink, ink, 0.10),
+        line: Qt.rgba(ink, ink, ink, 0.12)
+    };
 }
 
 // RustyMacOS crates/core/src/config.rs, Config::default().glass

@@ -16,12 +16,12 @@ Rectangle {
     }
     Component.onDestruction: if (holderItem) { const me = this; holderItem.cards = holderItem.cards.filter(c => c !== me) }
     // k may already include the editor's global opacity (shaped widgets).
-    readonly property real strengthK: Look.golden && Number.isFinite(pal?.k) ? Math.min(k, pal.k) : k
+    readonly property real strengthK: Look.macMode && Number.isFinite(pal?.k) ? Math.min(k, pal.k) : k
     readonly property real lensOpacity: strengthK * Look.glassOpacity
-    color: widgetGlass.painted ? "transparent" : Look.golden && pal && pal.theme !== "outline"
+    color: widgetGlass.painted ? "transparent" : Look.macMode && pal && pal.theme !== "outline"
         ? (strengthK > 0.02 ? pal.goldenFill : "transparent") : fallbackColor
     readonly property color fallbackColor: pal ? pal.cardColor : Qt.rgba(0.10, 0.10, 0.115, 0.46 * k)
-    border.width: Look.golden && pal?.theme === "outline" && strengthK > 0.02 ? pal.edgeWidth
+    border.width: Look.macMode && pal?.theme === "outline" && strengthK > 0.02 ? pal.edgeWidth
                   : Look.liquid ? 0 : pal ? pal.edgeWidth : 1
     border.color: pal ? pal.edge : Qt.rgba(1, 1, 1, 0.10 * k)
     ShellGlass {
@@ -38,7 +38,7 @@ Rectangle {
     Shadow {
         z: -1; anchors.fill: parent; radius: Look.sq ? 0 : parent.radius
         on: Look.shadows && Look.shadowWidgets && parent.strengthK > 0.02 && parent.fallbackColor.a > 0.05 &&
-            (!Look.golden || (parent.lensOpacity > 0 && !Look.reduceGlass))
+            (!Look.macMode || (Look.golden && parent.lensOpacity > 0 && !Look.reduceGlass))
         size: Look.shadowSize * 0.8
         strength: Look.shadowStrength * (Look.golden ? 0.16 * parent.lensOpacity : 0.8)
     }
