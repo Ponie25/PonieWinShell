@@ -19,7 +19,7 @@ Window {
     property real t: 0
     Behavior on t { NumberAnimation { duration: Look.motionDuration(sc.open ? 420 : 200); easing.type: sc.open ? (Look.liquid ? Easing.OutCubic : Easing.OutBack) : Easing.InCubic; easing.overshoot: 1.2 } }
     onOpenChanged: t = open ? 1 : 0
-    NPal { id: pal; theme: "shell"; alpha: 0.95 }
+    NPal { id: pal; backgroundTone: surfaceGlass.backgroundTone; theme: "shell"; alpha: 0.95 }
     function showShot(path) {
         file = path
         askDel = false
@@ -48,14 +48,14 @@ Window {
     Shadow { anchors.fill: card; radius: Look.sq ? 0 : (card.radius); opacity: card.opacity; on: Look.shadows }
     Rectangle {
         id: card
-        ShellGlass {}
+        ShellGlass { id: surfaceGlass; sampleInk: Look.golden; dark: !Look.golden || !pal.light }
         Frame { }
         x: 20; width: 360
         y: 20 + (1 - sc.t) * 40
         height: col.height + 28
         radius: Look.sq ? 0 : (28)
         color: pal.surface
-        border.width: 1; border.color: pal.line
+        border.width: Look.golden && surfaceGlass.painted ? 0 : 1; border.color: pal.line
         opacity: Math.min(1, sc.t * 1.4)
         scale: 0.92 + 0.08 * sc.t
         HoverHandler { id: hov }

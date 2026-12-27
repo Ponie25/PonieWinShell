@@ -19,7 +19,7 @@ Window {
 
     readonly property color fg: Look.golden ? sqPal.fg : "#F6F5F4"
     readonly property color dim: Look.golden ? sqPal.dim : Qt.rgba(0.965, 0.961, 0.957, 0.6)
-    readonly property color line: Qt.rgba(1, 1, 1, 0.09)
+    readonly property color line: Look.golden ? sqPal.line : Qt.rgba(1, 1, 1, 0.09)
     // your theme color: the filled part of the sliders, their knobs, the chosen output and microphone
     readonly property color acc: Look.accentHi
     readonly property color bg: Look.sq ? sqPal.minSurface : Qt.rgba(0.05, 0.05, 0.05, Look.flat ? 1 : 0.62)
@@ -38,10 +38,11 @@ Window {
     readonly property var source: AudioBackend.hasMic ? "mic" : null
     flags: Qt.Popup | Qt.NoDropShadowWindowHint | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color: "transparent"
-    width: card.width + (side ? 26 : 0)
-    height: card.height + (side ? 0 : 26)
-    x: host.screenX + (side ? (atRight ? host.screenW - sideSpace - card.width : sideSpace - 26) : Math.max(12, Math.min(host.screenW - width - 12, cx - width / 2)))
-    y: host.screenY + (side ? Math.max(12, Math.min(host.screenH - height - 12, (cy < 0 ? host.screenH / 2 : cy) - 30)) : atBottom ? host.screenH - barSpace - card.height : barSpace - 26)
+    readonly property int springPad: Look.popoverPad(card.width, card.height, 26)
+    width: 2 * springPad + card.width + (side ? 26 : 0)
+    height: 2 * springPad + card.height + (side ? 0 : 26)
+    x: host.screenX - springPad + (side ? (atRight ? host.screenW - sideSpace - card.width : sideSpace - 26) : Math.max(12, Math.min(host.screenW - width + 2 * springPad - 12, cx - width / 2 + springPad)))
+    y: host.screenY - springPad + (side ? Math.max(12, Math.min(host.screenH - height + 2 * springPad - 12, (cy < 0 ? host.screenH / 2 : cy) - 30)) : atBottom ? host.screenH - barSpace - card.height : barSpace - 26)
     PanelCloseTimer { id: closeT; panelOpen: vm.open }
     visible: open || (t > 0.01 && !closeT.done)
     onActiveChanged: if (!active) open = false
@@ -72,7 +73,7 @@ Window {
             MIcon { visible: vr.iconSrc === ""; anchors.centerIn: parent; size: 20; color: vr.muted ? vm.dim : vm.fg
                 name: vr.muted ? (vr.iconName === "mic" ? "mic_off" : "volume_off") : vr.iconName
                 glyph: String.fromCodePoint(vr.muted ? (vr.iconName === "mic" ? 0xF036D : 0xF0581) : vr.glyph) }
-            Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (10); color: Qt.rgba(1, 1, 1, ibm.containsMouse ? 0.08 : 0) }
+            Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (10); color: Look.golden && ibm.containsMouse ? sqPal.track : Qt.rgba(1, 1, 1, ibm.containsMouse ? 0.08 : 0) }
             MouseArea { id: ibm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                 onClicked: if (vr.node === "mic") Vol.toggleMic(); else if (vr.node) Vol.toggleMute() }
         }
@@ -114,11 +115,11 @@ Window {
         Frame { }      // V4.98 Minimal mode
         width: 380
         height: Math.min(col.implicitHeight + 28, vm.host.screenH - (vm.side ? 24 : vm.barSpace + 20))
-        x: vm.side && !vm.atRight ? 26 : 0
-        y: vm.side || vm.atBottom ? 0 : 26
+        x: vm.springPad + (vm.side && !vm.atRight ? 26 : 0)
+        y: vm.springPad + (vm.side || vm.atBottom ? 0 : 26)
         radius: Look.sq ? 0 : (20)
         color: vm.bg
-        border.width: 1; border.color: vm.line
+        border.width: Look.golden && menuGlass.painted ? 0 : 1; border.color: vm.line
         clip: true
         opacity: Math.min(1, vm.et * 1.6)
         scale: Look.glassSprings ? Look.popoverScale(vm.et, width) : 0.9 + 0.1 * vm.et
@@ -147,7 +148,7 @@ Window {
                     Rectangle {
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                         width: pv.implicitWidth + 22; height: 28; radius: Look.sq ? 0 : (9)
-                        color: pvm.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.07)
+                        color: Look.golden ? (pvm.containsMouse ? sqPal.container : sqPal.track) : pvm.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.07)
                         Text { id: pv; anchors.centerIn: parent; text: Tr.t("More…"); color: vm.fg; font.family: Fonts.main; font.pixelSize: 12 }
                         MouseArea { id: pvm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: { vm.open = false; Qt.openUrlExternally("ms-settings:sound") } }

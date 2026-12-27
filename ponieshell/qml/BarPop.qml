@@ -94,8 +94,16 @@ Item {
         y: bp.down ? y0 * (1 - bp.k) : y0 + (bp.height - height - y0) * bp.k
         opacity: Math.min(1, bp.t * 3)
         clip: true
-        Shadow { anchors.fill: bg; radius: Look.sq ? 0 : (bg.radius); on: Look.shadows && Look.shadowPanels; size: Look.shadowSize * 0.8; strength: Look.shadowStrength * bp.k1 }
-        Rectangle { id: bg; ShellGlass { materialRole: "menu" } anchors.fill: parent; radius: Look.sq ? 0 : (Math.min(height / 2, 24 + (1 - bp.k1) * 30)); color: bp.pal ? bp.pal.surface : "#141414"; border.width: 1; border.color: bp.pal ? bp.pal.line : Qt.rgba(1, 1, 1, 0.06) }
+        Shadow {
+            parent: Look.golden ? bp : shape
+            anchors.fill: Look.golden ? shape : bg
+            opacity: Look.golden ? shape.opacity : 1
+            z: Look.golden ? -1 : 0
+            radius: Look.sq ? 0 : bg.radius
+            on: Look.shadows && Look.shadowPanels
+            size: Look.shadowSize * 0.8; strength: Look.shadowStrength * bp.k1
+        }
+        Rectangle { id: bg; ShellGlass { id: popGlass; materialRole: "menu"; dark: !Look.golden || !bp.pal?.light } anchors.fill: parent; radius: Look.sq ? 0 : (Math.min(height / 2, 24 + (1 - bp.k1) * 30)); color: bp.pal ? bp.pal.surface : "#141414"; border.width: Look.golden && popGlass.painted ? 0 : 1; border.color: bp.pal ? bp.pal.line : Qt.rgba(1, 1, 1, 0.06) }
         MouseArea { anchors.fill: parent }        // clicks inside do not fall through to the desktop
         // the content stays where it belongs while the shape opens over it
         Item {

@@ -10,9 +10,10 @@ Window {
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     // Bound the swapchain to the card and its complete translated path.
     readonly property real travel: 26
-    width: card.width + (side ? travel : 0); height: card.height + (side ? 0 : travel)
-    x: host.screenX + (side ? (atRight ? host.screenW - sideSpace - card.width : sideSpace - travel) : Math.max(12, Math.min(host.screenW - width - 12, cx - width / 2)))
-    y: host.screenY + (side ? Math.max(12, Math.min(host.screenH - height - 12, (cy < 0 ? host.screenH / 2 : cy) - 30)) : atBottom ? host.screenH - barSpace - card.height : barSpace - travel)
+    readonly property int springPad: Look.popoverPad(card.width, card.height, travel)
+    width: 2 * springPad + card.width + (side ? travel : 0); height: 2 * springPad + card.height + (side ? 0 : travel)
+    x: host.screenX - springPad + (side ? (atRight ? host.screenW - sideSpace - card.width : sideSpace - travel) : Math.max(12, Math.min(host.screenW - width + 2 * springPad - 12, cx - width / 2 + springPad)))
+    y: host.screenY - springPad + (side ? Math.max(12, Math.min(host.screenH - height + 2 * springPad - 12, (cy < 0 ? host.screenH / 2 : cy) - 30)) : atBottom ? host.screenH - barSpace - card.height : barSpace - travel)
     function activatePanel() { if (open) requestActivate() }
     onVisibleChanged: {
         if (visible) Qt.callLater(activatePanel)
@@ -33,7 +34,7 @@ Window {
 
     readonly property color fg: Look.golden ? sqPal.fg : "#F6F5F4"
     readonly property color dim: Look.golden ? sqPal.dim : Qt.rgba(0.965, 0.961, 0.957, 0.6)
-    readonly property color line: Qt.rgba(1, 1, 1, 0.09)
+    readonly property color line: Look.golden ? sqPal.line : Qt.rgba(1, 1, 1, 0.09)
     readonly property color bg: Look.sq ? sqPal.minSurface : Qt.rgba(0.05, 0.05, 0.05, Look.flat ? 1 : 0.62)
     readonly property var bc: host.bc
     // V4.95: opened from the dock ("dock:SPACE" after the place): it opens above the dock, not by the bar
@@ -80,11 +81,11 @@ Window {
         Frame { }      // V4.98 Minimal mode
         width: 220
         height: col.height + 16
-        x: pw.side && !pw.atRight ? pw.travel : 0
-        y: pw.side || pw.atBottom ? 0 : pw.travel
+        x: pw.springPad + (pw.side && !pw.atRight ? pw.travel : 0)
+        y: pw.springPad + (pw.side || pw.atBottom ? 0 : pw.travel)
         radius: Look.sq ? 0 : 20
         color: pw.bg
-        border.width: 1; border.color: pw.line
+        border.width: Look.golden && menuGlass.painted ? 0 : 1; border.color: pw.line
         opacity: Math.min(1, pw.et * 1.6)
         scale: Look.glassSprings ? Look.popoverScale(pw.et, width) : 0.9 + 0.1 * pw.et
         transformOrigin: pw.side ? (pw.atRight ? Item.Right : Item.Left) : (pw.atBottom ? Item.Bottom : Item.Top)
@@ -111,15 +112,15 @@ Window {
                     transform: Translate { y: row.slide }
                     Component.onCompleted: enter.start()
                     SequentialAnimation { id: enter
-                        PauseAnimation { duration: index * 28 }
+                        PauseAnimation { duration: Look.golden ? Look.motionDuration(index * 28) : index * 28 }
                         ParallelAnimation {
-                            NumberAnimation { target: row; property: "opacity"; to: 1; duration: 180 }
-                            NumberAnimation { target: row; property: "slide"; to: 0; duration: 240; easing.type: Easing.OutCubic }
+                            NumberAnimation { target: row; property: "opacity"; to: 1; duration: Look.golden ? Look.motionDuration(180) : 180 }
+                            NumberAnimation { target: row; property: "slide"; to: 0; duration: Look.golden ? Look.motionDuration(240) : 240; easing.type: Easing.OutCubic }
                         }
                     }
                     Rectangle {
                         anchors.fill: parent; anchors.topMargin: 2; anchors.bottomMargin: 2; radius: Look.sq ? 0 : 13
-                        color: row.hot ? (row.danger ? Qt.rgba(1, 0.42, 0.42, 0.22) : Qt.rgba(1, 1, 1, 0.14)) : (rm.containsMouse ? (row.red ? Qt.rgba(1, 0.42, 0.42, 0.14) : Qt.rgba(1, 1, 1, 0.07)) : "transparent")
+                        color: row.hot ? (row.danger ? Qt.rgba(1, 0.42, 0.42, 0.22) : Look.golden ? sqPal.container : Qt.rgba(1, 1, 1, 0.14)) : (rm.containsMouse ? (row.red ? Qt.rgba(1, 0.42, 0.42, 0.14) : Look.golden ? sqPal.track : Qt.rgba(1, 1, 1, 0.07)) : "transparent")
                         Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(140) } }
                     }
                     MIcon { x: 14; anchors.verticalCenter: parent.verticalCenter; size: 19; name: modelData.icon; glyph: String.fromCodePoint(modelData.glyph)

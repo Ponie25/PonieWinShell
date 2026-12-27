@@ -24,7 +24,7 @@ Window {
     Behavior on t { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(sr.open ? 320 : 180); easing.type: Easing.OutCubic } }
     onOpenChanged: t = open ? 1 : 0
 
-    NPal { id: pal; theme: "shell"; alpha: 0.94 }
+    NPal { id: pal; backgroundTone: surfaceGlass.backgroundTone; theme: "shell"; alpha: 0.94 }
     function showShot(hex) {
         kind = "color"
         body = hex
@@ -57,14 +57,14 @@ Window {
     Shadow { anchors.fill: card; radius: Look.sq ? 0 : (card.radius); opacity: card.opacity; on: Look.shadows }
     Rectangle {
         id: card
-        ShellGlass {}
+        ShellGlass { id: surfaceGlass; sampleInk: Look.golden; dark: !Look.golden || !pal.light }
         Frame { }      // V4.98 Minimal mode
         x: 20; width: 420
         y: 20 + (1 - sr.t) * 24
         height: col.height + 32
         radius: Look.sq ? 0 : (28)
         color: pal.surface
-        border.width: 1; border.color: pal.line
+        border.width: Look.golden && surfaceGlass.painted ? 0 : 1; border.color: pal.line
         opacity: sr.t
         HoverHandler { id: hover }
 

@@ -21,7 +21,7 @@ Window {
     property real t: 0
     Behavior on t { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(rc.open ? 440 : 200); easing.type: rc.open ? (Look.liquid ? Easing.OutCubic : Easing.OutBack) : Easing.InCubic; easing.overshoot: 1.2 } }
     onOpenChanged: { t = open ? 1 : 0; if (!open) { trim = false; away.stop() } }
-    NPal { id: pal; theme: "shell"; alpha: 0.95 }
+    NPal { id: pal; backgroundTone: surfaceGlass.backgroundTone; theme: "shell"; alpha: 0.95 }
 
     function present(path) {
         file = path
@@ -82,7 +82,7 @@ Window {
     Shadow { anchors.fill: card; radius: Look.sq ? 0 : (card.radius); opacity: card.opacity; on: Look.shadows }
     Rectangle {
         id: card
-        ShellGlass {}
+        ShellGlass { id: surfaceGlass; sampleInk: Look.golden; dark: !Look.golden || !pal.light }
         Frame { }
         x: 20; width: 400
         y: 20 + (1 - rc.t) * 40
@@ -90,7 +90,7 @@ Window {
         Behavior on height { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(300); easing.type: Easing.OutCubic } }
         radius: Look.sq ? 0 : (28)
         color: pal.surface
-        border.width: 1; border.color: pal.line
+        border.width: Look.golden && surfaceGlass.painted ? 0 : 1; border.color: pal.line
         opacity: Math.min(1, rc.t * 1.4)
         scale: 0.92 + 0.08 * rc.t
         HoverHandler { id: hov }

@@ -163,6 +163,7 @@ Item {
         anchors.fill: bg
         radius: Look.sq ? 0 : bg.radius
         on: Look.shadows && Look.shadowBar && !isl.flatRest && !isl.ghost
+            && (!Look.golden || !isl.bar || (isl.bar.shadowOn && !isl.bar.framed))
         size: Look.shadowSize * 0.5
         strength: Look.shadowStrength
     }

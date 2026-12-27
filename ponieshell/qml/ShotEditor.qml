@@ -15,7 +15,7 @@ Window {
     property real t: 0
     Behavior on t { NumberAnimation { duration: Look.motionDuration(ed.open ? 380 : 180); easing.type: Easing.OutCubic } }
     onOpenChanged: t = open ? 1 : 0
-    NPal { id: pal; theme: "shell"; alpha: 0.96 }
+    NPal { id: pal; backgroundTone: surfaceGlass.backgroundTone; theme: "shell"; alpha: 0.96 }
 
     function showShot(p) {
         shapes = []
@@ -275,7 +275,7 @@ Window {
     }
     Rectangle {
         id: bar
-        ShellGlass {}
+        ShellGlass { id: surfaceGlass; sampleInk: Look.golden; dark: !Look.golden || !pal.light }
         Frame { }
         anchors.horizontalCenter: parent.horizontalCenter
         y: 24 - (1 - ed.t) * 30
@@ -283,7 +283,7 @@ Window {
         width: tools.implicitWidth + 20; height: 62
         radius: Look.sq ? 0 : 31
         color: pal.surface
-        border.width: 1; border.color: pal.line
+        border.width: Look.golden && surfaceGlass.painted ? 0 : 1; border.color: pal.line
         MouseArea { anchors.fill: parent }
         Row {
             id: tools

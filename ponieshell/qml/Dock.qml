@@ -32,7 +32,7 @@ Item {
     }
     readonly property bool autoHide: config.hover !== false
     readonly property bool hoverOnly: autoHide && !pinned && !editing
-    readonly property bool reveal: on && (!autoHide || pinned || hovering || apps.open || edit.open || editing)
+    readonly property bool reveal: on && (!autoHide || pinned || hovering || apps.open || edit.open || editing || dragging !== null)
     // Settings > Dock > Keep room for it: while the dock stays out (no hover-to-reveal, or held open with its pin),
     // windows keep away from it, like they do from the bar (an open browser ends above it, not under it)
     readonly property bool reserve: on && config.reserve !== false && (!autoHide || pinned)
@@ -124,7 +124,7 @@ Item {
         function unload() { if (!item?.visible) { active = false; hideTimer.restart() } }
         Connections { target: edit.item; function onVisibleChanged() { Qt.callLater(edit.unload) } }
     }
-    NPal { id: pal; theme: "shell"; alpha: dock.alpha }
+    NPal { id: pal; theme: "shell"; alpha: dock.alpha; backgroundTone: dockGlass.backgroundTone }
     function buttonFill(active, hovered) {
         if (active && !minimal && !grouped) return pal.primary
         if (minimal) return hovered || active ? Qt.rgba(pal.cardHi.r, pal.cardHi.g, pal.cardHi.b, alpha) : "transparent"
@@ -172,7 +172,7 @@ Item {
     readonly property real extraSum: { let s = 0; for (let i = 0; i < mf.length; i++) s += mf[i]; return s * cell * mag * hovK }
     function magnifyAt(p) {
         px = p
-        if (mag <= 0) return
+        if (mag <= 0 || dragging) return
         const n = items.length
         if (grouped) {
             const out = Array(n).fill(0)
@@ -210,8 +210,18 @@ Item {
         if (app.tl) ActiveWindowBackend.dockAction(app.tl.hwnd, false)
         else if (app.entry) LauncherBackend.launch(app.entry.id)
     }
-    readonly property var items: DockLayout.apps((config.apps || []).filter(id => lookup(id)),
+    readonly property var baseItems: DockLayout.apps((config.apps || []).filter(id => lookup(id)),
         entries, ActiveWindowBackend.windows, lookup)
+    // Window focus changes can reorder the backend's list. A drag of an
+    // unpinned app is local to this session and never changes desktop.json.
+    property var runningOrder: []
+    readonly property var items: {
+        if (!Look.golden || grouped || !runningOrder.length) return baseItems
+        const ranks = new Map(runningOrder.map((id, i) => [id, i]))
+        const running = baseItems.filter(a => !a.pin)
+        running.sort((a, b) => (ranks.get(idOf(a)) ?? ranks.size) - (ranks.get(idOf(b)) ?? ranks.size))
+        return baseItems.filter(a => a.pin).concat(running)
+    }
     readonly property var appMap: {
         const out = new Map()
         items.forEach((app, index) => out.set("app:" + DockLayout.appId(app), { app: app, index: index }))
@@ -224,6 +234,49 @@ Item {
             .filter(group => group.length))
     }
     readonly property var pillNames: JSON.parse(pillSignature)
+    // Hit-test the fixed Loader slots, independent of the icons' drag transforms.
+    property Item dragging: null
+    property Item destination: null
+    property real dragOffset: 0
+    function cancelDrag() {
+        dragging = null
+        destination = null
+    }
+    function dragOver(source, pos) {
+        const p = dockMouse.mapToItem(panel, pos.x, pos.y)
+        if (!panel.contains(p)) return null
+        const slots = grouped ? DockLayout.flatten(panel.pillItems.map(pill => pill.cells))
+                              : appsBlock?.item?.children || []
+        const margin = (grouped ? groupSpacing : gap) / 2
+        for (const slot of slots) {
+            if (!(slot.appIndex >= 0) || !slot.item || slot === source) continue
+            if (!grouped && slot.appData.pin !== source.appData.pin) continue
+            const local = slot.mapFromItem(panel, p.x, p.y)
+            const posAlong = vert ? local.y : local.x
+            if (posAlong >= -margin && posAlong < (vert ? slot.height : slot.width) + margin) return slot
+        }
+        return null
+    }
+    function dropApp(source, target) {
+        if (!target || !source || source === target) return
+        if (grouped) {
+            const keys = DockLayout.flatten(pillNames)
+            const from = keys.indexOf(source.key), to = keys.indexOf(target.key)
+            if (from < 0 || to < 0) return
+            const groups = DockLayout.resolve(defaultPills, config.pillGroups)
+            const before = keys[to + (to > from ? 1 : 0)]
+            setLayout(DockLayout.move(groups, source.key, before, target.key))
+            return
+        }
+        const order = source.appData.pin ? config.apps : items.filter(a => !a.pin).map(idOf)
+        const from = order.indexOf(idOf(source.appData)), to = order.indexOf(idOf(target.appData))
+        if (from < 0 || to < 0 || from === to) return
+        if (source.appData.pin) move(source.appData, to - from)
+        else {
+            order.splice(to, 0, order.splice(from, 1)[0])
+            runningOrder = order
+        }
+    }
     component DockTile: Item {
         property color color: "transparent"
         anchors.fill: parent
@@ -254,7 +307,25 @@ Item {
             readonly property real len: dock.cell * (1 + k)
             width: dock.vert ? dock.thick - 12 : len
             height: dock.vert ? len : dock.thick - 12
-            z: k > 0.01 ? 2 : 1
+            readonly property bool lifted: dock.dragging !== null && dock.dragging === parent
+            z: lifted ? 3 : k > 0.01 ? 2 : 1
+            // Preview the gap without mutating the model until the button is released.
+            property real shift: {
+                const a = dock.dragging, b = dock.destination
+                if (lifted) return dock.dragOffset
+                if (!a || !b || !parent || parent.parent !== a.parent || b.parent !== a.parent) return 0
+                const first = a.index, last = b.index, i = parent.index
+                const step = (dock.vert ? a.height : a.width) + a.parent.spacing
+                return first < i && i <= last ? -step : last <= i && i < first ? step : 0
+            }
+            transform: Translate {
+                x: dock.vert ? 0 : app.shift
+                y: dock.vert ? app.shift : 0
+            }
+            Behavior on shift {
+                enabled: Look.motionEnabled && dock.dragging !== null && !app.lifted
+                NumberAnimation { duration: Look.motionDuration(110); easing.type: Easing.OutQuad }
+            }
             readonly property bool running: appData.tl !== null
             readonly property bool act: !!appData.tl && appData.tl.activated
             Rectangle {
@@ -301,9 +372,39 @@ Item {
                 id: appM
                 anchors.fill: parent
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
+                cursorShape: app.lifted ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
+                preventStealing: Look.golden
+                property point start
+                property string armedId: ""
+                property bool moved: false
+                onPressed: function(m) {
+                    moved = false
+                    armedId = Look.golden && m.button === Qt.LeftButton ? dock.idOf(appData) : ""
+                    if (armedId) start = mapToItem(dockMouse, m.x, m.y)
+                }
+                onPositionChanged: function(m) {
+                    if (!armedId || !(pressedButtons & Qt.LeftButton)) return
+                    const p = mapToItem(dockMouse, m.x, m.y)
+                    if (!moved && Math.abs(p.x - start.x) + Math.abs(p.y - start.y) > 4) {
+                        moved = true
+                        dock.dragging = app.parent
+                    }
+                    if (!moved || !dock.dragging) return
+                    dock.dragOffset = dock.vert ? p.y - start.y : p.x - start.x
+                    dock.destination = dock.dragOver(app.parent, p)
+                }
+                onCanceled: { armedId = ""; dock.cancelDrag() }
+                onReleased: function(m) {
+                    const valid = moved && Look.golden && dockWin.visible && dock.dragging === app.parent
+                        && armedId === dock.idOf(appData) && m.button === Qt.LeftButton
+                    const target = valid ? dock.dragOver(app.parent, mapToItem(dockMouse, m.x, m.y)) : null
+                    armedId = ""
+                    dock.cancelDrag()
+                    if (target) dock.dropApp(app.parent, target)
+                }
                 onClicked: function(m) {
+                    if (moved) return
                     if (m.button === Qt.RightButton) { const p = mapToItem(null, m.x, m.y); edit.menuAt(appData, p.x, p.y, dockWin); return }
                     dock.clickApp(appData)
                 }
@@ -365,7 +466,10 @@ Item {
         visible: !dock.fullscreenActive && dock.on && (dock.reveal || dock.t > 0.01)
         color: "transparent"
         objectName: "dockWindow"
-        onVisibleChanged: if (visible) Qt.callLater(dock.stackDock)
+        onVisibleChanged: {
+            if (visible) Qt.callLater(dock.stackDock)
+            else dock.cancelDrag()
+        }
         readonly property real depth: dock.reserve ? dock.thick + (dock.style === "full" ? 0 : 10) : 0
         function sync() { AppBarBackend.reserveWindow("dock", dockWin, dock.edge, depth) }
         Component.onCompleted: sync()
@@ -411,7 +515,16 @@ Item {
 
         Rectangle {
             id: panel
-            ShellGlass { on: Look.liquid && !panel.bare; materialRole: "dock"; textPanel: false }
+            ShellGlass {
+                id: dockGlass
+                on: Look.liquid && (!panel.bare || Look.golden)
+                sampleInk: Look.golden && (dock.t === 1 || !dock.reveal)
+                sourceOnly: panel.bare
+                replaceBase: !panel.bare
+                dark: !pal.light
+                materialRole: "dock"
+                textPanel: false
+            }
             Frame { }      // V4.98 Minimal mode
             HoverHandler {
                 id: panelHover
@@ -490,6 +603,7 @@ Item {
                         id: pill
                         required property int index
                         readonly property bool dockPill: true
+                        z: dock.dragging && dock.dragging.parent === pillRow ? 1 : 0
                         readonly property var names: dock.pillNames[index] || []
                         readonly property int inset: names.length === 1 && names[0].startsWith("mod:")
                             ? (names[0] === "mod:music" ? dock.groupSpacing : 0) : dock.groupInset
@@ -501,7 +615,7 @@ Item {
                         color: dock.groupBackground ? dock.groupFill : "transparent"
                         border.width: dock.groupBackground ? 1 : 0
                         border.color: dock.barLine
-                        ShellGlass { on: Look.liquid && dock.groupBackground; materialRole: "dock"; textPanel: false }
+                        ShellGlass { on: Look.liquid && dock.groupBackground; materialRole: "dock"; dark: !pal.light; textPanel: false }
                         Frame { visible: dock.groupBackground && Look.sq && Look.frameIn > 0 }
                         Grid {
                             id: pillRow
@@ -566,7 +680,7 @@ Item {
                     width: mediaG.width + (pill ? 20 : 0)
                     height: mediaG.height + (pill ? 16 : 0)
                     radius: Look.sq ? 0 : (Math.min(width, height) / 2)
-                    ShellGlass { on: Look.liquid && parent.pill && !dock.grouped; materialRole: "dock"; textPanel: false }
+                    ShellGlass { on: Look.liquid && parent.pill && !dock.grouped; materialRole: "dock"; dark: !pal.light; textPanel: false }
                     color: pill ? pal.surface : "transparent"
                     border.width: pill && !dock.grouped ? 1 : 0; border.color: pal.line
                 Grid {

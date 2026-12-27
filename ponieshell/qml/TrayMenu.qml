@@ -11,9 +11,10 @@ Window {
     transientParent: null
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
     color: "transparent"
-    width: tmu.width + 32; height: tmu.height + 32
+    readonly property real pad: Look.trayPad
+    width: tmu.width + 2 * pad; height: tmu.height + 2 * pad
     x: Math.round(host.screenX + Math.max(0, Math.min(host.screenW - width, centerX - width / 2)))
-    y: Math.round(host.screenY + (host.atBottom ? host.screenH - host.gap - host.barH - height + 8 : host.gap + host.barH - 8))
+    y: Math.round(host.screenY + (host.atBottom ? host.screenH - host.gap - host.barH - height + pad - 8 : host.gap + host.barH + 8 - pad))
     property real centerX: 0
     function present(data, cx) {
         centerX = cx
@@ -49,7 +50,7 @@ Window {
         visible: t > 0.01
         width: 264
         height: Math.min(col.implicitHeight + 16, maxH)
-        x: 16; y: 16
+        x: win.pad; y: win.pad
         opacity: Math.min(1, t * 1.6)
         transform: [
             Scale { origin.x: tmu.ax - tmu.x; origin.y: tmu.down ? 0 : tmu.height; xScale: 0.86 + 0.14 * tmu.t; yScale: 0.6 + 0.4 * tmu.t },
@@ -61,7 +62,7 @@ Window {
             id: bg
             anchors.fill: parent
             radius: Look.sq ? 0 : (24)
-            ShellGlass { materialRole: "menu" }
+            ShellGlass { materialRole: "menu"; dark: !Look.golden || !tmu.pal?.light }
             color: tmu.pal ? tmu.pal.surface : "#141414"
         }
         Column {

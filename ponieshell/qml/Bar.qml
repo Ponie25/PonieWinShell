@@ -8,6 +8,15 @@ import "BarGroups.js" as BarGroups
 // Runs directly on Qt6 Quick (Windows) with Win32 SHAppBarMessage & Komorebi IPC.
 Window {
     id: bar
+    property var verticalWindow: null
+    function acceptsControl(point) {
+        if (!Look.golden || !visible || fullscreenActive || bc.enabled === false) return false
+        const win = vertical ? verticalWindow : bar
+        if (!win?.visible) return false
+        const local = win.contentItem.mapFromGlobal(point.x, point.y)
+        if (!win.contentItem.contains(local)) return false
+        return vertical || (atBottom ? local.y >= height - hitDepth : local.y < hitDepth)
+    }
     property real screenX: Screen.virtualX
     property real screenY: Screen.virtualY
     property real screenW: Screen.width
@@ -130,7 +139,10 @@ Window {
     readonly property real reservedDepth: barH + gap + windowGap
 
     // ---------- Window geometry (compact swapchain -> ultra-low RAM, 100% click-through below bar) ----------
-    readonly property real windowStripH: Math.max(reservedDepth, barH + gap * 2 + 12)
+    // Drawing room only. hitDepth and the AppBar reservation stay unchanged.
+    readonly property real islandShadow: Look.golden && shadowOn && hasIsland ? Look.shadowSize * 0.5 : 0
+    readonly property real windowStripH: Math.max(reservedDepth, barH + gap * 2 + 12,
+        barH + gap + Math.ceil(islandShadow + Math.round(islandShadow * 0.25)))
     // Yield the topmost HWND (including its hover strip) without changing
     // the AppBar reservation or the configured bar/ghost state.
     readonly property bool fullscreenActive: ActiveWindowBackend.fullScreen
@@ -497,9 +509,10 @@ Window {
             property bool opened: false
             property real t: opened ? 1 : 0
             Behavior on t { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(trayWin.opened ? 420 : 180); easing.type: Easing.BezierSpline; easing.bezierCurve: trayWin.opened ? Look.decel : Look.accel } }
-            width: panel.width + 32; height: panel.height + 32
+            readonly property real pad: Look.trayPad
+            width: panel.width + 2 * pad; height: panel.height + 2 * pad
             x: Math.round(bar.screenX + Math.max(0, Math.min(bar.screenW - width, trayFlyout.centerX - width / 2)))
-            y: Math.round(bar.screenY + (bar.atBottom ? bar.screenH - bar.gap - bar.barH - height + 8 : bar.gap + bar.barH - 8))
+            y: Math.round(bar.screenY + (bar.atBottom ? bar.screenH - bar.gap - bar.barH - height + pad - 8 : bar.gap + bar.barH + 8 - pad))
             function dismiss() {
                 opened = false
                 if (!t) Qt.callLater(unload)
@@ -514,7 +527,7 @@ Window {
             }
             Item {
                 id: panel
-                x: 16; y: 16 + (bar.atBottom ? 10 : -10) * (1 - trayWin.t)
+                x: trayWin.pad; y: trayWin.pad + (bar.atBottom ? 10 : -10) * (1 - trayWin.t)
                 width: (empty.visible ? empty.implicitWidth : icons.width) + 16
                 height: (empty.visible ? empty.implicitHeight : icons.height) + 16
                 opacity: Math.min(1, trayWin.t * 1.6)

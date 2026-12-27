@@ -63,7 +63,8 @@ Item {
     }
     // the card's height animates when Spotlight's list grows or shrinks
     property real bodyShown: bodyH
-    Behavior on bodyShown { enabled: m3.spot && m3.p > 0.99; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+    function itemDuration(ms) { return Look.golden ? Look.motionDuration(ms) : ms }
+    Behavior on bodyShown { enabled: m3.spot && m3.p > 0.99 && (!Look.golden || Look.motionEnabled); NumberAnimation { duration: m3.itemDuration(260); easing.type: Easing.OutCubic } }
     readonly property real headH: 88
 
     Rectangle {
@@ -84,7 +85,7 @@ Item {
         radius: Look.sq ? 0 : (34)
         clip: true
         color: m3.pal.surface
-        border.width: 1; border.color: m3.pal.line
+        border.width: Look.golden && searchGlass.painted ? 0 : 1; border.color: m3.pal.line
         opacity: Math.min(1, m3.p * 3.5)
         scale: m3.side ? 1 : Look.glassSprings ? Look.popoverScale(m3.p, width) : 0.95 + 0.05 * m3.p
         transformOrigin: ln.where === "bottom" ? Item.Bottom : Item.Top
@@ -100,9 +101,9 @@ Item {
             width: full * (0.9 + 0.1 * m3.p)
             height: 60; radius: Look.sq ? 0 : (30)
             color: input.activeFocus ? m3.pal.cardHi : m3.pal.card
-            Behavior on color { ColorAnimation { duration: 200 } }
+            Behavior on color { ColorAnimation { duration: m3.itemDuration(200) } }
             MIcon { id: lead; x: 20; anchors.verticalCenter: parent.verticalCenter; size: 22; name: "search"; glyph: ""; color: m3.pal.primary
-                rotation: m3.home ? 0 : -12; Behavior on rotation { NumberAnimation { duration: 300; easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } } }
+                rotation: m3.home ? 0 : -12; Behavior on rotation { NumberAnimation { duration: m3.itemDuration(300); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } } }
             TextInput {
                 id: input
                 x: 56; width: parent.width - x - tools.width - 14; anchors.verticalCenter: parent.verticalCenter
@@ -130,14 +131,14 @@ Item {
             x: 14; y: 84 + (1 - m3.cp) * 18; width: parent.width - 28; height: m3.bodyH
             visible: m3.drawer && opacity > 0.01
             opacity: (m3.home ? 1 : 0) * m3.cp
-            Behavior on opacity { enabled: m3.p > 0.99; NumberAnimation { duration: 160 } }
+            Behavior on opacity { enabled: m3.p > 0.99; NumberAnimation { duration: m3.itemDuration(160) } }
 
             // the apps you use most
             Item {
                 id: freqBox
                 width: parent.width; height: m3.showFreq ? 122 : 0
                 clip: true
-                Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+                Behavior on height { NumberAnimation { duration: m3.itemDuration(300); easing.type: Easing.OutCubic } }
                 Text { x: 8; y: 4; text: ln.favs.length > 0 ? Tr.t("Favorites and most used") : Tr.t("Most used"); color: m3.pal.primary
                     font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.DemiBold }
                 Row {
@@ -154,12 +155,12 @@ Item {
                             opacity: 0; scale: 0.6
                             Component.onCompleted: fqIn.start()
                             SequentialAnimation { id: fqIn
-                                PauseAnimation { duration: 60 + fq.index * 40 }
+                                PauseAnimation { duration: m3.itemDuration(60 + fq.index * 40) }
                                 ParallelAnimation {
-                                    NumberAnimation { target: fq; property: "opacity"; to: 1; duration: 220 }
-                                    NumberAnimation { target: fq; property: "scale"; to: 1; duration: 420; easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.8 } } }
+                                    NumberAnimation { target: fq; property: "opacity"; to: 1; duration: m3.itemDuration(220) }
+                                    NumberAnimation { target: fq; property: "scale"; to: 1; duration: m3.itemDuration(420); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.8 } } }
                             Rectangle { anchors.fill: parent; anchors.margins: 2; radius: Look.sq ? 0 : (26); color: fqm.containsMouse ? m3.pal.card : "transparent"
-                                Behavior on color { ColorAnimation { duration: 140 } } }
+                                Behavior on color { ColorAnimation { duration: m3.itemDuration(140) } } }
                             AppIcon {
                                 anchors.horizontalCenter: parent.horizontalCenter; y: 8
                                 size: 56
@@ -206,13 +207,13 @@ Item {
                             radius: Look.sq ? 0 : (on ? 12 : 17)
                             color: on ? m3.pal.container : (chm.containsMouse ? m3.pal.card : "transparent")
                             border.width: on ? 0 : 1; border.color: Qt.rgba(1, 1, 1, 0.14)
-                            Behavior on radius { NumberAnimation { duration: 300; easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.6 } }
-                            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                            Behavior on color { ColorAnimation { duration: 160 } }
+                            Behavior on radius { NumberAnimation { duration: m3.itemDuration(300); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.6 } }
+                            Behavior on width { NumberAnimation { duration: m3.itemDuration(220); easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: m3.itemDuration(160) } }
                             MIcon { visible: ch.on; x: 12; anchors.verticalCenter: parent.verticalCenter; size: 16; name: "check"; glyph: ""; color: m3.pal.inkContainer }
                             Text { id: chT; x: ch.on ? 34 : 15; anchors.verticalCenter: parent.verticalCenter; text: Tr.t(ch.modelData.name)
                                 color: ch.on ? m3.pal.inkContainer : m3.pal.fg; font.family: Fonts.main; font.pixelSize: 13; font.weight: ch.on ? Font.DemiBold : Font.Normal
-                                Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } } }
+                                Behavior on x { NumberAnimation { duration: m3.itemDuration(220); easing.type: Easing.OutCubic } } }
                             MouseArea { id: chm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onClicked: { ln.cat = ch.on ? "" : ch.modelData.id; input.forceActiveFocus() } }
                         }
@@ -233,14 +234,14 @@ Item {
                 highlightFollowsCurrentItem: true
                 highlightMoveDuration: 0
                 boundsBehavior: Flickable.StopAtBounds
-                NumberAnimation { id: gridA; target: gridV; property: "contentY"; duration: 320; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1] }
+                NumberAnimation { id: gridA; target: gridV; property: "contentY"; duration: m3.itemDuration(320); easing.type: Easing.BezierSpline; easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1] }
                 WheelHandler { acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; onWheel: function(e) { ln.wheel(gridV, gridA, e, false) } }
                 highlight: Item {
                     z: 0
                     Rectangle { anchors.fill: parent; anchors.margins: 3; radius: Look.sq ? 0 : (28); color: m3.pal.container
                         border.width: 2; border.color: Qt.rgba(m3.pal.primary.r, m3.pal.primary.g, m3.pal.primary.b, 0.55) }
-                    Behavior on x { NumberAnimation { duration: 220; easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.1 } }
-                    Behavior on y { NumberAnimation { duration: 220; easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.1 } }
+                    Behavior on x { NumberAnimation { duration: m3.itemDuration(220); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.1 } }
+                    Behavior on y { NumberAnimation { duration: m3.itemDuration(220); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.1 } }
                 }
                 delegate: Item {
                     id: cell
@@ -252,10 +253,10 @@ Item {
                     Component.onCompleted: cIn.start()
                     SequentialAnimation { id: cIn
                         // a ripple from the top left corner of what you see (a row scrolled into view comes in at once)
-                        PauseAnimation { duration: Math.min(12, cell.index % m3.cols + Math.max(0, Math.floor(cell.index / m3.cols) - Math.floor(gridV.contentY / m3.cellH))) * 20 }
+                        PauseAnimation { duration: m3.itemDuration(Math.min(12, cell.index % m3.cols + Math.max(0, Math.floor(cell.index / m3.cols) - Math.floor(gridV.contentY / m3.cellH))) * 20) }
                         ParallelAnimation {
-                            NumberAnimation { target: cell; property: "opacity"; to: 1; duration: 200 }
-                            NumberAnimation { target: cell; property: "scale"; to: 1; duration: 340; easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.5 } } }
+                            NumberAnimation { target: cell; property: "opacity"; to: 1; duration: m3.itemDuration(200) }
+                            NumberAnimation { target: cell; property: "scale"; to: 1; duration: m3.itemDuration(340); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.5 } } }
                     AppIcon {
                         anchors.horizontalCenter: parent.horizontalCenter; y: 12
                         size: 48
@@ -285,7 +286,7 @@ Item {
             x: 14; y: 84 + (1 - m3.cp) * 18; width: parent.width - 28; height: m3.bodyH
             visible: opacity > 0.01
             opacity: (m3.home && m3.drawer ? 0 : 1) * m3.cp
-            Behavior on opacity { enabled: m3.p > 0.99; NumberAnimation { duration: 160 } }
+            Behavior on opacity { enabled: m3.p > 0.99; NumberAnimation { duration: m3.itemDuration(160) } }
             clip: true
             interactive: false
             model: m3.home && m3.drawer ? [] : ln.results
@@ -293,7 +294,7 @@ Item {
             highlightFollowsCurrentItem: true
             highlightMoveDuration: 0
             boundsBehavior: Flickable.StopAtBounds
-            NumberAnimation { id: listA; target: listV; property: "contentY"; duration: 300; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1] }
+            NumberAnimation { id: listA; target: listV; property: "contentY"; duration: m3.itemDuration(300); easing.type: Easing.BezierSpline; easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1] }
             WheelHandler { acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; onWheel: function(e) { ln.wheel(listV, listA, e, false) } }
             delegate: Item {
                 id: row
@@ -316,8 +317,8 @@ Item {
                     radius: Look.sq ? 0 : (height / 2 > 28 ? 28 : height / 2)
                     color: m3.pal.container
                     opacity: row.sel ? 1 : 0
-                    Behavior on width { NumberAnimation { duration: 260; easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.2 } }
-                    Behavior on opacity { NumberAnimation { duration: 140 } }
+                    Behavior on width { NumberAnimation { duration: m3.itemDuration(260); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.2 } }
+                    Behavior on opacity { NumberAnimation { duration: m3.itemDuration(140) } }
                 }
                 Rectangle { y: row.head + 2; height: parent.height - row.head - 4; width: parent.width; radius: Look.sq ? 0 : (28)
                     color: rowM.containsMouse && !row.sel ? m3.pal.card : "transparent" }
@@ -326,10 +327,10 @@ Item {
                 transform: Translate { y: row.slide }
                 Component.onCompleted: rIn.start()
                 SequentialAnimation { id: rIn
-                    PauseAnimation { duration: Math.max(0, Math.min(10, row.index - Math.floor(listV.contentY / m3.rowH))) * 22 }
+                    PauseAnimation { duration: m3.itemDuration(Math.max(0, Math.min(10, row.index - Math.floor(listV.contentY / m3.rowH))) * 22) }
                     ParallelAnimation {
-                        NumberAnimation { target: row; property: "opacity"; to: 1; duration: 200 }
-                        NumberAnimation { target: row; property: "slide"; to: 0; duration: 340; easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.3 } } }
+                        NumberAnimation { target: row; property: "opacity"; to: 1; duration: m3.itemDuration(200) }
+                        NumberAnimation { target: row; property: "slide"; to: 0; duration: m3.itemDuration(340); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.3 } } }
 
                 // the icon: the app's own, a folder or file, a globe, an = for a sum
                 Item {
@@ -470,12 +471,12 @@ Item {
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         width: small ? 32 : 44; height: width; radius: Look.sq ? 0 : (width / 2)
         color: on ? m3.pal.primary : (rbm.containsMouse ? m3.pal.cardHi : "transparent")
-        Behavior on color { ColorAnimation { duration: 140 } }
+        Behavior on color { ColorAnimation { duration: m3.itemDuration(140) } }
         scale: rbm.pressed ? 0.88 : 1
-        Behavior on scale { NumberAnimation { duration: 160; easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
+        Behavior on scale { NumberAnimation { duration: m3.itemDuration(160); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
         MIcon { anchors.centerIn: parent; name: rb.sym; glyph: rb.glyph; size: rb.small ? 16 : 20; filled: rb.fill
             color: rb.on ? m3.pal.inkPrimary : (rb.small ? m3.pal.inkContainer : m3.pal.dim)
-            rotation: rb.spin ? 90 : 0; Behavior on rotation { NumberAnimation { duration: 320; easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } } }
+            rotation: rb.spin ? 90 : 0; Behavior on rotation { NumberAnimation { duration: m3.itemDuration(320); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } } }
         MouseArea { id: rbm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: rb.picked() }
     }
 }

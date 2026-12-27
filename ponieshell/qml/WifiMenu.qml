@@ -27,8 +27,8 @@ Window {
     // ---------- look ----------
     readonly property color fg: Look.golden ? sqPal.fg : "#F6F5F4"
     readonly property color dim: Look.golden ? sqPal.dim : Qt.rgba(0.965, 0.961, 0.957, 0.6)
-    readonly property color line: Qt.rgba(1, 1, 1, 0.09)
-    readonly property color hot: Qt.rgba(1, 1, 1, 0.07)
+    readonly property color line: Look.golden ? sqPal.line : Qt.rgba(1, 1, 1, 0.09)
+    readonly property color hot: Look.golden ? sqPal.track : Qt.rgba(1, 1, 1, 0.07)
     readonly property real alpha: Look.flat ? 1 : 0.62
     readonly property color bg: Look.sq ? sqPal.minSurface : Qt.rgba(0.05, 0.05, 0.05, alpha)
     readonly property var bc: host.bc
@@ -55,10 +55,11 @@ Window {
 
     flags: Qt.Popup | Qt.NoDropShadowWindowHint | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color: "transparent"
-    width: card.width + (side ? 26 : 0)
-    height: card.height + (side ? 0 : 26)
-    x: host.screenX + (side ? (atRight ? host.screenW - sideSpace - card.width : sideSpace - 26) : Math.max(12, Math.min(host.screenW - width - 12, cx - width / 2)))
-    y: host.screenY + (side ? Math.max(12, Math.min(host.screenH - height - 12, (cy < 0 ? host.screenH / 2 : cy) - 30)) : atBottom ? host.screenH - barSpace - card.height : barSpace - 26)
+    readonly property int springPad: Look.popoverPad(card.width, card.height, 26)
+    width: 2 * springPad + card.width + (side ? 26 : 0)
+    height: 2 * springPad + card.height + (side ? 0 : 26)
+    x: host.screenX - springPad + (side ? (atRight ? host.screenW - sideSpace - card.width : sideSpace - 26) : Math.max(12, Math.min(host.screenW - width + 2 * springPad - 12, cx - width / 2 + springPad)))
+    y: host.screenY - springPad + (side ? Math.max(12, Math.min(host.screenH - height + 2 * springPad - 12, (cy < 0 ? host.screenH / 2 : cy) - 30)) : atBottom ? host.screenH - barSpace - card.height : barSpace - 26)
     PanelCloseTimer { id: closeT; panelOpen: wm.open }
     visible: open || (t > 0.01 && !closeT.done)
     onActiveChanged: if (!active) open = false
@@ -124,11 +125,11 @@ Window {
         width: wm.cardW
         height: head.height + 14 + wm.listH + (wm.msg !== "" ? 34 : 0) + 14
         Behavior on height { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(200); easing.type: Easing.OutCubic } }
-        x: wm.side && !wm.atRight ? 26 : 0
-        y: wm.side || wm.atBottom ? 0 : 26
+        x: wm.springPad + (wm.side && !wm.atRight ? 26 : 0)
+        y: wm.springPad + (wm.side || wm.atBottom ? 0 : 26)
         radius: Look.sq ? 0 : (20)
         color: wm.bg
-        border.width: 1; border.color: wm.line
+        border.width: Look.golden && menuGlass.painted ? 0 : 1; border.color: wm.line
         opacity: Math.min(1, wm.et * 1.6)
         scale: Look.glassSprings ? Look.popoverScale(wm.et, width) : 0.9 + 0.1 * wm.et
         transformOrigin: wm.side ? (wm.atRight ? Item.Right : Item.Left) : (wm.atBottom ? Item.Bottom : Item.Top)
@@ -150,14 +151,14 @@ Window {
                 anchors.right: sw.left; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
                 width: 30; height: 30; visible: wm.radio
                 MIcon { id: ri; anchors.centerIn: parent; name: "refresh"; glyph: String.fromCodePoint(0xF0450); size: 18; color: rsm.containsMouse ? wm.fg : wm.dim
-                    RotationAnimation on rotation { id: spin; running: false; from: 0; to: 360; duration: 700; easing.type: Easing.OutCubic } }
-                MouseArea { id: rsm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { spin.restart(); wm.rescan() } }
+                    RotationAnimation on rotation { id: spin; running: false; from: 0; to: 360; duration: Look.golden ? Look.motionDuration(700) : 700; easing.type: Easing.OutCubic } }
+                MouseArea { id: rsm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (!Look.golden || Look.motionEnabled) spin.restart(); wm.rescan() } }
             }
             Rectangle {   // the switch
                 id: sw
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                 width: 42; height: 24; radius: Look.sq ? 0 : (12)
-                color: wm.radio ? (Look.liquid ? Look.systemGreen : Look.accentHi) : Qt.rgba(1, 1, 1, 0.14)
+                color: wm.radio ? (Look.liquid ? Look.systemGreen : Look.accentHi) : Look.golden ? sqPal.track : Qt.rgba(1, 1, 1, 0.14)
                 Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(160) } }
                 Rectangle { y: 3; x: wm.radio ? 21 : 3; width: 18; height: 18; radius: Look.sq ? 0 : (9); color: Look.liquid ? "white" : wm.radio ? "#0d0d0d" : "#F6F5F4"
                     MIcon { anchors.centerIn: parent; visible: Look.switchIcons; size: 12
@@ -184,7 +185,7 @@ Window {
             clip: true
             interactive: false
             boundsBehavior: Flickable.StopAtBounds
-            NumberAnimation { id: flAnim; target: fl; property: "contentY"; duration: 150; easing.type: Easing.OutCubic }
+            NumberAnimation { id: flAnim; target: fl; property: "contentY"; duration: Look.golden ? Look.motionDuration(150) : 150; easing.type: Easing.OutCubic }
             WheelHandler { acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 onWheel: function(e) {
                     if (e.pixelDelta.y !== 0) { flAnim.stop(); fl.contentY = Math.max(0, Math.min(fl.contentHeight - fl.height, fl.contentY - e.pixelDelta.y)); return }
@@ -208,15 +209,15 @@ Window {
                         transform: Translate { y: row.slide }
                         Component.onCompleted: enter.start()
                         SequentialAnimation { id: enter
-                            PauseAnimation { duration: Math.min(index, 8) * 22 }
+                            PauseAnimation { duration: Look.golden ? Look.motionDuration(Math.min(index, 8) * 22) : Math.min(index, 8) * 22 }
                             ParallelAnimation {
-                                NumberAnimation { target: row; property: "opacity"; to: 1; duration: 200 }
-                                NumberAnimation { target: row; property: "slide"; to: 0; duration: 260; easing.type: Easing.OutCubic }
+                                NumberAnimation { target: row; property: "opacity"; to: 1; duration: Look.golden ? Look.motionDuration(200) : 200 }
+                                NumberAnimation { target: row; property: "slide"; to: 0; duration: Look.golden ? Look.motionDuration(260) : 260; easing.type: Easing.OutCubic }
                             }
                         }
                         Rectangle {
                             x: 0; y: 2; width: parent.width; height: parent.height - 4; radius: Look.sq ? 0 : (14)
-                            color: modelData.active ? Qt.rgba(1, 1, 1, 0.1) : (rm.containsMouse ? wm.hot : "transparent")
+                            color: modelData.active ? (Look.golden ? sqPal.container : Qt.rgba(1, 1, 1, 0.1)) : (rm.containsMouse ? wm.hot : "transparent")
                             Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(120) } }
                         }
                         MouseArea { id: rm; x: 0; y: 0; width: parent.width; height: wm.rowH; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: wm.pick(modelData) }

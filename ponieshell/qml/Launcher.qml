@@ -16,12 +16,14 @@ Window {
     // Preserve the screen coordinates in LauncherM3. Only allocate a swapchain
     // around its visible extent. Menus can extend beyond the card on either axis.
     readonly property Item menu: quickLoader.item ?? contextLoader.item
-    readonly property int cropX: Math.floor(Math.max(0, Math.min(m3.side ? 0 : box.x, menu?.x ?? host.screenW)))
-    readonly property int cropY: Math.floor(Math.max(0, Math.min(m3.side ? 0 : box.y0 - 14, menu?.y ?? host.screenH)))
+    // The spring unfolds the card and scales it at the same time.
+    readonly property int springPad: Look.popoverPad(m3.cw, m3.side ? 0 : 2 * Math.max(box.placeH, box.fullH), m3.side ? 40 : 14)
+    readonly property int cropX: Math.floor(Math.max(0, Math.min(m3.side ? 0 : box.x - springPad, menu?.x ?? host.screenW)))
+    readonly property int cropY: Math.floor(Math.max(0, Math.min(m3.side ? 0 : box.y0 - 14 - springPad, menu?.y ?? host.screenH)))
     x: host.screenX + cropX; y: host.screenY + cropY
-    width: Math.ceil(Math.min(host.screenW, Math.max((m3.side ? 12 : box.x) + m3.cw,
+    width: Math.ceil(Math.min(host.screenW, Math.max((m3.side ? 12 : box.x) + m3.cw + springPad,
                      menu ? menu.x + menu.width : 0))) - cropX
-    height: Math.ceil(Math.min(host.screenH, Math.max(m3.side ? host.screenH : box.y0 + box.fullH + 14,
+    height: Math.ceil(Math.min(host.screenH, Math.max(m3.side ? host.screenH : box.y0 + box.fullH + 14 + springPad,
                       menu ? menu.y + menu.height : 0))) - cropY
     function activatePanel() { if (open) requestActivate() }
     onVisibleChanged: {
@@ -379,9 +381,9 @@ Window {
             x: ln.ctx ? Math.min(ln.host.screenW - width - 8, ln.box.x + ln.ctx.x) : 0
             y: ln.ctx ? Math.min(ln.host.screenH - height - 8, ln.box.y + ln.ctx.y) : 0
             radius: Look.sq ? 0 : 22
-            ShellGlass { on: Look.liquid && ln.rs.transparency !== false }
+            ShellGlass { id: popupGlass; dark: !Look.golden || !lpal.light; on: Look.liquid && ln.rs.transparency !== false }
             color: ln.col(ln.th.bg, Math.min(1, ln.alpha + 0.12))
-            border.width: 1; border.color: ln.col(ln.th.bd)
+            border.width: Look.golden && popupGlass.painted ? 0 : 1; border.color: ln.col(ln.th.bd)
             MouseArea { anchors.fill: parent }
             Column {
                 id: ctxC
@@ -414,9 +416,9 @@ Window {
             x: side ? ln.box.x + ln.box.width + 12 : Math.max(8, ln.box.x + ln.box.width - width)
             y: side ? Math.max(8, Math.min(ln.host.screenH - height - 8, ln.box.y)) : Math.min(ln.host.screenH - height - 8, ln.box.y + 84)
             radius: Look.sq ? 0 : 28
-            ShellGlass { on: Look.liquid && ln.rs.transparency !== false }
+            ShellGlass { id: popupGlass; dark: !Look.golden || !lpal.light; on: Look.liquid && ln.rs.transparency !== false }
             color: ln.col(ln.th.bg, Math.min(1, ln.alpha + 0.12))
-            border.width: 1; border.color: ln.col(ln.th.bd)
+            border.width: Look.golden && popupGlass.painted ? 0 : 1; border.color: ln.col(ln.th.bd)
             opacity: visible ? 1 : 0
             MouseArea { anchors.fill: parent }
             Column {
@@ -478,7 +480,7 @@ Window {
                         readonly property bool on: modelData[0] === ls.value
                         width: (ls.width - 6) / ls.opts.length; height: 30; radius: Look.sq ? 0 : (15)
                         color: on ? ln.col(ln.th.sel) : (som.containsMouse ? ln.col(ln.th.bg, 0.5) : "transparent")
-                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Behavior on color { ColorAnimation { duration: Look.golden ? Look.motionDuration(140) : 140 } }
                         DText { anchors.centerIn: parent; text: so.modelData[1]; font.family: ln.ff; font.pixelSize: 12
                             font.weight: so.on ? Font.DemiBold : Font.Normal; color: so.on ? ln.col(ln.th.selfg) : ln.col(ln.th.fg) }
                         MouseArea { id: som; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ls.chosen(so.modelData[0]) }

@@ -30,6 +30,7 @@ QtObject {
     }
     property Bar barWindow: Bar {
         id: mainBar
+        verticalWindow: vertical ? root.sideBar?.item ?? null : null
         widgetStats: root.desktop?.item?.wantsStats ?? false
         onFocusedIdChanged: Qt.callLater(root.stackBar)
     }

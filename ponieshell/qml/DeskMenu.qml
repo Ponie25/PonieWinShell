@@ -50,7 +50,7 @@ Window {
     readonly property int quick: 260
     readonly property int shape: 420
 
-    NPal { id: pal; theme: "shell"; alpha: 0.8 }
+    NPal { id: pal; backgroundTone: surfaceGlass.backgroundTone; theme: "shell"; alpha: 0.8 }
     readonly property var backend: ConfigBackend.wallpapers
     readonly property bool wallsOn: backend.pickerEnabled
     property var walls: []
@@ -100,7 +100,7 @@ Window {
         scale: tm.pressed ? 0.94 : 1
         Behavior on radius { NumberAnimation { duration: dm.shape; easing.type: Easing.OutBack; easing.overshoot: 1.5 } }
         Behavior on color { ColorAnimation { duration: dm.quick; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: Look.golden ? Look.motionDuration(200) : 200; easing.type: Easing.OutCubic } }
         Column {
             anchors.centerIn: parent
             spacing: 5
@@ -138,7 +138,7 @@ Window {
             width: 38; height: 38; kind: "cookie"
             color: scm.containsMouse ? pal.primary : pal.container
             rotation: scm.containsMouse ? 30 : 0
-            Behavior on rotation { NumberAnimation { duration: 520; easing.type: Easing.OutBack } }
+            Behavior on rotation { NumberAnimation { duration: Look.golden ? Look.motionDuration(520) : 520; easing.type: Easing.OutBack } }
             MIcon { anchors.centerIn: parent; rotation: -parent.rotation; size: 18; name: sc.icon; glyph: sc.glyph
                 color: scm.containsMouse ? pal.inkPrimary : pal.inkContainer }
         }
@@ -157,7 +157,7 @@ Window {
             on: Look.shadows && Look.shadowPanels; size: Look.shadowSize; strength: Look.shadowStrength }
         Rectangle {
             id: card
-            ShellGlass { materialRole: "menu" }
+            ShellGlass { id: surfaceGlass; sampleInk: Look.golden; dark: !Look.golden || !pal.light; materialRole: "menu" }
             Frame { }      // V4.98 Minimal mode
             readonly property real w: 316
             readonly property real fullH: col.implicitHeight + 24
@@ -172,7 +172,7 @@ Window {
             clip: true
             radius: Look.sq ? 0 : (28 + 8 * (1 - dm.unfold))
             color: pal.surface
-            border.width: 1
+            border.width: Look.golden && surfaceGlass.painted ? 0 : 1
             border.color: pal.line
             opacity: dm.fade
             transform: Scale {
@@ -220,7 +220,7 @@ Window {
                     model: dm.walls
                     boundsBehavior: Flickable.StopAtBounds
                     property real goal: 0
-                    NumberAnimation { id: wlGlide; target: wl; property: "contentX"; duration: 420; easing.type: Easing.OutCubic }
+                    NumberAnimation { id: wlGlide; target: wl; property: "contentX"; duration: Look.golden ? Look.motionDuration(420) : 420; easing.type: Easing.OutCubic }
                     WheelHandler { onWheel: function(e) {
                         const max = Math.max(0, wl.contentWidth - wl.width)
                         wl.goal = Math.max(0, Math.min(max, (wlGlide.running ? wl.goal : wl.contentX) - (e.angleDelta.y || e.angleDelta.x) * 0.9))
@@ -234,7 +234,7 @@ Window {
                         opacity: it
                         transform: Translate { x: (1 - wt.it) * 30 }
                         scale: tm.pressed ? 0.93 : 1
-                        Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        Behavior on scale { NumberAnimation { duration: Look.golden ? Look.motionDuration(220) : 220; easing.type: Easing.OutCubic } }
                         Item {
                             anchors.fill: parent
                             anchors.margins: wt.cur ? 4 : 0

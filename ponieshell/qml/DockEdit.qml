@@ -55,16 +55,17 @@ Window {
     }
     function dismiss() { open = false }
     function settings() { dismiss(); ConfigBackend.openSettings("dock") }
-    NPal { id: pal; theme: "shell"; alpha: 0.96 }
+    NPal { id: pal; backgroundTone: surfaceGlass.backgroundTone; theme: "shell"; alpha: 0.96 }
     readonly property var dc: dock ? dock.config : ({})
     readonly property bool vert: dock ? dock.vert : false
 
     visible: open || t > 0.02
     color: "transparent"
     x: menu.baseX - 18
-    y: menu.baseY
+    readonly property int springPad: Look.popoverPad(menu.width, menu.fullH, 18)
+    y: menu.baseY - springPad
     width: menu.width + 36
-    height: menu.fullH
+    height: menu.fullH + 2 * springPad
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton; onClicked: de.dismiss() }
     Item { id: keyboard; focus: de.open; Keys.onEscapePressed: de.dismiss() }
 
@@ -74,7 +75,7 @@ Window {
     readonly property bool fromBottom: !dock || dock.edge === "bottom"
     Rectangle {
         id: menu
-        ShellGlass {}
+        ShellGlass { id: surfaceGlass; sampleInk: Look.golden; dark: !Look.golden || !pal.light }
         Frame { }      // V4.98 Minimal mode
         readonly property real fullH: mcol.implicitHeight + 16
         // just off the dock: above it at the bottom, beside it on a side; along it, where you clicked
@@ -86,11 +87,11 @@ Window {
         width: 252
         height: Math.max(40, fullH * (0.42 + 0.58 * de.et))
         x: 18 + (de.vert ? (de.dock.edge === "left" ? -18 : 18) * (1 - de.et) : 0)
-        y: de.fromBottom ? fullH - height : 0
+        y: de.springPad + (de.fromBottom ? fullH - height : 0)
         radius: Look.sq ? 0 : (24)
         clip: true
         color: pal.surface
-        border.width: 1; border.color: pal.line
+        border.width: Look.golden && surfaceGlass.painted ? 0 : 1; border.color: pal.line
         opacity: Math.min(1, de.t * 3)
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton }
         Column {
@@ -159,7 +160,7 @@ Window {
         height: visible ? 42 : 0
         radius: Look.sq ? 0 : (14)
         color: mim.containsMouse ? (danger ? Qt.rgba(1, 0.3, 0.3, 0.16) : pal.card) : "transparent"
-        Behavior on color { ColorAnimation { duration: 120 } }
+        Behavior on color { ColorAnimation { duration: Look.golden ? Look.motionDuration(120) : 120 } }
         opacity: de.stg(mi.idx)
         transform: Translate { y: (de.fromBottom ? 10 : -10) * (1 - de.stg(mi.idx)) }
         MIcon { x: 14; anchors.verticalCenter: parent.verticalCenter; name: mi.sym; glyph: mi.glyph; size: 18; color: mi.danger ? "#ffb4ab" : pal.dim }

@@ -53,14 +53,14 @@ Window {
     PanelCloseTimer { id: closeT; panelOpen: open }
     // niri: blur behind the card (Hyprland blurs this layer with its own rule)
     color: "transparent"
-    readonly property real pad: Math.max(40, Look.shadowSize)
+    readonly property real pad: Math.max(40, Look.shadowSize) + Look.popoverPad(panel.width, panel.height, 40)
     width: panel.width + 2 * pad
     height: panel.height + 2 * pad
     x: (edge === "left" ? 92 : (edge === "right" ? Screen.width - panel.width - 92 : (Screen.width - panel.width) / 2)) - pad
     y: (edge === "bottom" ? Screen.height - panel.height - 92 : (Screen.height - panel.height) / 2) - pad
     MouseArea { anchors.fill: parent; onClicked: am.open = false }
 
-    Shadow { x: panel.x; y: panel.y; width: panel.width; height: panel.height; radius: Look.sq ? 0 : (panel.radius); opacity: panel.opacity; scale: panel.scale
+    Shadow { x: panel.x + (Look.golden ? panelShift.x : 0); y: panel.y + (Look.golden ? panelShift.y : 0); width: panel.width; height: panel.height; radius: Look.sq ? 0 : (panel.radius); opacity: panel.opacity; scale: panel.scale
         transformOrigin: panel.transformOrigin; on: Look.shadows && Look.shadowPanels }
     Rectangle {
         id: panel
@@ -72,11 +72,11 @@ Window {
         y: am.pad
         radius: Look.sq ? 0 : (32)
         color: pal.surface
-        border.width: 1; border.color: pal.line
+        border.width: Look.golden && menuGlass.painted ? 0 : 1; border.color: pal.line
         opacity: Math.min(1, am.et * 1.5)
         scale: Look.glassSprings ? Look.popoverScale(am.et, width) : 0.9 + 0.1 * am.et
         transformOrigin: am.edge === "left" ? Item.Left : (am.edge === "right" ? Item.Right : Item.Bottom)
-        transform: Translate { y: am.edge === "bottom" ? (1 - am.et) * 40 : 0; x: am.edge === "left" ? (1 - am.et) * -40 : (am.edge === "right" ? (1 - am.et) * 40 : 0) }
+        transform: Translate { id: panelShift; y: am.edge === "bottom" ? (1 - am.et) * 40 : 0; x: am.edge === "left" ? (1 - am.et) * -40 : (am.edge === "right" ? (1 - am.et) * 40 : 0) }
         clip: true
         HoverHandler { onHoveredChanged: am.overPanel = hovered }
         MouseArea { anchors.fill: parent }

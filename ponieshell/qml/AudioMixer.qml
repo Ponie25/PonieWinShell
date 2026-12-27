@@ -10,6 +10,10 @@ Column {
     required property var pal
     property bool glassCards: false
     spacing: glassCards ? 11 : 5
+    readonly property real masterHeight: 98
+    readonly property real streamHeight: 84
+    // The initial page shows Output and three complete app cards.
+    readonly property real pageHeight: masterHeight + 3 * (streamHeight + spacing)
     component Divider: Rectangle {
         width: mixer.width
         height: 1
@@ -85,7 +89,7 @@ Column {
         readonly property bool master: nodes.length === 0
         readonly property bool card: mixer.glassCards
         readonly property bool stacked: card || (Look.liquid && label !== "" && width < 300)
-        implicitHeight: card ? (master ? 98 : 84) : stacked ? 58 : label ? 38 : 30
+        implicitHeight: card ? (master ? mixer.masterHeight : mixer.streamHeight) : stacked ? 58 : label ? 38 : 30
         Rectangle {
             visible: line.card
             anchors.fill: parent; radius: 26
@@ -214,7 +218,7 @@ Column {
     Heading { visible: !mixer.glassCards; topPadding: 3; text: Tr.t("Apps") }
     Rectangle {
         visible: mixer.apps.length === 0
-        width: mixer.width; height: mixer.glassCards ? Math.max(84, hint.implicitHeight + 24) : hint.implicitHeight
+        width: mixer.width; height: mixer.glassCards ? Math.max(mixer.streamHeight, hint.implicitHeight + 24) : hint.implicitHeight
         radius: 26
         color: !mixer.glassCards || emptyGlass.painted ? "transparent" : mixer.pal.surface
         ControlGlass { id: emptyGlass; colors: mixer.pal; visible: mixer.glassCards }

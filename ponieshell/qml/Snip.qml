@@ -49,7 +49,7 @@ Window {
     // Keep the overlay composited by DWM. An opaque screen-sized window
     // can engage fullscreen VRR while the pointer moves. The shot fills it.
     color: "transparent"
-    NPal { id: pal; theme: "shell"; alpha: 0.94 }
+    NPal { id: pal; backgroundTone: surfaceGlass.backgroundTone; theme: "shell"; alpha: 0.94 }
     function showShot(source) {
         CaptureBackend.prepareOverlay(sn)
         pic = source
@@ -312,10 +312,10 @@ Window {
         anchors.horizontalCenter: parent.horizontalCenter
         y: parent.height - height - 36 + (1 - sn.t) * 40
         opacity: sn.t
-        ShellGlass {}
+        ShellGlass { id: surfaceGlass; sampleInk: Look.golden; dark: !Look.golden || !pal.light }
         width: barRow.implicitWidth + 16; height: 60; radius: Look.sq ? 0 : (30)
         color: pal.surface
-        border.width: 1; border.color: pal.line
+        border.width: Look.golden && surfaceGlass.painted ? 0 : 1; border.color: pal.line
         // over the selection: it moves up out of the way
         Behavior on width { NumberAnimation { duration: Look.motionDuration(240); easing.type: Easing.OutCubic } }
         MouseArea { anchors.fill: parent }     // clicks on the bar never start a box

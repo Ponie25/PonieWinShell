@@ -12,10 +12,15 @@ Item {
     property bool out: false             // on its way out
     signal closed()
     signal timedOut()
-    NPal { id: fallback }
+    NPal {
+        id: fallback
+        theme: Look.golden && nc.popup ? (nc.nf?.theme ?? "shell") : "shell"
+        alpha: Look.golden && nc.popup ? (nc.nf?.popupAlpha ?? 0.9) : 0.9
+        backgroundTone: cardGlass.backgroundTone
+    }
     property var historyPalette: null
     property bool inViewport: true
-    readonly property var pal: historyPalette ?? nf?.pal ?? fallback
+    readonly property var pal: historyPalette ?? (Look.golden && popup ? fallback : (nf?.pal ?? fallback))
     readonly property bool urgent: n && n.urgency === 2
     readonly property var made: new Date(n?.created ?? Date.now())
     readonly property int fs: nf ? nf.fontSize : 14
@@ -49,6 +54,8 @@ Item {
     Rectangle {
         id: bg
         ShellGlass {
+            id: cardGlass
+            sampleInk: Look.golden && nc.popup
             on: Look.liquid && (nc.popup || (!!nc.historyPalette && nc.inViewport))
             nativeBlur: nc.popup ? (nc.nf?.popupBlur ?? true) : (nc.nf?.ccBlur ?? true)
             dark: !nc.pal.light
@@ -60,7 +67,7 @@ Item {
         anchors.fill: parent
         radius: Look.sq ? 0 : (nc.nf ? nc.nf.radius : 26)
         color: nc.popup || nc.historyPalette ? nc.pal.surface : nc.glass ? nc.pal.inset : nc.pal.card
-        border.width: nc.urgent ? 1.5 : nc.historyPalette ? 0 : (nc.popup || nc.glass ? 1 : 0)
+        border.width: nc.urgent ? 1.5 : (nc.historyPalette || (Look.golden && cardGlass.painted)) ? 0 : (nc.popup || nc.glass ? 1 : 0)
         border.color: nc.urgent ? "#FFB4AB" : nc.pal.line
         clip: true
         // the time it has left, as a thin line along the bottom

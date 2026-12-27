@@ -32,6 +32,13 @@ Window {
     onClosing: event => { event.accepted = false; root.finishEditing() }
 
     function info(id) { for (let i = 0; i < cat.length; i++) if (cat[i].id === id) return cat[i]; return null }
+    function cancelGeometry(w) {
+        if (!Look.golden || !w || !w.dragging) return
+        guideX = false
+        guideY = false
+        w.dragging = false
+        w.adopt()
+    }
     function snap(v, lo, hi, size, guideProp) {
         // magnets: screen edges and center; optional grid
         const m = 10
@@ -172,6 +179,7 @@ Window {
                     fr.w.px = nx
                     fr.w.py = ny
                 }
+                onCanceled: ed.cancelGeometry(fr.w)
                 onReleased: {
                     ed.guideX = false; ed.guideY = false
                     fr.w.px = Math.round(fr.w.px); fr.w.py = Math.round(fr.w.py)
@@ -242,6 +250,7 @@ Window {
                                 w.py = h.indexOf("t") >= 0 ? ay - w.ch * s : ay
                             }
                         }
+                        onCanceled: ed.cancelGeometry(fr.w)
                         onReleased: {
                             const w = fr.w
                             w.px = Math.round(w.px); w.py = Math.round(w.py)

@@ -19,7 +19,7 @@ Window {
     property real screenH: 1080
     signal finishedClosing()
 
-    readonly property real pad: 24
+    readonly property real pad: Look.golden ? Math.max(24, Math.ceil(Look.shadowSize + Math.round(Look.shadowSize * 0.25))) : 24
     readonly property real cw: isl ? isl.cw : 520
     readonly property real ch: isl ? isl.ch : 318
     readonly property bool isOpen: isl ? isl.big : false
@@ -83,7 +83,7 @@ Window {
 
     Rectangle {
         id: card
-        ShellGlass { materialRole: "menu" }
+        ShellGlass { materialRole: "menu"; dark: !Look.golden || !win.pal?.light }
         Frame { }
         property real t: win.isOpen ? 1 : 0
         Component.onCompleted: {

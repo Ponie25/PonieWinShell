@@ -7,7 +7,7 @@ import "ControlCenterLayout.js" as Layout
 Item {
     id: plate
     required property var colors
-    property bool controlTile: false
+    property bool controlTile: Look.golden && colors.floatingGlass === true
     readonly property bool floating: !!colors.glassSource || (Look.golden && colors.floatingGlass === true)
     readonly property bool painted: glass.painted
     anchors.fill: parent

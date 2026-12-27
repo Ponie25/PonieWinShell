@@ -345,14 +345,18 @@ Window {
         height: {
             if (Look.liquid) {
                 const extraRows = Math.max(0, 6 - (restingGrid.rows || 1))
-                return Math.min(availableHeight, (restingGrid.height || Layout.glassCell) + extraRows * Layout.glassStep + footerSpace)
+                const base = (restingGrid.height || Layout.glassCell) + extraRows * Layout.glassStep
+                // Fit complete cards when there is space. A long list still scrolls.
+                const page = !Look.golden ? 0 : cc.tab === "audio" ? audioPage.item?.pageHeight ?? 0
+                    : cc.tab === "overview" ? overviewLoader.implicitHeight : 0
+                return Math.min(availableHeight, Math.max(base, page) + footerSpace)
             }
             if (controls.editing) return Math.min(availableHeight, Math.max(320, fl.y + controls.implicitHeight + editFooter.height + 37))
             if (cc.tab === "audio") return Math.min(availableHeight, Math.max(224, fl.y + audioPage.contentHeight + footerSpace + 4))
             return availableHeight
         }
         Behavior on height {
-            enabled: !Look.liquid && cc.motionEnabled && cc.t >= 1
+            enabled: (!Look.liquid || Look.golden) && cc.motionEnabled && cc.t >= 1
             NumberAnimation { duration: Look.motionDuration(Look.lite ? 140 : 260); easing.type: Easing.BezierSpline; easing.bezierCurve: Look.decel }
         }
         radius: Look.sq ? 0 : 32
@@ -461,17 +465,24 @@ Window {
             }
         }
 
-        // A stationary viewport. Its geometry depends on the controls grid,
-        // never on a lazy page's implicitHeight or the number of notifications.
+        // Clip the page deck beyond the outer halo. The native DWM host
+        // reads these same clipping bounds from the QQuickItem hierarchy.
+        Item {
+            id: pageClip
+            readonly property real pad: Look.golden ? Layout.glassGap : 0
+            x: -pad; y: -pad
+            width: panel.width + 2 * pad
+            height: panel.height - panel.footerSpace + 2 * pad
+            clip: Look.golden
+        }
         Item {
             id: pager
+            parent: Look.golden ? pageClip : panel
             objectName: "controlPages"
-            width: parent.width
-            height: parent.height - panel.footerSpace
-            // Keep shadows outside the grid. Clip again for page transitions,
-            // editing and any content that actually scrolls.
-            readonly property bool showEdges: Look.golden && !slide.running && destination === 0 &&
-                                               !controls.editing && fl.contentHeight <= fl.height
+            x: pageClip.pad; y: pageClip.pad
+            width: panel.width
+            height: panel.height - panel.footerSpace
+            readonly property bool showEdges: Look.golden
             clip: cc.compactNav && !showEdges
             readonly property real stride: width + Layout.glassGap
             property int destination: 0
@@ -528,9 +539,11 @@ Window {
                 enabled: pager.destination === 3
                 Flickable {
                     id: historyView
-                    y: notificationHeader.visible ? notificationHeader.height + Layout.glassGap : 0
-                    width: parent.width; height: Math.max(0, parent.height - y)
-                    contentHeight: historyContent.implicitHeight
+                    x: -pageClip.pad
+                    y: (notificationHeader.visible ? notificationHeader.height + Layout.glassGap : 0) - pageClip.pad
+                    width: parent.width + 2 * pageClip.pad
+                    height: Math.max(0, parent.height - y + pageClip.pad)
+                    contentHeight: historyContent.implicitHeight + 2 * pageClip.pad
                     boundsBehavior: Flickable.StopAtBounds
                     clip: true
                     Controls.ScrollBar.vertical: Basic.ScrollBar {}
@@ -544,7 +557,7 @@ Window {
                 enabled: pager.destination === 2
                 contentHeight: overviewLoader.implicitHeight
                 boundsBehavior: Flickable.StopAtBounds
-                clip: true
+                clip: !pager.showEdges
                 Controls.ScrollBar.vertical: Basic.ScrollBar {}
             }
             Flickable {
@@ -575,6 +588,7 @@ Window {
                     colors: pal
                     states: cc.controlStates
                     scrollHost: fl
+                    barTarget: Look.golden ? host : null
                     motionEnabled: cc.motionEnabled
                     mediaComponent: largePlayer
                     active: cc.visible && cc.tab === "control" && !cc.atNotifications && visible
@@ -586,7 +600,8 @@ Window {
                 Column {
                     id: historyContent
                     parent: cc.compactNav ? historyView.contentItem : ctl
-                    width: cc.compactNav ? historyView.width : ctl.width
+                    x: pageClip.pad; y: pageClip.pad
+                    width: cc.compactNav ? historyPage.width : ctl.width
                     visible: !Look.liquid || cc.compactNav
                     spacing: 10
                     // ---- notifications
@@ -989,8 +1004,9 @@ Window {
             active: cc.visible && (cc.tab === "audio" || (cc.compactNav && visible))
             sourceComponent: Flickable {
                 id: audioView
+                readonly property real pageHeight: Math.min(contentHeight, audioMixer.y + audioMixer.pageHeight)
                 contentHeight: audioContent.y + audioContent.implicitHeight
-                clip: true
+                clip: !pager.showEdges
                 boundsBehavior: Flickable.StopAtBounds
                 Controls.ScrollBar.vertical: Basic.ScrollBar { }
                 Column {

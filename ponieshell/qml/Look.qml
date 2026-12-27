@@ -102,6 +102,25 @@ QtObject {
         try { return JSON.parse(ConfigBackend.barConfigJson).height || 38 }
         catch (e) { return 38 }
     }
+    // Account for the peak of the existing spring on each side of the
+    // swapchain. Leave all legacy window rectangles unchanged.
+    readonly property real popoverOvershoot: {
+        if (!glassSprings || !motionEnabled) return 0
+        // The Qt spline stays inside its control hull, but can extend
+        // beyond the analytic response used by settle().
+        let peak = Motion.spring(Math.PI / Motion.frequency)
+        for (let i = 1; i < Motion.springCurve.length; i += 2)
+            peak = Math.max(peak, Motion.springCurve[i])
+        return peak - 1
+    }
+    function popoverPad(width, height, travel) {
+        return Math.ceil((Math.max(width, height) + travel) * popoverOvershoot)
+    }
+    readonly property real trayPad: {
+        if (!golden || !shadows || !shadowPanels) return 16
+        const size = shadowSize * 0.8
+        return Math.max(16, Math.ceil(size + Math.round(size * 0.25) + 10))
+    }
     function popoverScale(progress, extent) {
         const from = Math.min(1, sourceHeight / Math.max(1, extent))
         return from + (1 - from) * progress

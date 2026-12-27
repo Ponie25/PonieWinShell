@@ -9,6 +9,7 @@ Column {
     required property var colors
     required property var states
     required property Flickable scrollHost
+    property var barTarget: null
     property bool motionEnabled: true
     property Component mediaComponent
     property bool active: false
@@ -481,7 +482,8 @@ Column {
                 colors: grid.colors
                 x: board.tileX(placement); y: placement.top
                 width: board.tileWidth(placement)
-                dropPreview: grid.galleryItem?.key === placement.key
+                dropPreview: grid.galleryItem?.key === placement.key ||
+                    (editPointer.overBar && editPointer.canPin && grid.selected === placement.key)
                 opacity: dropPreview ? 0.66 : 1
                 height: placement.height
                 selected: grid.selected === placement.key
@@ -514,7 +516,11 @@ Column {
             property point pointer
             property bool resizing: false
             property bool moved: false
-            cursorShape: (pressed ? resizing : overCorner(mouseX, mouseY)) ? Qt.SizeFDiagCursor
+            property bool overBar: false
+            readonly property bool canPin: !!grid.selectedControl?.bar &&
+                !grid.barModules.includes(grid.selectedControl.bar)
+            cursorShape: overBar ? (canPin ? Qt.DragCopyCursor : Qt.ForbiddenCursor)
+                : (pressed ? resizing : overCorner(mouseX, mouseY)) ? Qt.SizeFDiagCursor
                 : pressed && origin && !menuPressed ? Qt.ClosedHandCursor
                 : overRemove(mouseX, mouseY) ? Qt.PointingHandCursor
                 : hit(mouseX, mouseY) ? Qt.OpenHandCursor : Qt.ArrowCursor
@@ -540,6 +546,7 @@ Column {
                 return !!item && item.visible && item.control.sizes.length > 1 && onHandle(item, item.resizeRect, x, y)
             }
             function cancelGesture() {
+                overBar = false
                 if (origin) grid.preview = null
                 origin = null
                 moved = false
@@ -549,6 +556,13 @@ Column {
                 const dx = pointer.x - start.x, dy = pointer.y - start.y
                 if (!moved && Math.abs(dx) + Math.abs(dy) < 8) return
                 moved = true
+                // Qt keeps the mouse grab outside this window. Test the actual
+                // bar HWND in global logical coordinates, including side bars.
+                overBar = !resizing && !!grid.barTarget?.acceptsControl(mapToGlobal(pointer.x, pointer.y))
+                if (overBar) {
+                    grid.preview = null
+                    return
+                }
                 if (resizing) {
                     const size = Layout.snapSize(origin, dx / board.stepX, dy / (Look.liquid ? Layout.glassStep : 78))
                     grid.preview = Layout.resize(grid.draft, origin.key, size)
@@ -580,7 +594,10 @@ Column {
                 if (origin && moved) {
                     pointer = Qt.point(mouse.x, mouse.y)
                     updatePreview()
-                    if (grid.preview) grid.draft = grid.preview
+                    if (overBar) {
+                        if (canPin) grid.pinSelected()
+                        else if (grid.selectedControl?.bar) grid.status = Tr.t("Pinned to the bar")
+                    } else if (grid.preview) grid.draft = grid.preview
                 } else if (origin && (menuPressed || resizing)) grid.showTileOptions(mouse.x, mouse.y)
                 else if (origin && overRemove(start.x, start.y) && overRemove(mouse.x, mouse.y)
                         && hit(mouse.x, mouse.y)?.key === origin.key) grid.removeSelected()
