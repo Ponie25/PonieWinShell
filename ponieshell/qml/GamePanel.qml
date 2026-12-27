@@ -80,20 +80,28 @@ Window {
             anchors.fill: parent
             property real vv: g.na ? 0 : g.v
             property real ph: 0
+            readonly property bool wavy: Look.wavy
+            readonly property real stroke: Look.golden ? Look.waveThick : 7
+            onWavyChanged: if (Look.golden) requestPaint()
+            onStrokeChanged: if (Look.golden) requestPaint()
             Behavior on vv { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(600); easing.type: Easing.OutCubic } }
-            Timer { interval: 33; repeat: true; running: gp.open && Look.motionEnabled && Look.wavy && !Look.lite && !g.na; onTriggered: rc.ph = (Date.now() % 2000) / 2000 * Math.PI * 2 }  // ~30 a second (V4.84)
+            Timer { interval: Look.golden && Look.fps > 0 ? Math.max(33, Math.round(1000 / Look.fps)) : 33; repeat: true; running: gp.open && Look.motionEnabled && rc.wavy && !Look.lite && !g.na && (!Look.golden || (rc.vv > 0 && rc.vv < 100)); onTriggered: rc.ph = (Date.now() % 2000) / 2000 * Math.PI * 2 }  // ~30 a second (V4.84)
             onVvChanged: requestPaint(); onPhChanged: requestPaint()
             renderStrategy: Canvas.Cooperative
             onPaint: {
                 const c = getContext("2d"); c.reset()
                 const cx = width / 2, cy = height / 2 + 6, r = width / 2 - 14
                 const len = Math.PI * 2 * Math.max(0.005, Math.min(1, vv / 100)), s = -Math.PI / 2
-                c.lineCap = "round"; c.lineWidth = 7
+                c.lineCap = "round"; c.lineWidth = rc.stroke
                 c.strokeStyle = gp.track
-                if (vv < 99) { c.beginPath(); c.arc(cx, cy, r, s + len + 0.32, s + Math.PI * 2 - 0.32); c.stroke() }
+                if (Look.golden && vv <= 0) {
+                    c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke()
+                    return
+                }
+                if (vv < 99 && (!Look.golden || len + 2 * 0.32 < Math.PI * 2)) { c.beginPath(); c.arc(cx, cy, r, s + len + 0.32, s + Math.PI * 2 - 0.32); c.stroke() }
                 if (g.na) return
                 c.strokeStyle = gp.primary; c.beginPath()
-                const n = Math.max(10, Math.round(len * 18)), amp = (Look.wavy ? 2.6 : 0) * Math.sin(Math.PI * Math.min(1, vv / 100))
+                const n = Math.max(10, Math.round(len * 18)), amp = (rc.wavy ? 2.6 : 0) * Math.sin(Math.PI * Math.min(1, vv / 100))
                 for (let i = 0; i <= n; i++) { const a = s + len * i / n, rr = r + amp * Math.sin(a * 10 - ph); const x = cx + rr * Math.cos(a), y = cy + rr * Math.sin(a); if (i === 0) c.moveTo(x, y); else c.lineTo(x, y) }
                 c.stroke()
             }
@@ -180,7 +188,12 @@ Window {
         on: Look.shadows && Look.shadowPanels }
     Rectangle {
         id: panel
-        ShellGlass { materialRole: "menu" }
+        ShellGlass {
+            id: menuGlass
+            materialRole: "menu"
+            nativeBlur: Look.golden ? gp.blurOn : (Window.window?.systemGlass ?? true)
+            opacity: Look.golden && !Look.reduceGlass ? gp.alpha * Look.glassOpacity : Look.glassOpacity
+        }
         Frame { }      // V4.98 Minimal mode
         width: 372
         x: 12 - 72 * (1 - gp.et)
@@ -190,7 +203,7 @@ Window {
         anchors.verticalCenter: parent.verticalCenter
         radius: Look.sq ? 0 : (30)
         color: gp.surface
-        border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.06)
+        border.width: Look.golden && menuGlass.painted ? 0 : 1; border.color: Qt.rgba(1, 1, 1, 0.06)
         opacity: Math.min(1, gp.et * 1.5)
         clip: true
         MouseArea { anchors.fill: parent }       // clicks on the panel do not close it

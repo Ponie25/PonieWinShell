@@ -56,8 +56,8 @@ Item {
     readonly property string barPosition: v("position", "top")
     readonly property bool vertical: barPosition === "left" || barPosition === "right"
     readonly property int defaultWindowGap: {
-        if (barStyle === "flat" || (!vertical && barStyle === "frame")) return 0
-        return !vertical && barStyle === "edge" ? 3 : 8
+        if (barStyle === "flat" || barStyle === "frame") return 0
+        return barStyle === "edge" ? 3 : 8
     }
 
     Flickable {
@@ -85,7 +85,7 @@ Item {
                 id: prev
                 visible: Prefs.previews
                 width: parent.width
-                height: 128
+                height: page.vertical ? 320 : 128
                 radius: M3.sq ? 0 : (M3.rL)
                 clip: true
                 border.width: 0
@@ -94,16 +94,17 @@ Item {
                     GradientStop { position: 0; color: M3.stageTop }
                     GradientStop { position: 1; color: M3.stageBottom }
                 }
-                readonly property string sty: { const x = page.barStyle; return x === "google" || x === "frame" || x === "floating" ? "dynamic" : x }
-                readonly property bool atTop: page.barPosition === "top"
-                readonly property real alpha: page.v("opacity", 0.72)
+                readonly property string sty: { const x = page.barStyle; return x === "google" || (!M3.mac && !page.vertical && (x === "frame" || x === "floating")) ? "dynamic" : x }
+                readonly property bool atTop: page.barPosition === "top" || page.barPosition === "right"
+                readonly property real alpha: M3.mac ? (M3.reduceGlass ? 1 : M3.glassOpacity * transparency.shown) : page.v("opacity", 0.72)
                 readonly property real h: 30 + (page.v("height", 38) - 38) * 0.5
-                readonly property color pill: Qt.rgba(0.05, 0.05, 0.05, Math.min(1, alpha + 0.12))
+                readonly property color pill: Qt.rgba(0.05, 0.05, 0.05, M3.mac ? alpha : Math.min(1, alpha + 0.12))
 
                 Rectangle {
-                    x: 60
-                    y: prev.atTop ? pbar.y + pbar.height + windowGapSlider.shown : pbar.y - height - windowGapSlider.shown
-                    width: prev.width - 120; height: 50
+                    x: !page.vertical ? 60 : page.barPosition === "right" ? prev.width - width - gap : gap
+                    readonly property real gap: pbar.edgeGap + (prev.h + windowGapSlider.shown) * pbar.scale
+                    y: page.vertical ? 60 : prev.atTop ? pbar.y + pbar.height + windowGapSlider.shown : pbar.y - height - windowGapSlider.shown
+                    width: page.vertical ? 50 : prev.width - 120; height: page.vertical ? prev.height - 120 : 50
                     radius: M3.sq ? 0 : 10
                     color: Qt.rgba(1, 1, 1, 0.05)
                 }
@@ -113,7 +114,8 @@ Item {
                     required property string side
                     property var mods: []
                     property bool soft: false
-                    readonly property var customGroups: (page.lay.groups || {})[side]
+                    readonly property var customGroups: (M3.mac || page.vertical) && (prev.sty === "pills" || prev.sty === "islands")
+                        ? undefined : (page.lay.groups || {})[side]
                     readonly property var groups: customGroups || (prev.sty === "pills" ? mods.map(m => [m]) : [mods])
                     visible: mods.length > 0
                     height: prev.h
@@ -128,7 +130,7 @@ Item {
                             delegate: Rectangle {
                                 id: group
                                 required property var modelData
-                                readonly property bool capsule: !!pz.customGroups || pz.soft || prev.sty === "pills"
+                                readonly property bool capsule: !(M3.mac && (prev.sty === "flat" || prev.sty === "island" || prev.sty === "frame" || prev.sty === "floating")) && (!!pz.customGroups || pz.soft || prev.sty === "pills")
                                 width: modules.width + (capsule ? 18 : 0)
                                 height: pz.height
                                 radius: M3.sq ? 0 : height / 2
@@ -157,16 +159,20 @@ Item {
 
                 Item {
                     id: pbar
-                    readonly property bool flat: prev.sty === "flat"
+                    readonly property bool flat: prev.sty === "flat" || prev.sty === "frame"
                     readonly property real edgeGap: page.defaultWindowGap
-                    x: flat ? 0 : 12; width: parent.width - (flat ? 0 : 24)
+                    width: parent.width - (flat ? 0 : 24)
                     height: prev.h
-                    y: prev.atTop ? edgeGap : parent.height - height - edgeGap
+                    rotation: page.vertical ? 90 : 0
+                    scale: page.vertical ? Math.min(1, (prev.height - 2 * edgeGap) / Math.max(1, width)) : 1
+                    readonly property real edgeCenter: edgeGap + height * scale / 2
+                    x: page.vertical ? (prev.atTop ? prev.width - edgeCenter : edgeCenter) - width / 2 : flat ? 0 : 12
+                    y: page.vertical ? (parent.height - height) / 2 : prev.atTop ? edgeGap : parent.height - height - edgeGap
                     Behavior on y { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
                     Rectangle {
                         anchors.fill: parent
-                        visible: prev.sty === "flat" || prev.sty === "island"
-                        radius: M3.sq ? 0 : (prev.sty === "island" ? height / 2 : 0)
+                        visible: pbar.flat || prev.sty === "island" || prev.sty === "floating"
+                        radius: M3.sq ? 0 : (prev.sty === "island" ? height / 2 : prev.sty === "floating" ? 18 : 0)
                         color: prev.pill
                         border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.1)
                     }
@@ -350,6 +356,7 @@ Item {
                 onCommitted: function(x) { page.setv("tray_size", Math.round(x)) }
             }
             SliderRow {
+                id: transparency
                 label: I18n.t("Transparency")
                 desc: I18n.t("Lower is more see-through. Blur sits behind it when blur is on")
                 from: 0.3; to: 1; step: 0.02; decimals: 2

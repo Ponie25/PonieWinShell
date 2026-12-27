@@ -92,7 +92,7 @@ Item {
                     Behavior on height { enabled: Look.motionEnabled; NumberAnimation { duration: host ? host.wsDur : 260; easing.type: host ? host.wsEase : Easing.OutBack; easing.overshoot: 1.4 } }
                     color: host && host.goo && gp ? (act ? host.wsTint(wid) : (occ ? gp.inkContainer : gp.track))
                                    : (act && host ? host.wsTint(wid) : (occ ? Qt.rgba(0.965, 0.961, 0.957, 0.62) : Qt.rgba(0.965, 0.961, 0.957, 0.24)))
-                    Text { anchors.centerIn: parent; visible: host && host.goo; opacity: act ? 1 : 0; text: String(wid)
+                    Text { anchors.centerIn: parent; rotation: -wsm.rotation; visible: host && host.goo; opacity: act ? 1 : 0; text: String(wid)
                         color: gp ? gp.inkPrimary : "#212121"; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Bold
                         Behavior on opacity { enabled: Look.motionEnabled; NumberAnimation { duration: 200 } } }
                     scale: wm.containsMouse && !act ? 1.18 : 1
@@ -119,6 +119,7 @@ Item {
                 // letters or numbers
                 Text {
                     visible: !wsm.dots && !wsm.pac && !wsm.gen
+                    rotation: -wsm.rotation
                     anchors.centerIn: parent
                     text: wsm.st === "numbers" ? String(wid) : String.fromCharCode(64 + wid)
                     font.family: Fonts.main; font.pixelSize: 14; font.weight: act ? Font.Bold : Font.Medium
@@ -155,6 +156,7 @@ Item {
                 Text {
                     anchors.centerIn: parent
                     visible: gw.visible && (gw.st === "bubbles" || gw.st === "numpills")
+                    rotation: -wsm.rotation
                     text: String(wid)
                     font.family: Fonts.main; font.pixelSize: 12; font.weight: act ? Font.Bold : Font.Medium
                     color: act && gp ? gp.inkPrimary : (occ && host ? host.fg : (host ? host.dim : "#aaaaaa"))

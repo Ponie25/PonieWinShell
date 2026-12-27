@@ -62,6 +62,8 @@ Window {
     readonly property bool hug: sty === "edge"
     readonly property bool hugFrame: hug && bc.edge_frame !== false
     readonly property color frameFill: body.frameFill
+    readonly property color notchColor: body.notchFill
+    readonly property color edgeColor: body.hfill
     readonly property bool framed: sty === "frame"
     readonly property bool card: sty === "floating"
     readonly property bool dyn: sty === "dynamic" || hug || framed || card
@@ -74,7 +76,7 @@ Window {
             ? Look.lumAt(0, bar.atBottom ? bar.screenH - bar.barH - bar.gap : bar.gap,
                          bar.screenW, bar.barH, bar.screenW, bar.screenH)
             : barLens.backgroundTone
-        alpha: Math.min(1, bar.alpha + 0.04)
+        alpha: Look.golden ? bar.lensOpacity : Math.min(1, bar.alpha + 0.04)
     }
     readonly property var gpal: gp
     readonly property bool hideOn: bc.autohide === true
@@ -101,7 +103,7 @@ Window {
     readonly property int nws: bc.workspaces ? Number(bc.workspaces) : 4
     readonly property string wsStyle: ["pacman", "letters", "numbers", "lines", "squares", "rings", "bubbles", "numpills"].indexOf(bc.ws_style) >= 0 ? bc.ws_style : "dots"
     readonly property string wsAnim: ["smooth", "snappy"].indexOf(bc.ws_anim) >= 0 ? bc.ws_anim : "bouncy"
-    readonly property int wsEase: wsAnim === "bouncy" ? (Look.liquid ? Easing.OutCubic : Easing.OutBack) : (wsAnim === "snappy" ? Easing.OutQuint : Easing.OutCubic)
+    readonly property int wsEase: wsAnim === "bouncy" ? (Look.liquid && !Look.golden ? Easing.OutCubic : Easing.OutBack) : (wsAnim === "snappy" ? Easing.OutQuint : Easing.OutCubic)
     readonly property int wsDur: wsAnim === "snappy" ? 150 : (wsAnim === "smooth" ? 340 : 260)
 
     readonly property var logos: ({
@@ -133,8 +135,11 @@ Window {
 
     readonly property color fg: goo || Look.golden ? gp.fg : "#F6F5F4"
     readonly property color dim: Look.liquid ? fg : goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
-    readonly property color line: goo ? "transparent" : Qt.rgba(1, 1, 1, 0.09)
+    readonly property color line: goo || Look.golden ? "transparent" : Qt.rgba(1, 1, 1, 0.09)
     readonly property real alpha: Look.flat ? 1 : (bc.opacity !== undefined ? Number(bc.opacity) : 0.72)
+    // Bar transparency scales only the lens. Foreground, geometry and popups stay independent.
+    readonly property real lensOpacity: Look.golden && !Look.reduceGlass ? Look.glassOpacity * alpha : Look.glassOpacity
+    readonly property bool oneSurface: Look.golden && (sty === "flat" || sty === "island" || framed || card)
     readonly property color bg: Look.sq ? gp.minSurface : (goo ? gp.surface : Qt.rgba(0.05, 0.05, 0.05, alpha))
     readonly property real gap: hug ? 3 : (floating ? 8 : 0)
     readonly property real windowGap: (bc.window_gap !== undefined && bc.window_gap !== null && Number.isFinite(Number(bc.window_gap)))
@@ -775,7 +780,7 @@ Window {
         menu.dockSpace = dockSpace ?? -1
         menu.open = !menu.open
     }
-    function openToday() { isl.openInfo("today", true) }
+    function openToday() { isl.openInfo(Look.golden && vertical ? (bc.island_tab || "today") : "today", true) }
     function showVolume(cx, cy, dockSpace) {
         const menu = volumeMenu.request("VolumeMenu.qml")
         if (!menu) return
@@ -1112,7 +1117,9 @@ Window {
         id: zone
         required property string side
         property var mods: []
-        readonly property var savedGroups: ((bar.bc.layout || {}).groups || {})[side]
+        // Style overrides are visual only. Dynamic must recover the stored grouping verbatim.
+        readonly property var savedGroups: Look.golden && (bar.sty === "islands" || bar.sty === "pills")
+            ? undefined : ((bar.bc.layout || {}).groups || {})[side]
         readonly property bool custom: Array.isArray(savedGroups)
         readonly property var groups: BarGroups.partition(mods, savedGroups, bar.sty === "pills")
         readonly property bool any: width > 0
@@ -1143,13 +1150,13 @@ Window {
                 y: bar.hug ? 4 : 0
                 visible: width > 0
                 radius: Look.sq ? 0 : height / 2
-                color: pillGlass.painted || !pillBackground ? "transparent" : bar.hug ? body.hpill
+                color: pillGlass.painted || !pillBackground || bar.oneSurface ? "transparent" : bar.hug ? body.hpill
                     : zone.custom && (bar.sty === "flat" || bar.sty === "island" || bar.notch)
                     ? Qt.lighter(bar.bg, 2.7) : bar.bg
                 Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(300) } }
                 border.width: !pillGlass.painted && pillBackground ? 1 : 0
                 border.color: bar.line
-                ShellGlass { id: pillGlass; dark: !gp.light; replaceBase: false; fineEdges: true; on: Look.liquid && group.pillBackground && !bar.card && !bar.framed && bar.sty !== "island" && bar.sty !== "flat" }
+                ShellGlass { id: pillGlass; opacity: bar.lensOpacity; dark: !gp.light; replaceBase: false; fineEdges: true; on: Look.liquid && group.pillBackground && !bar.card && !bar.framed && bar.sty !== "island" && bar.sty !== "flat" }
                 Frame { visible: Look.sq && Look.frameIn > 0 && group.pillBackground && !bar.hug }
 
                 Row {
@@ -1216,7 +1223,7 @@ Window {
         // island / flat / frame / floating single background
         Rectangle {
             id: bodyBg
-            ShellGlass { id: barLens; sampleInk: true; dark: !gp.light }
+            ShellGlass { id: barLens; opacity: bar.lensOpacity; sampleInk: true; dark: !gp.light }
             Frame { }
             anchors.fill: parent
             visible: (bar.sty === "island" || bar.sty === "flat" || bar.framed || bar.card) && bar.barK > 0.01
@@ -1235,7 +1242,7 @@ Window {
         readonly property bool soft: bar.sty === "islands" || bar.goo
         readonly property var pillItems: zl.pillItems.concat(zc.pillItems, zr.pillItems)
         readonly property real edge: bar.sty === "island" ? 16 : (bar.sty === "flat" ? 14 : (bar.framed || bar.card ? 8 : 0))
-        readonly property color frameFill: Look.sq ? gp.minSurface : Qt.rgba(body.hbase.r, body.hbase.g, body.hbase.b, Look.flat ? 1 : Math.min(1, bar.alpha + 0.12))
+        readonly property color frameFill: Look.sq ? gp.minSurface : Qt.rgba(body.hbase.r, body.hbase.g, body.hbase.b, Look.golden ? bar.lensOpacity : Look.flat ? 1 : Math.min(1, bar.alpha + 0.12))
 
         // notch geometry
         readonly property real ngap: 22
@@ -1265,7 +1272,7 @@ Window {
                     return Qt.point(px, py)
                 }
                 visible: src && src.visible !== false && src.width > 0 && src.onlyIsland !== true && bar.barK > 0.01
-                opacity: bar.barK
+                opacity: bar.barK * (Look.golden ? bar.lensOpacity : 1)
                 x: pos.x; y: pos.y + 3
                 width: src ? src.width : 0; height: bar.barH
                 Rectangle { anchors.fill: parent; anchors.margins: -1; radius: Look.sq ? 0 : (bar.card && src === body ? 19 : height / 2); color: Qt.rgba(0, 0, 0, 0.18) }
@@ -1273,7 +1280,7 @@ Window {
             }
         }
 
-        readonly property color notchFill: Look.sq ? gp.minSurface : Qt.rgba(0.02, 0.02, 0.025, Look.flat ? 1 : bar.alpha)
+        readonly property color notchFill: Look.sq ? gp.minSurface : Qt.rgba(0.02, 0.02, 0.025, Look.golden ? bar.lensOpacity : Look.flat ? 1 : bar.alpha)
 
         // Notch background (lazy-loaded: 0 MB Canvas RAM when not in notch style)
         Loader {
@@ -1295,7 +1302,7 @@ Window {
         // Edge (hug) shapes (lazy-loaded: 0 MB Canvas RAM when not in edge style)
         readonly property real hpad: 7
         readonly property color hbase: Look.sq ? gp.minSurface : Qt.darker(gp.surface, 1.35)
-        readonly property color hfill: Qt.rgba(hbase.r, hbase.g, hbase.b, Look.flat ? 1 : Math.min(1, bar.alpha + 0.1))
+        readonly property color hfill: Qt.rgba(hbase.r, hbase.g, hbase.b, Look.golden ? bar.lensOpacity : Look.flat ? 1 : Math.min(1, bar.alpha + 0.1))
         readonly property color hcard: Qt.lighter(gp.card, 1.12)
         readonly property color hpill: Qt.rgba(hcard.r, hcard.g, hcard.b, Look.flat ? 1 : Math.min(1, bar.alpha + (bar.hugFrame ? 0.16 : 0.1)))
         function spanOf(z) {
@@ -1355,7 +1362,7 @@ Window {
             readonly property Item pillGroup: bar.islSlot ? bar.islSlot.pillGroup : null
             readonly property bool inNotch: bar.notch && !(part && part.custom)
             fill: inNotch ? body.notchFill : (bar.hug ? body.hpill : (bar.goo ? gp.surface : Qt.rgba(bar.bg.r, bar.bg.g, bar.bg.b, Math.min(1, bar.alpha + 0.14))))
-            flatRest: inNotch || !(pillGroup && pillGroup.onlyIsland)
+            flatRest: bar.oneSurface || inNotch || !(pillGroup && pillGroup.onlyIsland)
             readonly property real cx: bar.islSlot ? bar.islSlot.bx + bar.islSlot.width / 2 : body.width / 2
             x: Math.round(Math.max(0, Math.min(body.width - width, cx - width / 2)))
             y: bar.atBottom ? bar.barH - height : 0

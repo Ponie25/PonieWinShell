@@ -49,7 +49,7 @@ Item {
         }
     }
     readonly property real requested: v("popup_opacity", 0.94)
-    readonly property real effective: M3.liquid && M3.reduceGlass ? 1 : requested
+    readonly property real effective: M3.liquid && M3.reduceGlass ? 1 : M3.mac ? requested * M3.glassOpacity : requested
     readonly property var cur: pal(v("colors", "shell"), effective)
 
     // a sample pop-up in the chosen look
@@ -66,6 +66,7 @@ Item {
             clearTint: M3.golden ? M3.glassTint : -1
             on: sp.glass
             dark: page.v("colors", "shell") !== "white"
+            lensColor: M3.mac && page.v("colors", "shell") !== "shell" ? sp.p.surface : null
             wallpaper: M3.glassWall
             reduce: M3.reduceGlass
             opacity: page.effective

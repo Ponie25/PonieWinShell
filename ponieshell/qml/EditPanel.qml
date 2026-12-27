@@ -21,7 +21,7 @@ Item {
     opacity: Math.min(1, et * 1.5)
     transform: Translate { x: (1 - ep.et) * -60 }
 
-    NPal { id: pal; theme: "shell"; alpha: 0.93 }
+    NPal { id: pal; backgroundTone: surfaceGlass.backgroundTone; theme: "shell"; alpha: 0.93 }
     component Section: Item {
         id: sec
         property string title: ""
@@ -118,14 +118,14 @@ Item {
     }
     component Label: Text { color: pal.dim; font.family: Fonts.main; font.pixelSize: 11; topPadding: 4 }
     // ---------- the panel ----------
-    Shadow { anchors.fill: bgr; radius: Look.sq ? 0 : (bgr.radius); on: Look.shadows && Look.shadowPanels }
+    Shadow { anchors.fill: bgr; radius: Look.sq ? 0 : (bgr.radius); on: Look.shadows && Look.shadowPanels; opacity: Look.golden ? Look.glassOpacity : 1 }
     Rectangle {
         id: bgr
         anchors.fill: parent
         radius: Look.sq ? 0 : (28)
-        ShellGlass { materialRole: "menu" }
+        ShellGlass { id: surfaceGlass; sampleInk: Look.golden; dark: !Look.golden || !pal.light; materialRole: "menu" }
         color: pal.surface
-        border.width: 1; border.color: pal.line
+        border.width: Look.golden && surfaceGlass.painted ? 0 : 1; border.color: pal.line
         MouseArea { anchors.fill: parent }     // clicks here do not deselect the widget
     }
     Flickable {

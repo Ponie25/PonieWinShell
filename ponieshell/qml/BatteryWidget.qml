@@ -42,7 +42,7 @@ Item {
             anchors.left: parent.left
             anchors.leftMargin: 18
             anchors.verticalCenter: parent.verticalCenter
-            WavyArc { anchors.fill: parent; thick: 6; waves: 11; moving: bt.charging && !Look.covered
+            WavyArc { anchors.fill: parent; thick: Look.golden ? Look.waveThick : 6; waves: 11; moving: bt.charging && !Look.covered
                 property real v: Math.max(0, bt.pct)
                 Behavior on v { NumberAnimation { duration: 700; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
                 value: Math.max(0.01, v / 100)

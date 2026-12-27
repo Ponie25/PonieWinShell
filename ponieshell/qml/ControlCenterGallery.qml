@@ -65,9 +65,15 @@ Rectangle {
     height: Math.min(maximumHeight, Math.max(390, cards.implicitHeight + 176))
     radius: Look.sq ? 0 : 28
     color: colors.surface
-    border.width: 1; border.color: colors.line
+    border.width: Look.golden && galleryGlass.painted ? 0 : 1; border.color: colors.line
     clip: true
-    ShellGlass { materialRole: "menu"; dark: !gallery.colors.light }
+    ShellGlass {
+        id: galleryGlass
+        materialRole: "menu"
+        dark: !gallery.colors.light
+                lensColor: gallery.colors.lensColor ?? null
+        opacity: Look.golden ? gallery.colors.a : Look.glassOpacity
+    }
     Frame {}
     MouseArea { anchors.fill: parent }
 

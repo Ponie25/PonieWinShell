@@ -29,6 +29,7 @@ Loader {
     property bool reduce: false
     // Negative leaves the existing Regular material untouched.
     property real clearTint: -1
+    property var lensColor: null
     property bool sampleInk: false
     property real backgroundTone: -1
     // The dynamic bar reuses its full-width base for choosing ink, even
@@ -104,7 +105,9 @@ Loader {
                 backdrop: optics.liveScene ? neutral : (plate.scene ?? wall)
                 radius: plate.corner
                 dark: plate.dark
-                backdropColor: dark ? "black" : "white"
+                backdropColor: plate.lensColor ?? (dark ? "black" : "white")
+                tint: plate.lensColor ? [plate.lensColor.r, plate.lensColor.g, plate.lensColor.b,
+                                          Material.measuredOpacity(dark, tintAmount)] : null
                 windowAlpha: plate.opacity
                 materialRole: plate.materialRole
                 contact: plate.contact

@@ -55,7 +55,8 @@ Item {
                 // V4.91: the preview of the launcher's styles: Spotlight a list, Drawer a grid, Side sheet the split one
                 readonly property string lay: ({ spotlight: "list", side: "split" })[page.v("layout", "drawer")] || "grid"
                 readonly property string pos: page.v("position", "center")
-                readonly property real alpha: page.v("transparency", true) === true ? page.v("opacity", 0.82) : 1
+                readonly property real alpha: page.v("transparency", true) !== true || (M3.mac && M3.reduceGlass) ? 1
+                : page.v("opacity", 0.82) * (M3.mac ? M3.glassOpacity : 1)
                 function withAlpha(c, a) { const q = Qt.color(c); return Qt.rgba(q.r, q.g, q.b, a) }
                 function lum(c) { const q = Qt.color(c); return 0.299 * q.r + 0.587 * q.g + 0.114 * q.b }
                 readonly property color selFg: lum(th.sel) > 0.55 ? M3.surfaceLow : "#F6F5F4"

@@ -75,14 +75,17 @@ Item {
         }, width * dpr, height * dpr, dpr)
         values.uBase = [backdropColor.r, backdropColor.g, backdropColor.b]
         applyRole(values)
-        if (hostBackdrop && !reducedTransparency && !tint) {
+        if (hostBackdrop && !reducedTransparency && (!tint || clearLens)) {
             // DWM supplies the background term of mix(bg, tint, a) + lift.
             // The Qt layer needs the straight tint (tint + lift/a), since
             // its opacity is applied by the window compositor. A transparent
             // source selects uBase in backdropAt(). Keep the analytic rim.
             const a = values.uTint[3]
             // Reserve headroom for the directional rim on a light host.
-            if (clearLens && dark && materialRole === "control") {
+            if (clearLens && tint) {
+                // Use the explicit palette instead of the automatic wallpaper tone.
+                values.uLift = [0]
+            } else if (clearLens && dark && materialRole === "control") {
                 const tone = Material.controlTone(true, tintAmount)
                 values.uTint = [tone, tone, tone, a]
                 const lift = values.uLift[0]
@@ -110,7 +113,7 @@ Item {
     // Always reset role-specific uniforms, including after Reduce Transparency.
     function applyRole(v) {
         v.uOuterContour = [0, 0]
-        if (reducedTransparency || tint) return
+        if (reducedTransparency || (tint && !clearLens)) return
         const role = materialRole
         if (role === "tile" || role === "control") {
             v.uBevel = [(clearLens ? 2 : 1.25) * dpr]

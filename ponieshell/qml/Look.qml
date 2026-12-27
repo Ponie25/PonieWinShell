@@ -90,8 +90,8 @@ QtObject {
     readonly property bool shadows: shadowsAll && !flat && !sq && !(lite && effCfg.keep_shadows !== true)
 
     // Components (settings-app.json)
-    readonly property string shape: liquid ? "circle" : (typeof appCfg.accentShape === "string" && appCfg.accentShape !== "") ? appCfg.accentShape : "verysunny"
-    readonly property bool wavy: !liquid && appCfg.wavy !== false
+    readonly property string shape: liquid && !golden ? "circle" : (typeof appCfg.accentShape === "string" && appCfg.accentShape !== "") ? appCfg.accentShape : "verysunny"
+    readonly property bool wavy: (golden || !liquid) && appCfg.wavy !== false
     readonly property real waveThick: appCfg.progressThick !== undefined ? Math.max(2, Math.min(8, Number(appCfg.progressThick))) : 4
     readonly property real sliderThick: appCfg.sliderThick !== undefined ? Math.max(0.6, Math.min(1.6, Number(appCfg.sliderThick))) : 1
     readonly property bool switchIcons: appCfg.switchIcons !== false

@@ -48,10 +48,17 @@ Window {
     readonly property string where: rs.position === "top" || rs.position === "bottom" ? rs.position : "center"
     readonly property real alpha: rs.transparency === false ? 1 : (rs.opacity !== undefined ? rs.opacity : 0.82)
     readonly property bool icons: rs.icons !== false
-    readonly property int nlines: rs.lines ? rs.lines : 8
+    readonly property int nlines: Number.isFinite(rs.lines) ? Math.max(3, Math.min(14, rs.lines)) : 8
     readonly property string ff: Fonts.main
     readonly property bool mat: true
-    NPal { id: lpal; theme: "shell"; alpha: Math.max(0.6, ln.alpha) }
+    // Preserve the context menu's local +0.12 before applying glass strength.
+    readonly property real menuAlpha: Look.golden && (rs.transparency === false || Look.reduceGlass) ? 1
+        : Math.min(1, alpha + 0.12) * (Look.golden ? Look.glassOpacity : 1)
+    NPal {
+        id: lpal
+        theme: "shell"
+        alpha: Look.golden ? (ln.rs.transparency === false ? 1 : ln.alpha * Look.glassOpacity) : Math.max(0.6, ln.alpha)
+    }
     // the menus' colors (col() turns them into colors with their own see-through)
     readonly property var th: ({ bg: lpal.surface, alt: lpal.card, fg: lpal.fg, dim: lpal.dim, sel: lpal.primary, selfg: lpal.inkPrimary, bd: lpal.line })
     function col(h, a) {            // "#rrggbb" or "#rrggbbaa" (like rofi) to a color; a color stays one
@@ -381,8 +388,13 @@ Window {
             x: ln.ctx ? Math.min(ln.host.screenW - width - 8, ln.box.x + ln.ctx.x) : 0
             y: ln.ctx ? Math.min(ln.host.screenH - height - 8, ln.box.y + ln.ctx.y) : 0
             radius: Look.sq ? 0 : 22
-            ShellGlass { id: popupGlass; dark: !Look.golden || !lpal.light; on: Look.liquid && ln.rs.transparency !== false }
-            color: ln.col(ln.th.bg, Math.min(1, ln.alpha + 0.12))
+            ShellGlass {
+                id: popupGlass
+                dark: !Look.golden || !lpal.light
+                on: Look.liquid && ln.rs.transparency !== false
+                opacity: Look.golden ? ln.menuAlpha : Look.glassOpacity
+            }
+            color: ln.col(ln.th.bg, ln.menuAlpha)
             border.width: Look.golden && popupGlass.painted ? 0 : 1; border.color: ln.col(ln.th.bd)
             MouseArea { anchors.fill: parent }
             Column {
@@ -416,8 +428,13 @@ Window {
             x: side ? ln.box.x + ln.box.width + 12 : Math.max(8, ln.box.x + ln.box.width - width)
             y: side ? Math.max(8, Math.min(ln.host.screenH - height - 8, ln.box.y)) : Math.min(ln.host.screenH - height - 8, ln.box.y + 84)
             radius: Look.sq ? 0 : 28
-            ShellGlass { id: popupGlass; dark: !Look.golden || !lpal.light; on: Look.liquid && ln.rs.transparency !== false }
-            color: ln.col(ln.th.bg, Math.min(1, ln.alpha + 0.12))
+            ShellGlass {
+                id: popupGlass
+                dark: !Look.golden || !lpal.light
+                on: Look.liquid && ln.rs.transparency !== false
+                opacity: Look.golden ? ln.menuAlpha : Look.glassOpacity
+            }
+            color: ln.col(ln.th.bg, ln.menuAlpha)
             border.width: Look.golden && popupGlass.painted ? 0 : 1; border.color: ln.col(ln.th.bd)
             opacity: visible ? 1 : 0
             MouseArea { anchors.fill: parent }

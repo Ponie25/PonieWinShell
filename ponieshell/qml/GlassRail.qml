@@ -9,22 +9,26 @@ Item {
     required property color track
     property bool engaged: false
     property bool muted: false
+    property real trackHeight: 4 * Look.sliderThick
+    property bool showHandle: true
+    readonly property real fraction: Look.golden ? Math.min(1, Math.max(0, position)) : position
     Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width
-        height: 4 * Look.sliderThick
+        height: rail.trackHeight
         radius: height / 2
         color: Look.golden ? Qt.rgba(rail.ink.r, rail.ink.g, rail.ink.b, 0.25) : rail.track
         Rectangle {
             x: 0; height: parent.height
-            width: rail.position * parent.width
+            width: rail.fraction * parent.width
             radius: parent.radius
             color: rail.ink
             opacity: rail.muted ? 0.5 : 1
         }
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            x: rail.position * (parent.width - (Look.golden ? width : 0)) - (Look.golden ? 0 : width / 2)
+            visible: rail.showHandle
+            x: rail.fraction * (parent.width - (Look.golden ? width : 0)) - (Look.golden ? 0 : width / 2)
             width: Look.golden ? (rail.engaged ? 24 : 20) : rail.engaged ? 12 : 0
             height: Look.golden ? width - 4 : width
             radius: width / 2

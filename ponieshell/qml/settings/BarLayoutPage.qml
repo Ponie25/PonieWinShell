@@ -68,7 +68,13 @@ Item {
     readonly property bool hasTray: !!DockWindows && typeof DockWindows.refreshTray === "function"
     function supported(name) { return name !== "tray" || hasTray }
     function chips(list) { return list.filter(supported).map(chip) }
-    function visibleGroups(zone) { return groupsFor(zone).map(group => group.filter(supported)).filter(group => group.length) }
+    function visibleGroups(zone) {
+        if ((M3.mac || vertical) && (qb.style === "islands" || qb.style === "pills")) {
+            const modules = lay[zone].filter(supported)
+            return qb.style === "pills" ? modules.map(module => [module]) : modules.length ? [modules] : []
+        }
+        return groupsFor(zone).map(group => group.filter(supported)).filter(group => group.length)
+    }
 
     // ---------------- drag and drop ----------------
     property string dragName: ""

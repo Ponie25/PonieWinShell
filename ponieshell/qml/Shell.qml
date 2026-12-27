@@ -186,7 +186,8 @@ QtObject {
         active: false
         sourceComponent: VBar { host: mainBar }
     }
-    readonly property bool frameWanted: mainBar.framed && mainBar.on && mainBar.shownBar && mainBar.swap < 0.5
+    readonly property bool frameWanted: vbWant ? !!sideBar.item?.showFrame
+        : mainBar.framed && mainBar.on && mainBar.shownBar && mainBar.swap < 0.5
     onFrameWantedChanged: if (frameWanted) frameLoader.active = true
     property Loader frameLoader: Loader {
         parent: mainBar.contentItem

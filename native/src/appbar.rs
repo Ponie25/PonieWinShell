@@ -274,6 +274,20 @@ impl AppBarRust {
                 .update(s, Some(d))
         }
     }
+    // Three spacer HWNDs cover the edges not occupied by the actual bar.
+    fn frame_sides(&self, bottom: bool) -> [&'static str; 3] {
+        let side = self
+            .bars
+            .iter()
+            .find(|bar| bar.name == "vertical")
+            .and_then(|bar| bar.request)
+            .map(|request| request.edge);
+        match side {
+            Some(ABE_LEFT) => ["top", "bottom", "right"],
+            Some(ABE_RIGHT) => ["top", "bottom", "left"],
+            _ => ["left", "right", if bottom { "top" } else { "bottom" }],
+        }
+    }
     fn restore_all(&mut self, s: &mut impl Explorer, dpr: f64) {
         let mut pending: Vec<_> = self
             .bars
@@ -360,10 +374,8 @@ impl ffi::AppBar {
         ffi::setMask(w, x, y, width, height)
     }
     fn frame_edges(mut self: Pin<&mut Self>, w: &QVariant, bottom: bool, depth: f64) {
-        for (i, e) in ["left", "right", if bottom { "top" } else { "bottom" }]
-            .iter()
-            .enumerate()
-        {
+        let edges = self.frame_sides(bottom);
+        for (i, e) in edges.iter().enumerate() {
             let name = QString::from(format!("frame{i}"));
             if depth == 0. {
                 self.as_mut().release_window(&name)
@@ -429,6 +441,25 @@ mod tests {
             10
         }
         fn attach(&self, _: usize) {}
+    }
+    #[test]
+    fn frame_tracks_the_reserved_side_and_releases_it() {
+        let mut a = AppBarRust::default();
+        let mut s = Sim::default();
+        let mut req = Request {
+            edge: ABE_LEFT,
+            depth: 36.,
+            dpr: 1.5,
+        };
+        assert_eq!(a.frame_sides(false), ["left", "right", "bottom"]);
+        a.reserve(&mut s, "vertical", 2, req);
+        assert_eq!(a.frame_sides(false), ["top", "bottom", "right"]);
+        req.edge = ABE_RIGHT;
+        a.reserve(&mut s, "vertical", 2, req);
+        assert_eq!(a.frame_sides(false), ["top", "bottom", "left"]);
+        req.depth = 0.;
+        a.reserve(&mut s, "vertical", 2, req);
+        assert_eq!(a.frame_sides(true), ["left", "right", "top"]);
     }
     #[test]
     fn explorer_restart_and_dpi() {

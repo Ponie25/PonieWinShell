@@ -37,7 +37,7 @@ Item {
     Item {
         anchors.centerIn: parent
         width: parent.height - 12; height: width
-        WavyArc { anchors.fill: parent; thick: 4; waves: 10; moving: false
+        WavyArc { anchors.fill: parent; thick: Look.golden ? Look.waveThick : 4; waves: 10; moving: false
             property real f: sw.frac
             Behavior on f { NumberAnimation { duration: Look.golden ? Look.motionDuration(700) : 700; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
             value: Math.max(0.01, f)

@@ -165,7 +165,7 @@ Item {
         on: Look.shadows && Look.shadowBar && !isl.flatRest && !isl.ghost
             && (!Look.golden || !isl.bar || (isl.bar.shadowOn && !isl.bar.framed))
         size: Look.shadowSize * 0.5
-        strength: Look.shadowStrength
+        strength: Look.shadowStrength * (Look.golden ? islandGlass.opacity : 1)
     }
 
     readonly property bool breathe: Vibe.island && isl.visible && Player.playing && Look.motionEnabled && !isl.ghost && !Look.lite && !isl.big && isl.pillMode === "idle"
@@ -197,7 +197,7 @@ Item {
         radius: Look.sq ? 0 : (height / 2)
         color: islandGlass.painted || isl.flatRest ? Qt.rgba(isl.fill.r, isl.fill.g, isl.fill.b, 0) : isl.fill
         clip: true
-        ShellGlass { id: islandGlass; dark: !isl.pal?.light; replaceBase: false; fineEdges: true; on: Look.liquid && !isl.flatRest && !isl.ghost }
+        ShellGlass { id: islandGlass; opacity: isl.bar?.lensOpacity ?? Look.glassOpacity; dark: !isl.pal?.light; replaceBase: false; fineEdges: true; on: Look.liquid && !isl.flatRest && !isl.ghost }
         Frame { visible: Look.sq && Look.frameIn > 0 && !isl.flatRest && !isl.ghost }
 
         MouseArea {

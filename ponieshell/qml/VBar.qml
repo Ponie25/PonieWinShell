@@ -6,7 +6,7 @@ import "BarGroups.js" as BarGroups
 // top bar, stacked: the layout's left zone goes on top, center in the middle, right at the bottom. The clock
 // stands as hours over minutes (a click opens the island's Today card at the top of the screen, Bar.qml keeps the
 // island there), the workspaces as a column of dots, the visualizer grows sideways. The styles of the top bar
-// (flat, island, islands, pills, dynamic) and the launcher's logo work here too; the menus open beside the bar,
+// and the launcher's logo work here too; the menus open beside the bar,
 // level with their icon, and the bar slides in and out when it moves.
 // (The top / bottom bar is Bar.qml; only one of the two shows.)
 Window {
@@ -19,8 +19,29 @@ Window {
     x: host.screenX + (atRight ? host.screenW - width : 0)
     y: host.screenY
     height: host.screenH
-    width: reservedDepth
-    function reserve() { AppBarBackend.reserveWindow("vertical", vb, atRight ? "right" : "left", on ? reservedDepth : 0) }
+    // Keep a narrow hit strip after sliding off screen, as on the top bar.
+    readonly property bool hideOn: Look.golden && bc.autohide === true
+    property bool peek: false
+    readonly property bool concealed: hideOn && !peek
+    // At fractional DPI Win32 rounds origin and width independently. Grow inward
+    // by one logical pixel only when that fixes the rounded right edge.
+    readonly property real dpr: Screen.devicePixelRatio
+    function edgeError(w) {
+        return Math.abs(Math.round((host.screenW - w) * dpr) + Math.round(w * dpr) - Math.round(host.screenW * dpr))
+    }
+    readonly property int backingWidth: atRight && edgeError(reservedDepth + 1) < edgeError(reservedDepth)
+        ? reservedDepth + 1 : reservedDepth
+    width: concealed && !hideMotion.running ? 3 : backingWidth
+    Timer { id: leaveT; interval: 700; onTriggered: vb.peek = false }
+    HoverHandler {
+        enabled: vb.hideOn
+        onHoveredChanged: {
+            if (hovered) { leaveT.stop(); vb.peek = true }
+            else leaveT.restart()
+        }
+    }
+    onHideOnChanged: { peek = false; Qt.callLater(reserve) }
+    function reserve() { AppBarBackend.reserveWindow("vertical", vb, atRight ? "right" : "left", on && !hideOn ? reservedDepth : 0) }
     onAtRightChanged: Qt.callLater(reserve)
     onReservedDepthChanged: Qt.callLater(reserve)
     Component.onCompleted: {
@@ -33,20 +54,24 @@ Window {
     readonly property bool wantRight: bc.position === "right"
     property bool atRight: false
     readonly property bool on: bc.enabled !== false && (bc.position === "left" || bc.position === "right")
-    // styles, like the top bar: flat (the whole edge), island (one pill), islands (a pill for each zone: top, middle,
-    // bottom), pills (a pill for each module), dynamic (islands in the Material colors of your theme). notch has no
-    // edge to grow out of standing up: islands
-    readonly property string want: bc.style === "flat" || bc.style === "island" || bc.style === "pills" ? bc.style
-        : (bc.style === "islands" || bc.style === "notch" ? "islands" : "dynamic")
+    // Use Bar's normalized style on all four edges.
+    readonly property string want: host.want
     property string sty: "dynamic"
-    readonly property bool goo: sty === "dynamic"
+    readonly property bool framed: sty === "frame"
+    readonly property bool card: sty === "floating"
+    readonly property bool hug: sty === "edge"
+    readonly property bool notch: sty === "notch"
+    readonly property bool goo: sty === "dynamic" || framed || card || hug
+    readonly property bool singlePanel: flat || framed || card || sty === "island"
+    readonly property bool showFrame: on && framed && !concealed && t > 0.5
     readonly property bool flat: sty === "flat"
     readonly property bool zoned: sty === "islands" || sty === "dynamic"
     readonly property bool pills: sty === "pills"
     readonly property int barW: bc.height ? bc.height + 4 : 42
-    readonly property real gap: flat ? 0 : 8
+    readonly property real gap: flat || framed ? 0 : hug ? 3 : 8
     readonly property real windowGap: Number.isFinite(bc.window_gap) ? Math.max(0, Math.min(24, bc.window_gap)) : gap
     readonly property real reservedDepth: barW + gap + windowGap
+    readonly property real lensOpacity: host.lensOpacity
     readonly property real alpha: Look.flat ? 1 : (bc.opacity !== undefined ? bc.opacity : 0.72)
     NPal {
         id: gp
@@ -55,12 +80,12 @@ Window {
             ? Look.lumAt(vb.atRight ? vb.host.screenW - vb.barW - vb.gap : vb.gap, 0,
                          vb.barW, vb.host.screenH, vb.host.screenW, vb.host.screenH)
             : barLens.backgroundTone
-        alpha: Math.min(1, vb.alpha + 0.14)
+        alpha: Look.golden ? vb.lensOpacity : Math.min(1, vb.alpha + 0.14)
     }
     readonly property color fg: goo || Look.golden ? gp.fg : "#F6F5F4"
     readonly property color dim: Look.liquid ? fg : goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
     readonly property color bg: Look.sq ? gp.minSurface : (goo ? gp.surface : Qt.rgba(0.05, 0.05, 0.05, alpha))
-    readonly property color line: goo ? "transparent" : Qt.rgba(1, 1, 1, 0.07)
+    readonly property color line: goo || Look.golden ? "transparent" : Qt.rgba(1, 1, 1, 0.07)
     readonly property int nws: bc.workspaces ? bc.workspaces : 4
     function noClock(l) { return (l || []).map(function(m) { return m === "clock" ? "island" : m }) }
     readonly property var lay: bc.layout ? ({ top: noClock(bc.layout.left), mid: noClock(bc.layout.center), bottom: noClock(bc.layout.right) })
@@ -119,8 +144,9 @@ Window {
     readonly property real battPct: host.battPct
     readonly property bool charging: host.charging
     readonly property var svc: PowerBackend.controls
-    property var now: new Date()
-    Timer { interval: 15000; running: vb.on; repeat: true; triggeredOnStart: true; onTriggered: vb.now = new Date() }
+    readonly property var now: Look.golden ? host.now : legacyTime
+    property var legacyTime: new Date()
+    Timer { interval: 15000; running: vb.on && !Look.golden; repeat: true; triggeredOnStart: true; onTriggered: vb.legacyTime = new Date() }
     readonly property bool h12: host.h12
     function two(n) { return n < 10 ? "0" + n : "" + n }
 
@@ -129,7 +155,8 @@ Window {
         id: zone
         required property string side
         property var mods: []
-        readonly property var savedGroups: ((vb.bc.layout || {}).groups || {})[side]
+        readonly property var savedGroups: (vb.sty === "islands" || vb.pills)
+            ? undefined : ((vb.bc.layout || {}).groups || {})[side]
         readonly property bool custom: Array.isArray(savedGroups)
         readonly property var groups: BarGroups.partition(mods, savedGroups, vb.pills)
         readonly property var pillItems: children.filter(child => child.pillBackground && child.visible)
@@ -142,17 +169,23 @@ Window {
                 id: group
                 required property var modelData
                 readonly property bool legacyPill: vb.pills && !zone.custom
-                readonly property bool pillBackground: zone.custom || vb.zoned || legacyPill
+                readonly property bool pillBackground: !vb.notch && (zone.custom || vb.zoned || legacyPill)
                 readonly property real inset: pillBackground && !legacyPill ? 8 : 0
                 width: vb.barW
                 height: modules.implicitHeight > 0 ? modules.implicitHeight + 2 * inset : 0
                 visible: height > 0
                 radius: Look.sq ? 0 : width / 2
-                ShellGlass { id: pillGlass; dark: !gp.light; replaceBase: false; fineEdges: true; on: Look.liquid && group.pillBackground && !vb.flat && vb.sty !== "island" }
-                color: pillGlass.painted || !pillBackground ? "transparent" : zone.custom && (vb.flat || vb.sty === "island") ? Qt.lighter(vb.bg, 2.7) : vb.bg
+                ShellGlass { id: pillGlass; opacity: vb.lensOpacity; dark: !gp.light; replaceBase: false; fineEdges: true; on: Look.liquid && group.pillBackground && !vb.singlePanel }
+                color: pillGlass.painted || !pillBackground || (Look.golden && vb.singlePanel) ? "transparent" : zone.custom && (vb.flat || vb.sty === "island") ? Qt.lighter(vb.bg, 2.7) : vb.bg
                 border.width: !pillGlass.painted && pillBackground && !vb.goo ? 1 : 0
                 border.color: vb.line
 
+                Shadow {
+                    z: -1; anchors.fill: parent; radius: group.radius
+                    on: Look.golden && vb.host.shadowOn && !vb.singlePanel && !vb.hug && group.pillBackground
+                    size: Math.min(Look.shadowSize * 0.5, vb.gap)
+                    strength: Look.shadowStrength * vb.lensOpacity
+                }
                 Column {
                     id: modules
                     y: group.inset
@@ -175,28 +208,82 @@ Window {
     // ---------- the panel ----------
     Item {
         id: content
-        x: vb.atRight ? vb.windowGap : vb.gap; y: vb.gap
+        x: vb.atRight ? vb.backingWidth - vb.barW - vb.gap : vb.gap; y: vb.gap
         width: vb.barW; height: parent.height - 2 * vb.gap
         opacity: Math.min(1, vb.et * 1.4)
-        transform: Translate { x: (1 - vb.et) * (vb.atRight ? 1 : -1) * (vb.reservedDepth + 12) }
+        transform: [
+            Translate { x: (1 - vb.et) * (vb.atRight ? 1 : -1) * (vb.reservedDepth + 12) },
+            Translate {
+                x: vb.concealed ? (vb.atRight ? 1 : -1) * (vb.reservedDepth + 12) : 0
+                Behavior on x { enabled: Look.motionEnabled && vb.ready; NumberAnimation { id: hideMotion; duration: Look.motionDuration(360); easing.type: vb.concealed ? Easing.InCubic : Easing.OutCubic } }
+            }
+        ]
 
         // island / flat: one background behind everything
         Rectangle {
             id: panel
-            ShellGlass { id: barLens; sampleInk: Look.golden; dark: !gp.light }
+            ShellGlass { id: barLens; opacity: vb.lensOpacity; sampleInk: Look.golden; dark: !gp.light }
             Frame { }      // V4.98 Minimal mode
+            Shadow {
+                z: -1; anchors.fill: parent; radius: panel.radius
+                on: Look.golden && vb.host.shadowOn && (vb.card || vb.sty === "island")
+                size: Math.min(Look.shadowSize * 0.5, vb.gap)
+                strength: Look.shadowStrength * vb.lensOpacity
+            }
             anchors.fill: parent
-            visible: vb.flat || vb.sty === "island"
-            radius: Look.sq ? 0 : (vb.flat ? 0 : vb.barW / 2)
-            color: vb.bg
-            border.width: vb.flat ? 0 : 1
+            visible: vb.singlePanel
+            radius: Look.sq || vb.flat || vb.framed ? 0 : vb.card ? 18 : vb.barW / 2
+            color: vb.framed || vb.card ? vb.host.frameFill : vb.bg
+            border.width: vb.flat || vb.framed ? 0 : 1
             border.color: vb.line
-            Rectangle { visible: vb.flat; width: 1; height: parent.height; color: Qt.rgba(1, 1, 1, 0.09)
+            Rectangle { visible: vb.flat && !Look.golden; width: 1; height: parent.height; color: Qt.rgba(1, 1, 1, 0.09)
                 x: vb.atRight ? 0 : parent.width - 1 }
         }
-        Zone { id: zTop; side: "left"; mods: vb.lay.top || []; y: vb.flat ? 10 : (vb.zoned || vb.pills ? 0 : 10) }
-        Zone { id: zMid; side: "center"; mods: vb.lay.mid || []; y: (parent.height - height) / 2 }
-        Zone { id: zBot; side: "right"; mods: vb.lay.bottom || []; y: parent.height - height - (vb.zoned || vb.pills ? 0 : 10) }
+        // The top bar's paths are rotated, while glyphs and hit targets stay upright.
+        readonly property real pathDepth: vb.barW + vb.gap
+        readonly property real spine: vb.barW / 2 + (vb.atRight ? vb.gap : -vb.gap) / 2
+        readonly property real zoneGap: 22
+        readonly property real zonesHeight: zTop.height + zMid.height + zBot.height +
+            zoneGap * Math.max(0, Number(zTop.height > 0) + Number(zMid.height > 0) + Number(zBot.height > 0) - 1)
+        readonly property real startY: Math.round((height - zonesHeight) / 2)
+        readonly property real margin: vb.hug ? 8 : (vb.zoned || vb.pills ? 0 : 10)
+        Loader {
+            active: vb.notch && content.zonesHeight > 0
+            width: content.zonesHeight + 2 * 14 + 40
+            height: content.pathDepth
+            x: content.spine - width / 2
+            y: (content.height - height) / 2
+            rotation: 90
+            sourceComponent: NotchShape {
+                fill: vb.host.notchColor
+                flip: !vb.atRight
+                shadow: vb.host.shadowOn
+            }
+        }
+        Repeater {
+            model: vb.hug && vb.bc.edge_frame !== false ? [zTop, zMid, zBot] : []
+            delegate: HugShape {
+                required property var modelData
+                visible: modelData.height > 0
+                openL: modelData === zTop
+                openR: modelData === zBot
+                readonly property real first: openL ? -vb.gap : modelData.y - ear - 7
+                readonly property real last: openR ? content.height + vb.gap : modelData.y + modelData.height + ear + 7
+                width: last - first
+                height: content.pathDepth
+                x: content.spine - width / 2
+                y: (first + last - height) / 2
+                rotation: 90
+                flip: !vb.atRight
+                fill: vb.host.edgeColor
+                shadow: vb.host.shadowOn
+            }
+        }
+        Zone { id: zTop; side: "left"; mods: vb.lay.top || []; y: vb.notch ? content.startY : content.margin }
+        Zone { id: zMid; side: "center"; mods: vb.lay.mid || []
+            y: vb.notch ? zTop.y + zTop.height + (zTop.height > 0 ? content.zoneGap : 0) : (parent.height - height) / 2 }
+        Zone { id: zBot; side: "right"; mods: vb.lay.bottom || []
+            y: vb.notch ? zMid.y + zMid.height + (zMid.height > 0 ? content.zoneGap : 0) : parent.height - height - content.margin }
     }
 
     // a module with nothing to show right now takes no room (music without a player, a battery on a desktop)
@@ -280,8 +367,17 @@ Window {
     Component { id: cWs
         Column {
             spacing: 4
+            Loader {
+                active: Look.golden
+                visible: active
+                sourceComponent: Item {
+                    width: vb.barW
+                    height: strip.width
+                    WsStrip { id: strip; anchors.centerIn: parent; host: vb.host; h: vb.barW; rotation: 90 }
+                }
+            }
             Repeater {
-                model: Wm.barIds(vb.nws)
+                model: Look.golden ? [] : Wm.barIds(vb.nws)
                 delegate: Item {
                     readonly property int wid: modelData
                     readonly property bool act: Wm.focusedId === wid
@@ -300,7 +396,7 @@ Window {
             }
             // the wheel over the dots: one workspace per notch
             property real sum: 0
-            WheelHandler { onWheel: function(e) { parent.sum += e.angleDelta.y; while (Math.abs(parent.sum) >= 120) { Wm.goWs(parent.sum > 0 ? "e-1" : "e+1"); parent.sum -= (parent.sum > 0 ? 120 : -120) } } }
+            WheelHandler { enabled: !Look.golden; onWheel: function(e) { parent.sum += e.angleDelta.y; while (Math.abs(parent.sum) >= 120) { Wm.goWs(parent.sum > 0 ? "e-1" : "e+1"); parent.sum -= (parent.sum > 0 ? 120 : -120) } } }
         }
     }
 
@@ -313,7 +409,11 @@ Window {
                     color: vb.goo ? gp.inkContainer : vb.fg; font.family: Fonts.main; font.pixelSize: 16; font.weight: Font.Bold }
                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: vb.two(vb.now.getMinutes())
                     color: vb.goo ? gp.inkContainer : vb.fg; opacity: 0.8; font.family: Fonts.main; font.pixelSize: 16; font.weight: Font.Medium }
-                Text { anchors.horizontalCenter: parent.horizontalCenter; topPadding: 4; text: vb.now.getDate() + "." + vb.two(vb.now.getMonth() + 1)
+                Text { visible: Look.golden && vb.bc.seconds === true
+                    anchors.horizontalCenter: parent.horizontalCenter; text: vb.two(vb.now.getSeconds())
+                    color: vb.goo ? gp.inkContainer : vb.dim; opacity: 0.7; font.family: Fonts.main; font.pixelSize: 12 }
+                Text { visible: !Look.golden || vb.bc.island_date !== false
+                    anchors.horizontalCenter: parent.horizontalCenter; topPadding: 4; text: vb.now.getDate() + "." + vb.two(vb.now.getMonth() + 1)
                     color: vb.goo ? gp.inkContainer : vb.dim; opacity: 0.7; font.family: Fonts.main; font.pixelSize: 10 }
             }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("click"); vb.host.openToday() } }

@@ -35,6 +35,7 @@ Item {
         scene: plate.colors.glassSource ?? null
         corner: plate.parent.radius
         dark: !plate.colors.light
+        lensColor: plate.colors.lensColor ?? null
         replaceBase: false
         opacity: plate.colors.a ?? Look.glassOpacity
     }

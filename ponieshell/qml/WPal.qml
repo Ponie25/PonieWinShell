@@ -31,18 +31,18 @@ QtObject {
     property color fg2: light ? "#33333c" : "#c8c8cc"
     property color fg3: light ? "#55555f" : "#8a8a8f"
     property color fg4: light ? "#6d6d78" : "#6a6a70"       // faint: dates of other months, hints
-    Behavior on fg { ColorAnimation { duration: 400 } }
-    Behavior on fg2 { ColorAnimation { duration: 400 } }
-    Behavior on fg3 { ColorAnimation { duration: 400 } }
-    Behavior on fg4 { ColorAnimation { duration: 400 } }
+    Behavior on fg { ColorAnimation { duration: Look.golden ? Look.motionDuration(400) : 400 } }
+    Behavior on fg2 { ColorAnimation { duration: Look.golden ? Look.motionDuration(400) : 400 } }
+    Behavior on fg3 { ColorAnimation { duration: Look.golden ? Look.motionDuration(400) : 400 } }
+    Behavior on fg4 { ColorAnimation { duration: Look.golden ? Look.motionDuration(400) : 400 } }
 
     // ---- lines, tracks, little buttons
     property color track: light ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.13)
     property color chip: light ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.08)
     property color chipHover: light ? Qt.rgba(0, 0, 0, 0.16) : Qt.rgba(1, 1, 1, 0.16)
-    Behavior on track { ColorAnimation { duration: 400 } }
-    Behavior on chip { ColorAnimation { duration: 400 } }
-    Behavior on chipHover { ColorAnimation { duration: 400 } }
+    Behavior on track { ColorAnimation { duration: Look.golden ? Look.motionDuration(400) : 400 } }
+    Behavior on chip { ColorAnimation { duration: Look.golden ? Look.motionDuration(400) : 400 } }
+    Behavior on chipHover { ColorAnimation { duration: Look.golden ? Look.motionDuration(400) : 400 } }
 
     // ---- the main color: rings, the day of today, play buttons
     property color primary: theme === "google"
@@ -57,8 +57,8 @@ QtObject {
     // the soft fill of a shaped widget (a little stronger than a card)
     property color shapeFill: theme === "outline" ? Qt.rgba(light ? 0 : 1, light ? 0 : 1, light ? 0 : 1, 0.08)
                             : (light ? Qt.hsla(hue, sat * 0.4, 0.88, Look.flat ? 1 : 0.86 * Math.max(0.3, k)) : Qt.hsla(hue, sat * 0.3, 0.17, Look.flat ? 1 : 0.8 * Math.max(0.3, k)))
-    Behavior on primary { ColorAnimation { duration: 400 } }
-    Behavior on inkOn { ColorAnimation { duration: 400 } }
+    Behavior on primary { ColorAnimation { duration: Look.golden ? Look.motionDuration(400) : 400 } }
+    Behavior on inkOn { ColorAnimation { duration: Look.golden ? Look.motionDuration(400) : 400 } }
 
     // A traced widget uses the same tint and optical coverage as a
     // rectangular lens, without allocating a rectangular backdrop.
@@ -93,11 +93,11 @@ QtObject {
         if (light) return Look.flat ? Qt.rgba(0.95, 0.95, 0.96, a) : (glass ? Qt.rgba(0.97, 0.97, 0.99, 0.55 * k) : Qt.rgba(0.96, 0.96, 0.97, 0.86 * k))
         return Look.flat ? Qt.rgba(0.12, 0.12, 0.135, a) : (glass ? Qt.rgba(0.10, 0.10, 0.115, 0.46 * k) : Qt.rgba(0.17, 0.17, 0.19, 0.74 * k))
     }
-    Behavior on cardColor { ColorAnimation { duration: 400 } }
+    Behavior on cardColor { ColorAnimation { duration: Look.golden ? Look.motionDuration(400) : 400 } }
     readonly property real edgeWidth: theme === "outline" ? 1.5 : (theme === "google" ? 0 : 1)
     property color edge: theme === "outline" ? Qt.rgba(light ? 0 : 1, light ? 0 : 1, light ? 0 : 1, 0.42 * (k > 0.02 ? 1 : 0.5))
                        : light ? Qt.rgba(0, 0, 0, 0.09 * k) : Qt.rgba(1, 1, 1, (glass ? 0.10 : 0.06) * k)
-    Behavior on edge { ColorAnimation { duration: 400 } }
+    Behavior on edge { ColorAnimation { duration: Look.golden ? Look.motionDuration(400) : 400 } }
     // a soft light along the top of dark glass (the DarkShadow look only)
     readonly property bool shine: theme === "shadow" && glass && !light
 }

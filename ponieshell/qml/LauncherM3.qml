@@ -30,12 +30,29 @@ Item {
     readonly property real cellH: 104
     // Scale only the artwork around its center. Keep the original slots and hit areas.
     readonly property real iconScale: ln.rs.icon_scale / 100
-    // the room under the search bar: fixed for the drawer, all of the screen for the side sheet, and for Spotlight
-    // as much as what it found needs (up to its rows)
-    readonly property real spotH: listV.contentHeight > 0 ? Math.min(Math.max(6, ln.nlines) * 60 + 40, listV.contentHeight + 6)
-                                                          : (ln.results.length === 0 && !home ? 130 : 0)
-    readonly property real bodyH: side ? height - 24 - 84 - 46 : (spot ? spotH : Math.max(6, ln.nlines) * 58 + 40)
-    readonly property real cardH: 14 + 60 + 10 + bodyH + 46
+    // Rows limits search results, independently of the home grid and the
+    // full-height side sheet. Leave room for group headers and sums.
+    readonly property real chromeH: 14 + 60 + 10 + 46
+    readonly property real availableH: Math.max(0, height - chromeH - (side || ln.where === "center" ? 24 : 64 + 12))
+    readonly property real groupH: 30
+    readonly property real sumH: 76
+    readonly property real rowsH: {
+        let extra = 0
+        for (let i = 0; i < Math.min(ln.nlines, ln.results.length); ++i) {
+            const item = ln.results[i]
+            if (i === 0 || ln.results[i - 1].kind !== item.kind) extra += groupH
+            if (item.kind === "calc") extra += sumH - rowH
+        }
+        return Math.min(availableH, ln.nlines * rowH + Math.max(40, extra))
+    }
+    readonly property real spotH: ln.results.length === 0 ? (home ? 0 : Math.min(rowsH, 130))
+        : Math.min(rowsH, listV.contentHeight + 6)
+    // The favorites strip, filters and one complete grid row must fit even
+    // when a three-row search is selected. Keep the grid's original pitch.
+    readonly property real gridH: Math.min(availableH, Math.max(ln.nlines * 58 + 40, 122 + 4 + 40 + 8 + cellH))
+    readonly property real bodyH: side ? availableH : spot ? spotH : home ? gridH : rowsH
+    readonly property real listH: side ? rowsH : bodyH
+    readonly property real cardH: chromeH + bodyH
     readonly property bool showFreq: drawer && home && ln.cat === "" && freq.length > 0
     // the apps you use most (or your favorites first): big icons above everything
     readonly property var freq: home ? ln.freqList.slice(0, cols) : []
@@ -64,21 +81,27 @@ Item {
     // the card's height animates when Spotlight's list grows or shrinks
     property real bodyShown: bodyH
     function itemDuration(ms) { return Look.golden ? Look.motionDuration(ms) : ms }
-    Behavior on bodyShown { enabled: m3.spot && m3.p > 0.99 && (!Look.golden || Look.motionEnabled); NumberAnimation { duration: m3.itemDuration(260); easing.type: Easing.OutCubic } }
+    Behavior on bodyShown { enabled: m3.spot && m3.p > 0.99 && Look.motionEnabled; NumberAnimation { duration: m3.itemDuration(260); easing.type: Easing.OutCubic } }
     readonly property real headH: 88
 
     Rectangle {
         id: card
-        ShellGlass { id: searchGlass; sampleInk: true; dark: !m3.pal.light; on: Look.liquid && ln.rs.transparency !== false }
+        ShellGlass {
+            id: searchGlass
+            sampleInk: true
+            dark: !m3.pal.light
+            on: Look.liquid && ln.rs.transparency !== false
+            opacity: Look.golden ? m3.pal.a : Look.glassOpacity
+        }
         Binding { target: m3.pal; property: "backgroundTone"; value: searchGlass.backgroundTone; when: Look.golden && !!m3.pal }
         Frame { }      // V4.98 Minimal mode
-        readonly property real fullH: 14 + 60 + 10 + m3.bodyShown + 46
+        readonly property real fullH: m3.chromeH + Math.min(m3.availableH, m3.bodyShown)
         width: m3.cw
         // it unfolds from its search bar (a side sheet is full height and slides in instead)
         height: m3.side ? fullH : m3.headH + (fullH - m3.headH) * m3.p
         // centered on the full card's spot, so it does not jump when it is done
         // Spotlight: placed for its tallest list, so its bar stays put while the list grows and shrinks under it
-        readonly property real placeH: m3.spot && ln.where !== "bottom" ? 14 + 60 + 10 + Math.max(6, ln.nlines) * 60 + 40 + 46 : fullH
+        readonly property real placeH: m3.spot && ln.where !== "bottom" ? m3.chromeH + m3.rowsH : fullH
         readonly property real y0: ln.where === "top" ? 64 : (ln.where === "bottom" ? m3.height - fullH - 64 : (m3.height - placeH) / 2)
         x: m3.side ? 12 - (m3.cw + 40) * (1 - m3.p) : (m3.width - width) / 2
         y: m3.side ? 12 : (ln.where === "bottom" ? y0 + fullH - height : y0) + (1 - m3.p) * (ln.where === "bottom" ? 14 : -14)
@@ -225,7 +248,7 @@ Item {
             GridView {
                 id: gridV
                 y: chips.y + chips.height + 8
-                width: parent.width; height: parent.height - y
+                width: parent.width; height: Math.max(0, parent.height - y)
                 clip: true
                 interactive: false
                 cellWidth: m3.cellW; cellHeight: m3.cellH
@@ -283,7 +306,7 @@ Item {
         // ---------- while you type ----------
         ListView {
             id: listV
-            x: 14; y: 84 + (1 - m3.cp) * 18; width: parent.width - 28; height: m3.bodyH
+            x: 14; y: 84 + (1 - m3.cp) * 18; width: parent.width - 28; height: m3.listH
             visible: opacity > 0.01
             opacity: (m3.home && m3.drawer ? 0 : 1) * m3.cp
             Behavior on opacity { enabled: m3.p > 0.99; NumberAnimation { duration: m3.itemDuration(160) } }
@@ -305,8 +328,8 @@ Item {
                 readonly property bool emo: modelData.kind === "emoji"
                 // the groups: a small title over the first of each kind (a sum, apps, files, the web)
                 readonly property bool first: index === 0 || ln.results[index - 1].kind !== modelData.kind
-                readonly property real head: first ? 30 : 0
-                width: listV.width; height: head + (sum ? 76 : m3.rowH)
+                readonly property real head: first ? m3.groupH : 0
+                width: listV.width; height: head + (sum ? m3.sumH : m3.rowH)
                 Text { visible: row.first; x: 12; y: 9; text: Tr.t(m3.home ? "Suggested" : ln.groupName(row.modelData.kind)); color: m3.pal.primary
                     font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.DemiBold }
                 // the chosen one: a tonal pill that comes in from its middle
@@ -408,7 +431,7 @@ Item {
         Column {
             visible: !m3.home && ln.results.length === 0
             opacity: m3.cp
-            anchors.horizontalCenter: parent.horizontalCenter; y: 84 + m3.bodyH / 2 - 40
+            anchors.horizontalCenter: parent.horizontalCenter; y: 84 + m3.listH / 2 - 40
             spacing: 10
             Blob { anchors.horizontalCenter: parent.horizontalCenter; width: 56; height: 56; kind: "cookie"; color: m3.pal.container }
             Text { anchors.horizontalCenter: parent.horizontalCenter; text: Tr.t("Nothing found"); color: m3.pal.dim; font.family: Fonts.main; font.pixelSize: 14 }

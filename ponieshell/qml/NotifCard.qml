@@ -15,7 +15,7 @@ Item {
     NPal {
         id: fallback
         theme: Look.golden && nc.popup ? (nc.nf?.theme ?? "shell") : "shell"
-        alpha: Look.golden && nc.popup ? (nc.nf?.popupAlpha ?? 0.9) : 0.9
+        alpha: Look.golden && nc.popup ? (nc.nf?.popupAlpha ?? 0.9) * Look.glassOpacity : 0.9
         backgroundTone: cardGlass.backgroundTone
     }
     property var historyPalette: null
@@ -50,7 +50,7 @@ Item {
     onWaitsChanged: { if (waits) { lifeAnim.duration = Math.max(400, nc.life * remain); lifeAnim.restart() } else lifeAnim.stop() }
     onRemainChanged: if (remain <= 0.001 && nc.waits) nc.timedOut()
 
-    Shadow { anchors.fill: bg; radius: Look.sq ? 0 : (bg.radius); on: nc.popup && Look.shadows && Look.shadowNotif; size: Look.shadowSize * 0.75; strength: Look.shadowStrength * 0.9 }
+    Shadow { anchors.fill: bg; radius: Look.sq ? 0 : (bg.radius); on: nc.popup && Look.shadows && Look.shadowNotif; size: Look.shadowSize * 0.75; strength: Look.shadowStrength * 0.9; opacity: Look.golden ? nc.pal.a : 1 }
     Rectangle {
         id: bg
         ShellGlass {
@@ -59,9 +59,11 @@ Item {
             on: Look.liquid && (nc.popup || (!!nc.historyPalette && nc.inViewport))
             nativeBlur: nc.popup ? (nc.nf?.popupBlur ?? true) : (nc.nf?.ccBlur ?? true)
             dark: !nc.pal.light
+            lensColor: nc.pal.lensColor ?? null
             materialRole: nc.historyPalette ? "tile" : "regular"
             scene: nc.historyPalette?.glassSource ?? null
-            opacity: nc.historyPalette ? (nc.nf?.ccAlpha ?? nc.pal.a) : nc.pal.a
+            // Golden history already receives the combined alpha from ControlCenter.
+            opacity: !Look.golden && nc.historyPalette ? (nc.nf?.ccAlpha ?? nc.pal.a) : nc.pal.a
         }
         Frame { }      // V4.98 Minimal mode
         anchors.fill: parent

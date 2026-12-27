@@ -153,7 +153,7 @@ Window {
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: dm.dismiss() }
         Item { focus: dm.shown; Keys.onEscapePressed: dm.dismiss() }
 
-        Shadow { x: card.x; y: card.y; width: card.width; height: card.height; radius: Look.sq ? 0 : (card.radius); opacity: card.opacity
+        Shadow { x: card.x; y: card.y; width: card.width; height: card.height; radius: Look.sq ? 0 : (card.radius); opacity: card.opacity * (Look.golden ? Look.glassOpacity : 1)
             on: Look.shadows && Look.shadowPanels; size: Look.shadowSize; strength: Look.shadowStrength }
         Rectangle {
             id: card

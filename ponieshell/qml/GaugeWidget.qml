@@ -98,9 +98,13 @@ Item {
         anchors.centerIn: parent
         width: parent.width * 0.7; height: width
         property real v: gw.val
+        readonly property bool wavy: Look.wavy
+        readonly property real stroke: Look.golden ? Look.waveThick : Math.max(4, width * 0.045)
+        onWavyChanged: if (Look.golden) requestPaint()
+        onStrokeChanged: if (Look.golden) requestPaint()
         property real ph: 0
         Behavior on v { NumberAnimation { duration: Look.golden ? Look.motionDuration(700) : 700; easing.type: Easing.OutCubic } }
-        Timer { interval: Look.golden && Look.fps > 0 ? Math.max(50, Math.round(1000 / Look.fps)) : 50; repeat: true; running: gw.running && !Look.lite && (!Look.golden || (!gw.water && Look.wavy && Look.motionEnabled && !Look.covered)); onTriggered: ring.ph = (Date.now() % 2400) / 2400 * Math.PI * 2 }  // 20 a second (V4.96; 30 since V4.84)
+        Timer { interval: Look.golden && Look.fps > 0 ? Math.max(50, Math.round(1000 / Look.fps)) : 50; repeat: true; running: gw.running && !Look.lite && (!Look.golden || (!gw.water && ring.wavy && ring.v > 0 && ring.v < 100 && Look.motionEnabled && !Look.covered)); onTriggered: ring.ph = (Date.now() % 2400) / 2400 * Math.PI * 2 }  // 20 a second (V4.96; 30 since V4.84)
         onVChanged: requestPaint()
         onPhChanged: requestPaint()
         renderStrategy: Canvas.Cooperative
@@ -108,15 +112,19 @@ Item {
             const c = getContext("2d")
             c.reset()
             const cx = width / 2, cy = height / 2, r = width / 2 - 8
-            const t = Math.max(4, width * 0.045)
-            const len = Math.PI * 2 * Math.max(0.005, Math.min(1, v / 100))
+            const t = ring.stroke
+            const len = Math.PI * 2 * Math.max(Look.golden ? 0 : 0.005, Math.min(1, v / 100))
             const start = -Math.PI / 2
             c.lineCap = "round"; c.lineWidth = t
             c.strokeStyle = gw.ringTrack
-            if (v < 99) { c.beginPath(); c.arc(cx, cy, r, start + len + 0.32, start + Math.PI * 2 - 0.32); c.stroke() }
+            if (Look.golden && len <= 0) {
+                c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke()
+                return
+            }
+            if (v < 99 && (!Look.golden || len + 2 * 0.32 < Math.PI * 2)) { c.beginPath(); c.arc(cx, cy, r, start + len + 0.32, start + Math.PI * 2 - 0.32); c.stroke() }
             c.strokeStyle = gw.fill
             c.beginPath()
-            const n = Math.max(10, Math.round(len * r / 2.5)), amp = (Look.wavy ? 2.2 : 0) * Math.sin(Math.PI * Math.min(1, v / 100))
+            const n = Math.max(10, Math.round(len * r / 2.5)), amp = (ring.wavy ? 2.2 : 0) * Math.sin(Math.PI * Math.min(1, v / 100))
             for (let i = 0; i <= n; i++) {
                 const a = start + len * i / n
                 const rr = r + amp * Math.sin(a * 10 - ph)

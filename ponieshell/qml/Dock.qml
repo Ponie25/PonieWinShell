@@ -59,6 +59,9 @@ Item {
         const value = setting === null || setting === undefined ? NaN : Number(setting)
         return Number.isFinite(value) ? value : (grouped ? barFill.a : (minimal ? 0.95 : 0.78))
     }
+    // A painted lens replaces the Rectangle fill. Apply the per-style setting
+    // to that same lens, keeping icons and the full-opacity accessibility mode independent.
+    readonly property real glassAlpha: Look.golden && !Look.reduceGlass ? Look.glassOpacity * alpha : Look.glassOpacity
     readonly property bool backgroundOn: minimal ? config.minimalBackground === true : config.background !== false
     readonly property bool groupBackground: grouped && backgroundOn
     readonly property color groupFill: alpha === barFill.a ? barFill : Qt.rgba(barFill.r, barFill.g, barFill.b, alpha)
@@ -519,6 +522,7 @@ Item {
             id: panel
             ShellGlass {
                 id: dockGlass
+                opacity: dock.glassAlpha
                 on: Look.liquid && (!panel.bare || Look.golden)
                 sampleInk: Look.golden && (dock.t === 1 || !dock.reveal)
                 sourceOnly: panel.bare
@@ -615,9 +619,13 @@ Item {
                         height: visible ? Math.max(dock.groupThickness, pillRow.implicitHeight + (dock.vert ? 2 * inset : 0)) : 0
                         radius: Look.sq ? 0 : Math.min(width, height) / 2
                         color: dock.groupBackground ? dock.groupFill : "transparent"
-                        border.width: dock.groupBackground ? 1 : 0
+                        border.width: dock.groupBackground && (!Look.golden || dock.glassAlpha > 0) ? 1 : 0
                         border.color: dock.barLine
-                        ShellGlass { on: Look.liquid && dock.groupBackground; materialRole: "dock"; dark: !pal.light; textPanel: false }
+                        ShellGlass {
+                            on: Look.liquid && dock.groupBackground
+                            opacity: dock.glassAlpha
+                            materialRole: "dock"; dark: !pal.light; textPanel: false
+                        }
                         Frame { visible: dock.groupBackground && Look.sq && Look.frameIn > 0 }
                         Grid {
                             id: pillRow
@@ -682,9 +690,14 @@ Item {
                     width: mediaG.width + (pill ? 20 : 0)
                     height: mediaG.height + (pill ? 16 : 0)
                     radius: Look.sq ? 0 : (Math.min(width, height) / 2)
-                    ShellGlass { on: Look.liquid && parent.pill && !dock.grouped; materialRole: "dock"; dark: !pal.light; textPanel: false }
-                    color: pill ? pal.surface : "transparent"
-                    border.width: pill && !dock.grouped ? 1 : 0; border.color: pal.line
+                    readonly property bool fillPill: pill && (!Look.golden || dock.backgroundOn)
+                    ShellGlass {
+                        on: Look.liquid && parent.fillPill && !dock.grouped
+                        opacity: dock.glassAlpha
+                        materialRole: "dock"; dark: !pal.light; textPanel: false
+                    }
+                    color: fillPill ? pal.surface : "transparent"
+                    border.width: fillPill && !dock.grouped && (!Look.golden || dock.glassAlpha > 0) ? 1 : 0; border.color: pal.line
                 Grid {
                     id: mediaG
                     onChildrenChanged: if (!dockWin.visible) Qt.callLater(forceLayout)

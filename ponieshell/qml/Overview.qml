@@ -31,7 +31,7 @@ Window {
     property int selected: 0
     property int targetWindow: 0
     // TaskView.qml and bin/rice-taskview (ordkey without focus_timestamp).
-    NPal { id: pal; theme: "shell"; alpha: 0.86 }
+    NPal { id: pal; backgroundTone: surfaceGlass.backgroundTone; theme: "shell"; alpha: 0.86 }
     readonly property string query: searchInput.text
     readonly property var wins: {
         const all = []
@@ -455,7 +455,7 @@ Window {
                         required property var modelData
                         readonly property bool lit: view.opened && view.query !== "" && view.hit(modelData)
                         opacity: view.opened && !view.hit(modelData) ? 0.3 : 1
-                        Behavior on opacity { enabled: Look.motionEnabled; NumberAnimation { duration: 160 } }
+                        Behavior on opacity { enabled: Look.motionEnabled; NumberAnimation { duration: Look.golden ? Look.motionDuration(160) : 160 } }
                         onOpacityChanged: if (wasVisible) sync()
                         readonly property real shift: (view.targets[modelData.hwnd] ?? modelData.x) - modelData.x
                         x: view.roundPx((modelData.x + shift * view.pan) * view.zoom / view.dpr) + offset.x
@@ -585,9 +585,9 @@ Window {
         Rectangle {
             id: search
             width: 460; height: 50; radius: Look.sq ? 0 : (25)
-            ShellGlass {}
+            ShellGlass { id: surfaceGlass; sampleInk: Look.golden; dark: !Look.golden || !pal.light }
             color: pal.surface
-            border.width: 1; border.color: pal.line
+            border.width: Look.golden && surfaceGlass.painted ? 0 : 1; border.color: pal.line
             Row {
                 anchors.verticalCenter: parent.verticalCenter; x: 8; spacing: 10
                 Rectangle { width: 34; height: 34; radius: Look.sq ? 0 : (17); color: pal.container

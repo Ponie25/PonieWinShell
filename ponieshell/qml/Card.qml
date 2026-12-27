@@ -18,7 +18,7 @@ Rectangle {
     // k may already include the editor's global opacity (shaped widgets).
     readonly property real strengthK: Look.golden && Number.isFinite(pal?.k) ? Math.min(k, pal.k) : k
     readonly property real lensOpacity: strengthK * Look.glassOpacity
-    color: widgetGlass.painted ? "transparent" : Look.golden && pal && glass && pal.theme !== "outline"
+    color: widgetGlass.painted ? "transparent" : Look.golden && pal && pal.theme !== "outline"
         ? (strengthK > 0.02 ? pal.goldenFill : "transparent") : fallbackColor
     readonly property color fallbackColor: pal ? pal.cardColor : Qt.rgba(0.10, 0.10, 0.115, 0.46 * k)
     border.width: Look.golden && pal?.theme === "outline" && strengthK > 0.02 ? pal.edgeWidth
