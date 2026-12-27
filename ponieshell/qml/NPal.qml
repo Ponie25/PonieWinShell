@@ -12,7 +12,10 @@ QtObject {
     // Use the same light-background threshold as WPal.decide().
     property real backgroundTone: -1
     readonly property bool adaptiveLight: Look.golden && theme === "shell" && !Look.reduceGlass && backgroundTone > 0.58
-    readonly property bool light: theme === "white" || adaptiveLight
+    // When supplied, this is the luminance after compositing the chosen
+    // material. Keep the user's palette even when the text has to invert.
+    property real inkTone: -1
+    readonly property bool light: inkTone >= 0 ? inkTone > 0.58 : theme === "white" || adaptiveLight
     // One alpha per surface, applied to the lens or its fallback, never both.
     readonly property real a: Look.flat || (Look.liquid && Look.reduceGlass) ? 1 : alpha
 

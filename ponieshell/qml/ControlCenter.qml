@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic as Basic
 import PonieShell.Backend 1.0
 import QtQuick.Window
 import "ControlCenterLayout.js" as Layout
+import "LiquidGlass/material.js" as Material
 
 // The control center (the bell on the bar, SUPER + N).
 // Control: brightness, volume and microphone, Wi-Fi and Bluetooth, quick switches, the music and your notifications.
@@ -113,8 +114,25 @@ Window {
     NPal {
         id: pal
         theme: cc.nf?.theme ?? "shell"
-        // RustyMacOS ui.rs Theme::control uses white ink for separate tiles in both modes.
-        backgroundTone: Look.golden && cc.deck ? -1 : panelGlass.backgroundTone
+        backgroundTone: panelGlass.backgroundTone
+        // One sample per opening, including when blur is off. Unlike a solid
+        // palette, a transparent Graphite tile can still be almost white.
+        readonly property real wallTone: Look.lumGrid.length > 0
+            ? Look.lumAt(cc.x - host.screenX + panel.x, cc.y - host.screenY + panel.y,
+                         panel.width, panel.height, host.screenW, host.screenH) : -1
+        inkTone: {
+            if (!Look.golden || !cc.deck || Look.reduceGlass) return -1
+            const behind = backgroundTone >= 0 ? backgroundTone : wallTone
+            if (behind < 0) return -1
+            // Match gateMaterial at the centre, excluding the bright rim.
+            // With DWM disabled the sampled image is the wallpaper, while
+            // the transparent portion still shows the real window below.
+            const input = !cc.systemGlass && wallTone >= 0 ? wallTone : behind
+            const l = Material.gateLook("control", true, Look.glassTint, 1).light
+            const mix = lensColor ? (1 - l[0]) * (0.2126 * lensColor.r +
+                0.7152 * lensColor.g + 0.0722 * lensColor.b) : l[2]
+            return (1 - a) * behind + a * (input * l[0] + mix)
+        }
         // Keep the per-panel preference independent of the theme-wide glass strength.
         readonly property real panelOpacity: cc.nf?.ccAlpha ?? 0.90
         alpha: cc.deck ? Look.glassOpacity * (Look.golden ? panelOpacity : 1) : panelOpacity

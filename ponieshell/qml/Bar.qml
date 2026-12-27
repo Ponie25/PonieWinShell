@@ -72,7 +72,9 @@ Window {
     NPal {
         id: gp
         theme: "shell"
-        backgroundTone: Look.golden && barLens.backgroundTone < 0
+        // A floating bar has no shared background under the centre probe.
+        // The clock itself can cover that pixel during a live theme switch.
+        backgroundTone: Look.golden && (barLens.backgroundTone < 0 || (!bar.oneSurface && Look.lumGrid.length > 0))
             ? Look.lumAt(0, bar.atBottom ? bar.screenH - bar.barH - bar.gap : bar.gap,
                          bar.screenW, bar.barH, bar.screenW, bar.screenH)
             : barLens.backgroundTone

@@ -76,7 +76,7 @@ Window {
     NPal {
         id: gp
         theme: "shell"
-        backgroundTone: Look.golden && barLens.backgroundTone < 0
+        backgroundTone: Look.golden && (barLens.backgroundTone < 0 || (!vb.singlePanel && Look.lumGrid.length > 0))
             ? Look.lumAt(vb.atRight ? vb.host.screenW - vb.barW - vb.gap : vb.gap, 0,
                          vb.barW, vb.host.screenH, vb.host.screenW, vb.host.screenH)
             : barLens.backgroundTone
