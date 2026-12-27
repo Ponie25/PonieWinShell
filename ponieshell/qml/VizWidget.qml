@@ -38,7 +38,7 @@ Item {
     readonly property bool golden: Look.golden
     readonly property real glassFill: Look.glassOpacity
     readonly property bool lightBg: Look.macMode ? Look.macLight : pal ? pal.light : false
-    readonly property color acc: Look.macMode && !Vibe.active ? Look.macAccent : Look.accent
+    readonly property color acc: Look.macMode ? Look.macAccent : Look.accent
     readonly property real hue: acc.hslHue < 0 ? 0 : acc.hslHue
     readonly property real sat: acc.hslSaturation < 0.08 ? acc.hslSaturation : Math.max(0.5, Math.min(0.95, acc.hslSaturation))
     readonly property real tone: Look.macMode ? acc.hslLightness : (lightBg ? 0.38 : 0.72)

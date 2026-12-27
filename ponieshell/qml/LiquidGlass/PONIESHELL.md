@@ -6,6 +6,12 @@ In Settings → Appearance → Themes, choose Light, Dark or Auto. Auto follows 
 
 Both controls write the existing `color-mode` file. The shell and Settings use the same palette even when glass effects are disabled. Switching to Shadow restores its saved widget and notification palettes.
 
+### Wallpaper accent
+
+Golden Gate derives its accent from the current Windows wallpaper. Like DarkShadow f311fd2 (`quickshell/hyprquickpaper/commands.sh` and `config/matugen/templates/waybar.css`), it uses the default dark `primary_container` as its seed. The wallpaper worker calls the same image and material-colors libraries as [Matugen 4.2.0](https://github.com/InioX/matugen/tree/v4.2.0). The 64 × 64 mean chroma test runs in Rust and selects the monochrome scheme below 7%. The image branch uses the 112 × 112 Triangle resize, Celebi quantization and first ranked color from Matugen. Light and Dark then apply the original NPal saturation and lightness rules.
+
+Vibe temporarily takes precedence when cover colors are enabled and available. Settings receives the same live seed as the shell. An unreadable image falls back to the saved accent. No external process runs and the saved Shadow palette stays intact.
+
 ## Live Glass in Golden Gate
 
 Open Appearance → Themes → Golden Gate → Live Glass · RustyMacOS. The switch stores `settings_app.liveGlass` and defaults to off. The independent `liveSolid` percentage corresponds to RustyMacOS `Config.glass` and defaults to 50. Turning the switch off restores the saved tint, opacity and Control Center blur. Shadow, Lite, Gaming and Reduce transparency suspend the live renderer.

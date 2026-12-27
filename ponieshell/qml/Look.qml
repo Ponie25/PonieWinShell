@@ -59,7 +59,8 @@ QtObject {
     readonly property color macCard: macPalette.card
     readonly property color macHover: macPalette.hover
     readonly property color macLine: macPalette.line
-    readonly property color macAccent: macPalette.accent
+    readonly property color macAccent: Material.macAccent(accent, macLight)
+    readonly property color macAccentInk: Material.macAccentInk(macAccent)
     function toggleMacMode() {
         return macMode && ConfigBackend.save("color_mode", "", JSON.stringify(macLight ? "dark" : "light"))
     }
@@ -85,7 +86,10 @@ QtObject {
     }
     property Connections glassUpdates: Connections {
         target: ConfigBackend.wallpapers
-        function onChanged() { look.wallRevision++ }
+        function onChanged() {
+            look.wallRevision++
+            if (look.macMode) ConfigBackend.wallpapers.refreshAccent()
+        }
     }
 
     // Minimal mode (minimal.json)
@@ -160,9 +164,15 @@ QtObject {
     }
 
     // Theme accent color (palette.json primary_container)
-    property color accent: Vibe.active ? Vibe.tint : ConfigBackend.accentColor
+    readonly property color themeAccent: macMode && ConfigBackend.wallpapers.wallpaperAccent
+        ? ConfigBackend.wallpapers.wallpaperAccent : ConfigBackend.accentColor
+    property color accent: Vibe.active ? Vibe.tint : themeAccent
     property bool accentReady: false
-    Component.onCompleted: accentReady = true
+    onMacModeChanged: if (accentReady && macMode) ConfigBackend.wallpapers.refreshAccent()
+    Component.onCompleted: {
+        accentReady = true
+        if (macMode) ConfigBackend.wallpapers.refreshAccent()
+    }
     Behavior on accent { enabled: look.accentReady && look.motionEnabled; ColorAnimation { duration: 700; easing.type: Easing.InOutCubic } }
 
     property int fps: 30

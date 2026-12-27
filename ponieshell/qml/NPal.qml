@@ -20,7 +20,7 @@ QtObject {
     readonly property real a: Look.flat || (Look.liquid && Look.reduceGlass) ? 1 : alpha
 
     readonly property color primary: macPalette ? Look.macAccent : light ? Qt.hsla(hue, sat, 0.36, 1) : Qt.hsla(hue, sat, 0.78, 1)
-    readonly property color inkPrimary: macPalette || light ? "#ffffff" : Qt.hsla(hue, Math.min(sat, 0.5), 0.13, 1)
+    readonly property color inkPrimary: macPalette ? Look.macAccentInk : light ? "#ffffff" : Qt.hsla(hue, Math.min(sat, 0.5), 0.13, 1)
     readonly property color container: macPalette ? Look.macCard : light ? Qt.hsla(hue, sat * 0.5, 0.86, 1) : Qt.hsla(hue, sat * (theme === "tinted" ? 0.55 : 0.35), 0.25, 1)
     readonly property color inkContainer: macPalette ? Look.macInk : light ? Qt.hsla(hue, sat, 0.2, 1) : Qt.hsla(hue, sat * 0.6, 0.88, 1)
 

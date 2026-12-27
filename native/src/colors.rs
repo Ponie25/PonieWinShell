@@ -6,6 +6,89 @@ use std::collections::BTreeMap;
 pub struct Rgba(pub f64, pub f64, pub f64, pub f64);
 pub type Palette = BTreeMap<&'static str, Rgba>;
 
+// PonieShadowShell f311fd2, hyprquickpaper/commands.sh + waybar.css.
+// Matugen 4.2.0, src/color/color.rs: get_scored_colors_from_image,
+// --source-color-index 0, default dark primary_container (the seed for both modes).
+pub fn wallpaper_accent(path: &std::path::Path) -> Option<String> {
+    use image::imageops::{resize, FilterType};
+    use material_colors::{
+        color::Argb,
+        dynamic_color::{DynamicScheme, Variant},
+        hct::Cam16,
+        quantize::{Quantizer, QuantizerCelebi},
+        score::Score,
+    };
+
+    // Windows also supplies extensionless TranscodedWallpaper files. Fail
+    // back to palette.json instead of panicking on partial or broken images.
+    let rgba = image::ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?
+        .decode()
+        .ok()?
+        .into_rgba8();
+    // commands.sh checks mean HCL chroma (max - min), not HSL saturation.
+    let sample = resize(&rgba, 64, 64, FilterType::Lanczos3);
+    let chroma: u32 = sample
+        .pixels()
+        .map(|pixel| {
+            let [r, g, b, _] = pixel.0;
+            u32::from(r.max(g).max(b) - r.min(g).min(b))
+        })
+        .sum();
+    let (source, variant) = if chroma * 100 < 7 * 255 * 64 * 64 {
+        (Argb::new(255, 128, 128, 128), Variant::Monochrome)
+    } else {
+        let thumb = resize(&rgba, 112, 112, FilterType::Triangle);
+        let pixels: Vec<_> = thumb
+            .pixels()
+            .filter_map(|p| {
+                let [r, g, b, a] = p.0;
+                (a == 255).then(|| Argb::new(a, r, g, b))
+            })
+            .collect();
+        if pixels.is_empty() {
+            return None;
+        }
+        let mut colors = QuantizerCelebi::quantize(&pixels, 128).color_to_count;
+        colors.retain(|&color, _| Cam16::from(color).chroma >= 5.0);
+        let ranked = Score::score(&colors, None, None, None);
+        (*ranked.first()?, Variant::TonalSpot)
+    };
+    let scheme = DynamicScheme::by_variant(source, &variant, true, None);
+    Some(scheme.primary_container().to_hex_with_pound())
+}
+
+#[test]
+fn matugen_wallpaper_accents() {
+    // Matugen 4.2.0 --dry-run -j hex, primary_container.default.color.
+    // The monochrome branch uses the seed from commands.sh.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("TranscodedWallpaper");
+    for (rgb, expected) in [
+        ([195u8, 94, 33], "#703716"),
+        ([67, 153, 99], "#12512e"),
+        ([168, 77, 200], "#5e386a"),
+        ([128, 128, 128], "#d4d4d4"),
+        ([13, 13, 16], "#d4d4d4"),
+    ] {
+        image::RgbImage::from_pixel(137, 86, image::Rgb(rgb))
+            .save_with_format(&path, image::ImageFormat::Png)
+            .unwrap();
+        assert_eq!(wallpaper_accent(&path).as_deref(), Some(expected));
+    }
+}
+
+#[test]
+fn missing_or_corrupt_wallpaper_uses_saved_theme() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("missing.jpg");
+    assert_eq!(wallpaper_accent(&path), None);
+    std::fs::write(&path, b"partial image").unwrap();
+    assert_eq!(wallpaper_accent(&path), None);
+}
+
 fn channel(v: f64) -> u8 {
     (v * 255.).round_ties_even().clamp(0., 255.) as u8
 }

@@ -488,7 +488,7 @@ Window {
             size: Look.golden ? Vibe.barSize : "medium"
             thick: vb.barW - 18
             active: vb.on
-            color: Look.macMode && Vibe.active ? Vibe.tint : Look.golden || vb.goo ? gp.primary : vb.fg
+            color: Look.macMode || vb.goo ? gp.primary : vb.fg
             ink: gp.fg
         }
     }

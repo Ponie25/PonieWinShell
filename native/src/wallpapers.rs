@@ -38,7 +38,11 @@ pub mod ffi {
         #[qobject]
         #[qproperty(bool, slideshow)]
         #[qproperty(bool, picker_enabled, cxx_name = "pickerEnabled")]
+        #[qproperty(QString, wallpaper_accent, cxx_name = "wallpaperAccent")]
         type Wallpapers = super::Walls;
+        #[qinvokable]
+        #[cxx_name = "refreshAccent"]
+        fn refresh_accent(self: Pin<&mut Wallpapers>);
         #[qsignal]
         fn changed(self: Pin<&mut Wallpapers>);
         #[qsignal]
@@ -277,6 +281,10 @@ pub struct Walls {
     slideshow: bool,
     picker_enabled: bool,
     making_previews: bool,
+    wallpaper_accent: QString,
+    accent_pending: bool,
+    accent_dirty: bool,
+    accent_file: Option<(PathBuf, SystemTime)>,
     ready: Option<SyncSender<()>>,
     worker: Worker,
 }
@@ -294,6 +302,43 @@ impl ffi::Wallpapers {
             self.store.root.clone()
         })
         .join(".cache/rice/slideshow-last")
+    }
+    // The shell and Settings share this worker. A Windows broadcast and
+    // the picker can both signal the same change. Cache only a file stamp
+    // and the color, and coalesce notifications during a decode.
+    fn refresh_accent(mut self: Pin<&mut Self>) {
+        if self.accent_pending {
+            self.as_mut().rust_mut().accent_dirty = true;
+            return;
+        }
+        let previous = self.accent_file.clone();
+        let thread = self.qt_thread();
+        let queued = self.as_mut().rust_mut().worker.submit(move || {
+            let stamp = current().and_then(|path| {
+                let modified = fs::metadata(&path).ok()?.modified().ok()?;
+                Some((path, modified))
+            });
+            let changed = previous != stamp;
+            let color = if changed {
+                stamp
+                    .as_ref()
+                    .and_then(|(path, _)| crate::colors::wallpaper_accent(path))
+            } else {
+                None
+            };
+            let _ = thread.queue(move |mut s| {
+                s.as_mut().rust_mut().accent_pending = false;
+                if changed {
+                    s.as_mut().rust_mut().accent_file = color.as_ref().and(stamp);
+                    s.as_mut()
+                        .set_wallpaper_accent(QString::from(color.as_deref().unwrap_or("")));
+                }
+                if std::mem::take(&mut s.as_mut().rust_mut().accent_dirty) {
+                    s.as_mut().refresh_accent();
+                }
+            });
+        });
+        self.as_mut().rust_mut().accent_pending = queued;
     }
     fn current_url(&self) -> QString {
         QString::from(url(&current().unwrap_or_default()))

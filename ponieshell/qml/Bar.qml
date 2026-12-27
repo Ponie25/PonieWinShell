@@ -725,7 +725,7 @@ Window {
         Item { property bool shown: true; width: vz.implicitWidth + 8; height: bar.barH
             BarViz { id: vz; anchors.centerIn: parent; active: bar.on; style: Vibe.barStyle; size: Vibe.barSize
                 thick: Math.round(bar.barH * (style === "liquid" ? 0.64 : 0.5))
-                color: Look.macMode && Vibe.active ? Vibe.tint : Look.golden || bar.goo || style !== "bars" ? gp.primary : bar.fg
+                color: Look.macMode || bar.goo || style !== "bars" ? gp.primary : bar.fg
                 ink: gp.fg
             }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (Player.has) Player.toggle() }

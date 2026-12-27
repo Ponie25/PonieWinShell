@@ -13,6 +13,13 @@ QtObject {
         running: typeof ConfigBackend.checkUpdates === "function" && ConfigBackend.updateWatch
         onTriggered: { first = false; ConfigBackend.checkUpdates(0) }
     }
+    // The Settings window uses a separate engine. Share only the live
+    // color, never replace the user's saved DarkShadow palette.
+    property Binding activeAccent: Binding {
+        target: ConfigBackend
+        property: "vibeAccent"
+        value: Look.macMode ? Look.accent.toString() : ""
+    }
     property Binding frameRate: Binding {
         target: Look
         property: "fps"

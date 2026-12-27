@@ -69,6 +69,7 @@ pub mod ffi {
         #[qproperty(QString, username, cxx_name = "username")]
         #[qproperty(QString, os_name, cxx_name = "osName")]
         #[qproperty(QString, accent_color, cxx_name = "accentColor")]
+        #[qproperty(QString, vibe_accent, cxx_name = "vibeAccent")]
         #[qproperty(QString, color_mode, cxx_name = "colorMode")]
         #[qproperty(i32, animation_fps, READ, NOTIFY, cxx_name = "animationFps")]
         #[qproperty(QString, bar_config_json, cxx_name = "barConfigJson")]
@@ -438,6 +439,8 @@ pub struct ConfigRust {
     username: QString,
     os_name: QString,
     accent_color: QString,
+    // Runtime only. Settings and the shell have separate QML engines.
+    vibe_accent: QString,
     color_mode: QString,
     animation_fps: i32,
     bar_config_json: QString,

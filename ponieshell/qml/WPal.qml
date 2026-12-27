@@ -12,7 +12,7 @@ QtObject {
 
     readonly property string theme: Look.theme
     readonly property bool glass: Look.blur && !Look.flat
-    readonly property color acc: Look.macMode && !Vibe.active ? Look.macAccent : Look.accent
+    readonly property color acc: Look.macMode ? Look.macAccent : Look.accent
     readonly property real hue: acc.hslHue < 0 ? 0 : acc.hslHue
     readonly property real sat: acc.hslSaturation < 0.08 ? acc.hslSaturation : Math.max(0.42, Math.min(0.9, acc.hslSaturation))
 
@@ -49,7 +49,7 @@ QtObject {
     property color primary: Look.macMode ? acc : theme === "google"
         ? (light ? Qt.hsla(hue, sat, 0.34, 1) : Qt.hsla(hue, sat, 0.78, 1))
         : fg
-    property color inkOn: Look.macMode ? "white" : theme === "google" ? (light ? "#ffffff" : Qt.hsla(hue, Math.min(sat, 0.5), 0.12, 1))
+    property color inkOn: Look.macMode ? Look.macAccentInk : theme === "google" ? (light ? "#ffffff" : Qt.hsla(hue, Math.min(sat, 0.5), 0.12, 1))
                                                   : (light ? "#F6F5F4" : "#0d0d0d")
     property color warn: light ? "#c0392b" : "#e06c75"
     // a second, warm color for the expressive widgets (play buttons, the GPU)

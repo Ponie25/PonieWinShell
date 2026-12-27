@@ -66,11 +66,24 @@ function macPalette(mode, systemLight, live) {
         ink: Qt.rgba(ink, ink, ink, 0.90),
         dim: Qt.rgba(ink, ink, ink, live ? 0.72 : 0.58),
         faint: Qt.rgba(ink, ink, ink, live ? 0.45 : 0.34),
-        accent: light ? "#007aff" : "#0a84ff",
         card: Qt.rgba(1, 1, 1, light ? 0.50 : 0.10),
         hover: Qt.rgba(ink, ink, ink, 0.10),
         line: Qt.rgba(ink, ink, ink, 0.12)
     };
+}
+
+// DarkShadow f311fd2, NPal.qml. Keep the same hue and saturation for
+// both engines, including a neutral palette for monochrome wallpapers.
+function macAccent(seed, light) {
+    var c = Qt.color(seed);
+    var mono = c.hslHue < 0 || c.hslSaturation < 0.1;
+    var sat = mono ? 0 : Math.max(0.35, Math.min(0.85, c.hslSaturation));
+    return Qt.hsla(c.hslHue < 0 ? 0.55 : c.hslHue, sat, light ? 0.36 : 0.78, 1);
+}
+
+// Settings M3.selectionInk, shared by selected buttons and widgets.
+function macAccentInk(c) {
+    return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) > 0.58 ? "#13151a" : "#ffffff";
 }
 
 // RustyMacOS crates/core/src/config.rs, Config::default().glass

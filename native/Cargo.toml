@@ -13,6 +13,9 @@ ui-tests = []
 measure = []
 
 [dependencies]
+# Match the color engine and resize implementation of Matugen 4.2.0.
+material-colors = "=0.4.2"
+image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "bmp", "webp"] }
 base64 = "0.22"
 cxx = "1"
 cxx-qt = "=0.10.0"

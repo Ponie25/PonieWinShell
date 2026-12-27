@@ -30,9 +30,16 @@ QtObject {
     }
     property Connections glassUpdates: Connections {
         target: ShellConfig.wallpapers
-        function onChanged() { m.wallRevision++ }
+        function onChanged() {
+            m.wallRevision++
+            if (!inShell && m.golden) ShellConfig.wallpapers.refreshAccent()
+        }
     }
-    readonly property string seed: ShellConfig.accentColor
+    onGoldenChanged: if (!inShell && golden) ShellConfig.wallpapers.refreshAccent()
+    Component.onCompleted: if (!inShell && golden) ShellConfig.wallpapers.refreshAccent()
+    readonly property string seed: golden
+        ? (ShellConfig.vibeAccent || ShellConfig.wallpapers.wallpaperAccent || ShellConfig.accentColor)
+        : ShellConfig.accentColor
     readonly property var minimal: ShellConfig.minimalConfig
     readonly property bool sq: minimal.on === true
     readonly property string frame: minimal.frame || "double"
@@ -47,12 +54,10 @@ QtObject {
 
     readonly property var macPalette: Material.macPalette(ShellConfig.colorMode, Qt.styleHints.colorScheme === Qt.ColorScheme.Light, liveGlass)
     readonly property bool lightGlass: golden && macPalette.light
-    readonly property color primary: lightGlass ? inversePrimary : lift(seed, 0.62)
-    readonly property color inkPrimary: lightGlass ? "#ffffff" : mix(seed, "#000000", 0.82)
-    // Use the user's accent for selections. Monochrome wallpapers
-    // use the same system blue as Control Center.
-    readonly property color selection: golden && primary.hslSaturation < 0.08 ? macPalette.accent : primary
-    readonly property color selectionInk: golden ? (lum(selection) > 0.58 ? "#13151a" : "#ffffff") : inkPrimary
+    readonly property color primary: golden ? Material.macAccent(seed, lightGlass) : lift(seed, 0.62)
+    readonly property color inkPrimary: golden ? Material.macAccentInk(primary) : mix(seed, "#000000", 0.82)
+    readonly property color selection: primary
+    readonly property color selectionInk: inkPrimary
     readonly property color primaryContainer: golden ? alpha(selection, 0.14) : mix(primary, "#151718", 0.68)
     readonly property color inkPrimaryC: golden ? ink : mix(primary, "#ffffff", 0.55)
     readonly property color secondaryContainer: golden ? alpha(ink, 0.10) : mix(primary, "#1b1d1e", 0.8)
