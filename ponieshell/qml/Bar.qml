@@ -78,7 +78,7 @@ Window {
             : barLens.backgroundTone
         alpha: Look.golden ? bar.lensOpacity : Math.min(1, bar.alpha + 0.04)
     }
-    readonly property var gpal: gp
+    readonly property var gpal: Look.golden && vertical && verticalWindow ? verticalWindow.gpal : gp
     readonly property bool hideOn: bc.autohide === true
     readonly property bool shadowOn: bc.shadow !== false && Look.shadows && Look.shadowBar
     property bool peek: false
@@ -133,7 +133,7 @@ Window {
         return "blackhole"
     }
 
-    readonly property color fg: goo || Look.golden ? gp.fg : "#F6F5F4"
+    readonly property color fg: goo || Look.golden ? gpal.fg : "#F6F5F4"
     readonly property color dim: Look.liquid ? fg : goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
     readonly property color line: goo || Look.golden ? "transparent" : Qt.rgba(1, 1, 1, 0.09)
     readonly property real alpha: Look.flat ? 1 : (bc.opacity !== undefined ? Number(bc.opacity) : 0.72)
@@ -1110,7 +1110,7 @@ Window {
         }
     }
 
-    function wsTint(id) { return gp.primary }
+    function wsTint(id) { return gpal.primary }
 
     // ---------- Zone & Pill Groups (exact Bar.qml:794-871) ----------
     component Zone: Row {
@@ -1242,7 +1242,7 @@ Window {
         readonly property bool soft: bar.sty === "islands" || bar.goo
         readonly property var pillItems: zl.pillItems.concat(zc.pillItems, zr.pillItems)
         readonly property real edge: bar.sty === "island" ? 16 : (bar.sty === "flat" ? 14 : (bar.framed || bar.card ? 8 : 0))
-        readonly property color frameFill: Look.sq ? gp.minSurface : Qt.rgba(body.hbase.r, body.hbase.g, body.hbase.b, Look.golden ? bar.lensOpacity : Look.flat ? 1 : Math.min(1, bar.alpha + 0.12))
+        readonly property color frameFill: Look.sq ? bar.gpal.minSurface : Qt.rgba(body.hbase.r, body.hbase.g, body.hbase.b, Look.golden ? bar.lensOpacity : Look.flat ? 1 : Math.min(1, bar.alpha + 0.12))
 
         // notch geometry
         readonly property real ngap: 22
@@ -1280,7 +1280,7 @@ Window {
             }
         }
 
-        readonly property color notchFill: Look.sq ? gp.minSurface : Qt.rgba(0.02, 0.02, 0.025, Look.golden ? bar.lensOpacity : Look.flat ? 1 : bar.alpha)
+        readonly property color notchFill: Look.golden ? bar.gpal.surface : Look.sq ? gp.minSurface : Qt.rgba(0.02, 0.02, 0.025, Look.flat ? 1 : bar.alpha)
 
         // Notch background (lazy-loaded: 0 MB Canvas RAM when not in notch style)
         Loader {
@@ -1301,7 +1301,7 @@ Window {
 
         // Edge (hug) shapes (lazy-loaded: 0 MB Canvas RAM when not in edge style)
         readonly property real hpad: 7
-        readonly property color hbase: Look.sq ? gp.minSurface : Qt.darker(gp.surface, 1.35)
+        readonly property color hbase: Look.sq ? bar.gpal.minSurface : Qt.darker(bar.gpal.surface, 1.35)
         readonly property color hfill: Qt.rgba(hbase.r, hbase.g, hbase.b, Look.golden ? bar.lensOpacity : Look.flat ? 1 : Math.min(1, bar.alpha + 0.1))
         readonly property color hcard: Qt.lighter(gp.card, 1.12)
         readonly property color hpill: Qt.rgba(hcard.r, hcard.g, hcard.b, Look.flat ? 1 : Math.min(1, bar.alpha + (bar.hugFrame ? 0.16 : 0.1)))

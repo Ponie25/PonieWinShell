@@ -8,6 +8,7 @@ Item {
     id: wsm
     property var host: null
     readonly property var gp: host ? host.gpal : null
+    readonly property bool tonal: !!gp && (Look.golden || host.goo)
     property real h: host ? host.barH : 38
     property bool interactive: true
     property bool shown: true
@@ -16,8 +17,8 @@ Item {
     readonly property bool dots: st === "dots"
     readonly property bool gen: ["lines", "squares", "rings", "bubbles", "numpills"].indexOf(st) >= 0
     readonly property bool slide: !dots && !pac && st !== "numpills" && (gen || (host && host.goo))
-    readonly property color wMid: host && host.goo && gp ? gp.inkContainer : Qt.rgba(0.965, 0.961, 0.957, 0.62)
-    readonly property color wFaint: host && host.goo && gp ? gp.track : Qt.rgba(0.965, 0.961, 0.957, 0.24)
+    readonly property color wMid: wsm.tonal ? gp.inkContainer : Qt.rgba(0.965, 0.961, 0.957, 0.62)
+    readonly property color wFaint: wsm.tonal ? gp.track : Qt.rgba(0.965, 0.961, 0.957, 0.24)
     readonly property real cw: dots ? 16 : (pac ? 22 : (st === "lines" ? 12 : (st === "bubbles" ? 27 : (st === "numpills" ? 26 : (st === "rings" || st === "squares" ? 20 : 22)))))
     readonly property var ids: host ? Wm.barIds(host.nws) : [1,2,3,4]
     readonly property int count: ids.length
@@ -90,7 +91,7 @@ Item {
                     anchors.centerIn: parent
                     width: parent.width; height: host && host.goo && act ? 22 : (host && host.goo ? 10 : 14); radius: Look.sq ? 0 : (height / 2)
                     Behavior on height { enabled: Look.motionEnabled; NumberAnimation { duration: host ? host.wsDur : 260; easing.type: host ? host.wsEase : Easing.OutBack; easing.overshoot: 1.4 } }
-                    color: host && host.goo && gp ? (act ? host.wsTint(wid) : (occ ? gp.inkContainer : gp.track))
+                    color: wsm.tonal ? (act ? host.wsTint(wid) : (occ ? gp.inkContainer : gp.track))
                                    : (act && host ? host.wsTint(wid) : (occ ? Qt.rgba(0.965, 0.961, 0.957, 0.62) : Qt.rgba(0.965, 0.961, 0.957, 0.24)))
                     Text { anchors.centerIn: parent; rotation: -wsm.rotation; visible: host && host.goo; opacity: act ? 1 : 0; text: String(wid)
                         color: gp ? gp.inkPrimary : "#212121"; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Bold
@@ -109,7 +110,7 @@ Item {
                     readonly property bool under: Math.abs(cx - pc) < 6
                     readonly property bool eaten: !under && (pacBox.facingLeft ? cx < pacBox.from && cx > pc : cx > pacBox.from && cx < pc)
                     width: occ ? 10 : 6; height: width; radius: Look.sq ? 0 : (width / 2)
-                    color: host && host.goo && gp ? (occ ? gp.primary : gp.fg) : Qt.rgba(0.965, 0.961, 0.957, occ ? 0.95 : 0.6)
+                    color: wsm.tonal ? (occ ? gp.primary : gp.fg) : Qt.rgba(0.965, 0.961, 0.957, occ ? 0.95 : 0.6)
                     opacity: under || !pacBox.visible && act ? 0 : (eaten ? 0.22 : 1)
                     scale: under ? 0.2 : (eaten ? 0.7 : (wm.containsMouse ? 1.35 : 1))
                     Behavior on opacity { enabled: Look.motionEnabled; NumberAnimation { duration: 140 } }
@@ -123,7 +124,7 @@ Item {
                     anchors.centerIn: parent
                     text: wsm.st === "numbers" ? String(wid) : String.fromCharCode(64 + wid)
                     font.family: Fonts.main; font.pixelSize: 14; font.weight: act ? Font.Bold : Font.Medium
-                    color: host && host.goo && gp ? (act ? gp.inkPrimary : (occ ? gp.fg : gp.dim)) : (act && host ? host.fg : (occ ? Qt.rgba(0.965, 0.961, 0.957, 0.9) : Qt.rgba(0.965, 0.961, 0.957, 0.32)))
+                    color: wsm.tonal ? (act ? (wsm.slide ? gp.inkPrimary : gp.primary) : (occ ? gp.fg : gp.dim)) : (act && host ? host.fg : (occ ? Qt.rgba(0.965, 0.961, 0.957, 0.9) : Qt.rgba(0.965, 0.961, 0.957, 0.32)))
                     scale: act ? (host && host.goo ? 1 : 1.18) : (wm.containsMouse ? 1.12 : 1)
                     Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: host ? host.wsDur : 260 } }
                     Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: host ? host.wsDur : 260; easing.type: host ? host.wsEase : Easing.OutBack } }
@@ -207,14 +208,14 @@ Item {
             preferredRendererType: Shape.CurveRenderer
             transform: Scale { origin.x: 9; xScale: pacBox.facingLeft ? -1 : 1 }
             ShapePath {
-                fillColor: host && host.goo && gp ? gp.primary : "#F6F5F4"
+                fillColor: wsm.tonal ? gp.primary : "#F6F5F4"
                 strokeColor: "transparent"
                 startX: 9; startY: 9
                 PathAngleArc { centerX: 9; centerY: 9; radiusX: 9; radiusY: 9; startAngle: pacBox.mouth; sweepAngle: 360 - 2 * pacBox.mouth }
                 PathLine { x: 9; y: 9 }
             }
         }
-        Rectangle { x: pacBox.facingLeft ? 18 - 9 - 2 : 9; y: 3.5; width: 2.6; height: 2.6; radius: 1.3; color: host && host.goo && gp ? gp.inkPrimary : "#101012" }
+        Rectangle { x: pacBox.facingLeft ? 18 - 9 - 2 : 9; y: 3.5; width: 2.6; height: 2.6; radius: 1.3; color: wsm.tonal ? gp.inkPrimary : "#101012" }
     }
 
     WheelHandler {

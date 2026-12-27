@@ -82,6 +82,7 @@ Window {
             : barLens.backgroundTone
         alpha: Look.golden ? vb.lensOpacity : Math.min(1, vb.alpha + 0.14)
     }
+    readonly property var gpal: gp
     readonly property color fg: goo || Look.golden ? gp.fg : "#F6F5F4"
     readonly property color dim: Look.liquid ? fg : goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
     readonly property color bg: Look.sq ? gp.minSurface : (goo ? gp.surface : Qt.rgba(0.05, 0.05, 0.05, alpha))
