@@ -19,6 +19,8 @@ Item {
     /** 0 to 100. */
     property real tintAmount: 50
     property real fillAlpha: 1
+    property bool clearLens: false
+    onClearLensChanged: updateUniforms()
     /** Toward the light (y up is negative); Qt.point(0, -1) is iOS 27's measured overhead light. */
     property point light: Qt.point(0, -1)
     /** [r, g, b, a] in sRGB 0..1 replacing the tint colour and opacity, or null. */
@@ -79,8 +81,14 @@ Item {
             // its opacity is applied by the window compositor. A transparent
             // source selects uBase in backdropAt(). Keep the analytic rim.
             const a = values.uTint[3]
+            // Reserve headroom for the directional rim on a light host.
+            if (clearLens && !dark) {
+                const grey = 241 / 255
+                values.uTint = [grey, grey, grey, a]
+                values.uLift = [0]
+            }
             values.uBase = values.uTint.slice(0, 3)
-            if (a > 0 && materialRole !== "tile") values.uLift = [values.uLift[0] / a]
+            if (a > 0 && (materialRole !== "tile" || clearLens)) values.uLift = [values.uLift[0] / a]
             // No spatial detail in the tint. DWM already blurs the real scene.
             values.uBlur = [0]
             values.uWideKernel = [0]
@@ -100,15 +108,17 @@ Item {
         if (reducedTransparency || tint) return
         const role = materialRole
         if (role === "tile") {
-            v.uBevel = [1.25 * dpr]
+            v.uBevel = [(clearLens ? 2 : 1.25) * dpr]
             v.uBevelPeak = [0.3]
             v.uSpecular = [0.3]
             v.uSpecularPow = [4]
-            v.uCounterLight = [1]
+            v.uCounterLight = [clearLens ? 0.35 : 1]
             v.uEdgeLight = [1.5]
             // No extra outside stroke. A tile can sit over an unrelated
             // light window, where an opaque contour becomes a black ring.
-            if (!dark) return
+            // Clear uses the measured light/dark transfer directly. The
+            // folded opaque backdrop was designed for the Regular tile.
+            if (!dark || clearLens) return
             // The original dark tile sits on a systemBackdrop. Fold the
             // two linear colour transfers together to avoid a second lens.
             // Cap the estimated grey ramp for #FAFBFF labels (WCAG AA,
@@ -180,6 +190,9 @@ Item {
     GlassEffect {
         id: effect
         uGlassFill: root.fillAlpha
+        // Use the existing shader's light-side step and inner bevel.
+        uEdgeShadow: root.clearLens && !root.dark ? 0.12 : 0
+        uInnerShadow: root.clearLens && !root.dark ? 0.12 : 0
         uTouch: Qt.point(root.contact.x * root.dpr, root.contact.y * root.dpr)
         uTouchAmt: root.pressure
         x: -root.padUnits

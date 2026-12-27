@@ -334,7 +334,7 @@ Window {
         x: parent.width - width - 12 + (slides ? 64 * (1 - cc.t) : 0)
         scale: Look.glassSprings ? Look.popoverScale(cc.t, width) : slides ? 1 : 0.94 + 0.06 * cc.t
         transformOrigin: Item.TopRight
-        anchors.top: parent.top; anchors.topMargin: Look.golden ? Look.sourceHeight + Layout.glassGap : 58
+        anchors.top: parent.top; anchors.topMargin: Look.golden ? Math.max(58, Look.sourceHeight + (host.gap ?? 0) + Layout.glassGap) : 58
         readonly property real availableHeight: Math.max(0, parent.height - y - 12)
         readonly property real footerSpace: cc.compactNav ? nav.height + Layout.glassGap
             : editFooter.active ? editFooter.height + 21 : 16
@@ -358,7 +358,7 @@ Window {
         border.width: Look.liquid ? 0 : 1
         border.color: pal.line
         opacity: cc.opacityProgress
-        clip: true
+        clip: !Look.golden
         MouseArea { anchors.fill: parent }
 
         Item {
@@ -466,7 +466,11 @@ Window {
             objectName: "controlPages"
             width: parent.width
             height: parent.height - panel.footerSpace
-            clip: cc.compactNav
+            // Keep shadows outside the grid. Clip again for page transitions,
+            // editing and any content that actually scrolls.
+            readonly property bool showEdges: Look.golden && !slide.running && destination === 0 &&
+                                               !controls.editing && fl.contentHeight <= fl.height
+            clip: cc.compactNav && !showEdges
             readonly property real stride: width + Layout.glassGap
             property int destination: 0
             property real phase: 1
@@ -551,7 +555,7 @@ Window {
             enabled: !cc.deck || pager.destination === 0
             contentHeight: cc.tabT < 0.5 ? ctl.implicitHeight : overviewLoader.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
-            clip: true
+            clip: !pager.showEdges
 
             // ================= Control =================
             Column {

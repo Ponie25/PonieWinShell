@@ -1,6 +1,7 @@
 import QtQuick
 import PonieShell.Glass 1.0
 import LiquidGlass
+import "material.js" as Material
 
 // Windows supplies the live backdrop throughout motion and at rest.
 // A late change in DWM edge mapping must never replace the panel material.
@@ -121,7 +122,11 @@ Loader {
                 }
                 readonly property bool customTint: !plate.reduce && plate.clearTint >= 0
                 tintAmount: customTint ? plate.clearTint * 100 : 50 + 50 * opposingTone
-                fillAlpha: customTint ? plate.clearTint : 1
+                // Clear selects the material's measured zero-tint node. Only
+                // the separate lens opacity control can remove its coverage.
+                clearLens: customTint
+                fillAlpha: customTint ? Material.nodes3(Material.measuredOpacity(dark, 0),
+                    Material.systemBackdropOpacity, 1, tintAmount) : 1
                 reducedTransparency: plate.reduce ? 1 : 0
                 // Keep the analytic edge and its highlight in the same
                 // texture. Supersample only small chrome, never the text.
