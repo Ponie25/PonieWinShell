@@ -45,10 +45,10 @@ try {
         if ($dir -eq $legacyWm) {
             foreach ($task in $tasks) { $task.Definition.RegistrationInfo.Source = '' }
         }
-        foreach ($v in '1.1.0','1.2.0','1.3.0','1.3.1','1.3.2','1.4.0','1.4.1','1.5.0') {
+        foreach ($v in '1.1.0','1.2.0','1.3.0','1.3.1','1.3.2','1.4.0','1.4.1','1.5.0','1.6.0') {
             if (!(Test-OwnedUpgrade $tasks $v $dir)) { throw "Valid installation rejected $v $dir" }
         }
-        if (Test-OwnedUpgrade $tasks '1.6.0' $dir) { throw 'Downgrade accepted' }
+        if (Test-OwnedUpgrade $tasks '1.6.1' $dir) { throw 'Downgrade accepted' }
         $tasks[0].Definition.Actions.Item(1).Path = "$testDir\unrelated.exe"
         if (Test-OwnedUpgrade $tasks '1.4.1' $dir) { throw 'Unrelated action accepted' }
     }

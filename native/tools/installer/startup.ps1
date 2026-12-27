@@ -22,7 +22,7 @@ $transaction = Join-Path $PSScriptRoot 'upgrade.id'
 $upgrading = $false
 $legacyWm = "$env:ProgramFiles\PonieShell\r3-horizontal-v2\Komorebi"
 $legacyFlag = Join-Path $PSScriptRoot 'upgrade.r3'
-$release = [version]'1.5.0'
+$release = [version]'1.6.0'
 
 function New-StartupDefinition($name,$exe,$arguments,$cwd,$level) {
     $task = $service.NewTask(0)
@@ -64,7 +64,7 @@ function Remove-OwnedStartup($indexes) {
 
 function Test-OwnedUpgrade($tasks, $version, $previousWm = $wm) {
     $legacy = $previousWm -eq $legacyWm
-    if ($version -notin '1.1.0','1.2.0','1.3.0','1.3.1','1.3.2','1.4.0','1.4.1','1.5.0' -or $tasks.Count -ne 2) { return $false }
+    if ($version -notin '1.1.0','1.2.0','1.3.0','1.3.1','1.3.2','1.4.0','1.4.1','1.5.0','1.6.0' -or $tasks.Count -ne 2) { return $false }
     $expectedPaths = @("$previousWm\bin\AutoHotkey64.exe",$rust)
     $workingDirs = @($previousWm,$Shell)
     foreach ($i in 0,1) {

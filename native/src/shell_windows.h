@@ -116,13 +116,15 @@ public:
         connect(qGuiApp,&QGuiApplication::screenAdded,this,&ShellWindows::watch);
         connect(qGuiApp,&QGuiApplication::primaryScreenChanged,this,[this]{display.start(0);});
         connect(qGuiApp,&QCoreApplication::aboutToQuit,this,&ShellWindows::stop);
-        config.bind_keys();
         qGuiApp->installNativeEventFilter(this);
         active.start();
     }
     void bind(QObject *root) {
         appbar.bind(root->property("barWindow"));
         sync();
+        // Load Shell.qml before installing the low-level keyboard hook.
+        // Startup I/O can block this thread beyond LowLevelHooksTimeout.
+        if (started) config.bind_keys();
 #ifdef PONIE_UI_TESTS
         // Exercise the desktop messages without registering system hotkeys
         // or starting WinEvent hooks on the private test desktop.

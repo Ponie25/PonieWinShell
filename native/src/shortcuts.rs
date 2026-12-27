@@ -153,6 +153,9 @@ struct Session {
     hooked: Vec<(usize, (u32, u32))>,
     editing: bool,
     held: [u64; 4],
+    // WinPrefixDown in niri-hotkeys.ahk can withhold Win from Windows.
+    // Track both sides separately without consuming the modifiers.
+    win_prefix: [Option<(bool, usize)>; 2],
 }
 thread_local! {static SESSION:RefCell<Session>=RefCell::default();}
 pub fn registered(name: &str, text: &str) -> Option<bool> {
@@ -187,6 +190,7 @@ impl Session {
             }
             self.hook = 0;
             self.held = [0; 4];
+            self.win_prefix = [None; 2];
         }
         true
     }
@@ -201,9 +205,22 @@ impl Session {
         self.hooked.clear();
         self.update_hook();
     }
-    fn consume(&mut self, vk: u32, down: bool) -> bool {
+    fn consume(&mut self, vk: u32, down: bool, injected: bool, extra: usize) -> bool {
         if vk >= 256 {
             return false;
+        }
+        if matches!(vk, 91 | 92) {
+            // AHK masks Win with a synthetic up before forwarding the chord.
+            // Only the matching sender can end a synthetic press. Always
+            // honor a physical release, including after a modifier repeat.
+            let side = &mut self.win_prefix[(vk - 91) as usize];
+            if down {
+                if !injected || side.is_none() {
+                    *side = Some((injected, extra));
+                }
+            } else if !injected || *side == Some((true, extra)) {
+                *side = None;
+            }
         }
         let i = (vk / 64) as usize;
         let bit = 1u64 << (vk % 64);
@@ -221,7 +238,10 @@ impl Session {
             return false;
         }
         let pressed = |k: i32| unsafe { GetAsyncKeyState(k) < 0 };
-        let win = self.held[1] & (3 << 27) != 0 || pressed(91) || pressed(92);
+        let forwarded_win = pressed(91) || pressed(92);
+        let win = forwarded_win
+            || self.held[1] & (3 << 27) != 0
+            || (vk == WALLPAPER.1 && self.win_prefix.iter().any(Option::is_some));
         let mods = (win as u32) * 8
             + (pressed(16) as u32) * 4
             + (pressed(17) as u32) * 2
@@ -238,7 +258,9 @@ impl Session {
             if unsafe { PostMessageW(null_mut(), WM_HOTKEY, *id, 0) } == 0 {
                 return false;
             }
-            if (mods, vk) == WALLPAPER {
+            // A withheld Win never reaches Explorer. In that case an
+            // injected mask would instead go to the active application.
+            if (mods, vk) == WALLPAPER && forwarded_win {
                 mask_start();
             }
         }
@@ -248,11 +270,16 @@ impl Session {
 }
 unsafe extern "system" fn on_key(code: i32, w: usize, l: isize) -> isize {
     if code == 0 && l != 0 {
-        let vk = unsafe { (*(l as *const KBDLLHOOKSTRUCT)).vkCode };
+        let event = unsafe { &*(l as *const KBDLLHOOKSTRUCT) };
         if SESSION
             .try_with(|s| {
                 s.try_borrow_mut().is_ok_and(|mut s| {
-                    s.consume(vk, matches!(w as u32, WM_KEYDOWN | WM_SYSKEYDOWN))
+                    s.consume(
+                        event.vkCode,
+                        matches!(w as u32, WM_KEYDOWN | WM_SYSKEYDOWN),
+                        event.flags & LLKHF_INJECTED != 0,
+                        event.dwExtraInfo,
+                    )
                 })
             })
             .unwrap_or(false)
@@ -311,6 +338,40 @@ pub fn bind(current: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn withheld_win_keys_are_independent_and_released() {
+        let mut session = Session::default();
+        for (vk, down, expected) in [
+            (91, true, 1),
+            (91, true, 1),
+            (92, true, 3),
+            (91, false, 2),
+            (92, false, 0),
+        ] {
+            assert!(!session.consume(vk, down, false, 0));
+            let [left, right] = session.win_prefix;
+            assert_eq!(left.is_some() as u8 + 2 * right.is_some() as u8, expected);
+        }
+        assert!(!session.consume(WALLPAPER.1, true, false, 0));
+        assert!(!session.consume(WALLPAPER.1, false, false, 0));
+    }
+    #[test]
+    fn synthetic_win_mask_does_not_end_the_original_press() {
+        for injected in [false, true] {
+            for vk in [91, 92] {
+                let mut s = Session::default();
+                let side = (vk - 91) as usize;
+                assert!(!s.consume(vk, true, injected, 1));
+                assert!(!s.consume(vk, false, true, 2));
+                assert_eq!(s.win_prefix[side], Some((injected, 1)));
+                assert!(!s.consume(vk, true, true, 2));
+                assert!(!s.consume(vk, false, true, 2));
+                assert_eq!(s.win_prefix[side], Some((injected, 1)));
+                assert!(!s.consume(vk, false, injected, 1));
+                assert_eq!(s.win_prefix, [None; 2]);
+            }
+        }
+    }
     #[test]
     fn portable() {
         for (s, p) in [

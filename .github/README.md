@@ -54,6 +54,13 @@ Tải `PonieWinShell-X.Y.Z-windows-x64.zip` từ [Releases](https://github.com/P
 
 </details>
 
+### Điểm mới trong 1.6.0
+
+- Vào **Settings → Appearance → Themes** để chọn DarkShadow hoặc Golden Gate. Golden Gate có Light, Dark và Auto theo chế độ ứng dụng Windows. Nút mặt trời hoặc mặt trăng ở Control Center chuyển nhanh giữa hai chế độ thủ công.
+- **Win + W** mở trình chọn hình nền kể cả khi script Komorebi đang giữ phím Win. Golden Gate lấy màu nhấn từ ảnh nền theo Matugen 4.2.0. Khi bật màu bìa trong Vibe, màu bìa được ưu tiên lúc phát nhạc.
+- **Live Glass** là tùy chọn trong Golden Gate. Khi bật, hiệu ứng lấy khung hình bằng Windows Graphics Capture trên GPU. Các cửa sổ dùng hiệu ứng có thể bị ẩn khi chụp hoặc chia sẻ màn hình. Tắt Live Glass trước khi chia sẻ giao diện shell.
+- Có thể kéo nút từ Control Center lên bar và kéo để sắp xếp Dock. Bản này cũng sửa chiều rộng tối thiểu trong Komorebi và thao tác đóng cửa sổ ở Overview.
+
 ### Điểm mới trong 1.5.0
 
 - **DarkShadow Settings → Desktop → Komorebi → Workspaces** cho phép ghim workspace và chỉnh bố cục theo từng workspace. Xem thêm phím tắt trong **System → Keybinds**.
@@ -161,6 +168,9 @@ Thêm `-Smoke` để tạo `Smoke.exe` cài thử vào thư mục tạm, kiểm 
 
 <a id="credits"></a>
 ## Nguồn và giấy phép
+
+- Golden Gate dùng phong cách và bộ dựng kính từ [RustyMacOS của ndhuy05](https://github.com/ndhuy05/RustyMacOS/tree/1b5ebe57fdeaf15b4d54139ca11832b4332127ba), bao gồm shader [lens.hlsl](../native/src/lens.hlsl). Xem [cách tích hợp trên Windows](../ponieshell/qml/LiquidGlass/PONIESHELL.md).
+- Màu hình nền dùng quy trình của [Matugen 4.2.0](https://github.com/InioX/matugen/tree/v4.2.0) với [material-colors 0.4.2](https://crates.io/crates/material-colors/0.4.2) và [image 0.25.10](https://crates.io/crates/image/0.25.10).
 
 - [PonieShadowShell](https://github.com/Ponie25/PonieShadowShell/tree/f311fd2) của Ponie25 dựa trên [DarkShadowShell](https://github.com/shadowww-dev/DarkShadowShell). Xem [giấy phép nguồn](../PonieBar/LICENSE-PonieShadowShell.txt) và [ghi chú về Qt](../native/tools/licenses/Qt.txt).
 - [Komorebi tùy chỉnh](../komorebi) dựa trên [72aa4c97](https://github.com/LGUG2Z/komorebi/tree/72aa4c97ade72b802a008bdba4bf59cca04df665), dùng [cấu hình ứng dụng](https://github.com/LGUG2Z/komorebi-application-specific-configuration/tree/eeade178136050c3c7b5447e3644995e00446867) của LGUG2Z và tắt tính năng Git của shadow-rs khi build. [Giấy phép Komorebi](https://github.com/LGUG2Z/komorebi/blob/72aa4c97ade72b802a008bdba4bf59cca04df665/LICENSE.md) áp dụng riêng cho thành phần này.
