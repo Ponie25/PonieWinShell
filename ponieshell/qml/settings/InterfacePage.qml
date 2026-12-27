@@ -240,8 +240,17 @@ Item {
                 label: I18n.t("Icon size")
                 desc: I18n.t("How big the app icons in the dock are")
                 from: 24; to: 64; step: 1; unit: " px"
-                dflt: 34; value: Number(page.dv("iconSize", 34))
+                dflt: M3.mac ? 48 : 34; value: Number(page.dv("iconSize", dflt))
                 onCommitted: function(x) { dockEdits.setKey("iconSize", Math.round(x)) }
+            }
+            SliderRow {
+                // Existing Dock magnify setting. RustyMacOS enables a 0.70 lens by default.
+                visible: M3.golden
+                label: I18n.t("Magnify Dock icons")
+                desc: I18n.t("Set to 0% to turn off magnification.")
+                from: 0; to: 100; step: 1; unit: "%"
+                dflt: 70; value: Number(page.dv("magnify", dflt))
+                onCommitted: function(x) { dockEdits.setKey("magnify", Math.round(x)) }
             }
             SliderRow {
                 id: opacitySlider

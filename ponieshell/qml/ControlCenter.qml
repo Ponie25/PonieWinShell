@@ -113,7 +113,8 @@ Window {
     NPal {
         id: pal
         theme: cc.nf?.theme ?? "shell"
-        backgroundTone: panelGlass.backgroundTone
+        // RustyMacOS ui.rs Theme::control uses white ink for separate tiles in both modes.
+        backgroundTone: Look.golden && cc.deck ? -1 : panelGlass.backgroundTone
         // Keep the per-panel preference independent of the theme-wide glass strength.
         readonly property real panelOpacity: cc.nf?.ccAlpha ?? 0.90
         alpha: cc.deck ? Look.glassOpacity * (Look.golden ? panelOpacity : 1) : panelOpacity
@@ -331,14 +332,14 @@ Window {
         id: panel
         ShellGlass { id: panelGlass; sampleInk: true; materialRole: "sheet"; sourceOnly: cc.deck; dark: !pal.light; opacity: pal.a }
         Frame { }      // V4.98 Minimal mode
-        width: Math.max(0, Math.min(Look.liquid ? Layout.glassWidth : 440, parent.width - 24))
+        width: Math.max(0, Math.min(Look.liquid ? Layout.width(Look.golden) : 440, parent.width - 24))
         readonly property bool slides: !Look.glassSprings && Look.panelMotion?.style === "glide"
         x: parent.width - width - 12 + (slides ? 64 * (1 - cc.t) : 0)
         scale: Look.glassSprings ? Look.popoverScale(cc.t, width) : slides ? 1 : 0.94 + 0.06 * cc.t
         transformOrigin: Item.TopRight
-        anchors.top: parent.top; anchors.topMargin: Look.golden ? Math.max(58, Look.sourceHeight + (host.gap ?? 0) + Layout.glassGap) : 58
+        anchors.top: parent.top; anchors.topMargin: Look.golden ? Math.max(58, Look.sourceHeight + (host.gap ?? 0) + Layout.gap(Look.golden)) : 58
         readonly property real availableHeight: Math.max(0, parent.height - y - 12)
-        readonly property real footerSpace: cc.compactNav ? nav.height + Layout.glassGap
+        readonly property real footerSpace: cc.compactNav ? nav.height + Layout.gap(Look.golden)
             : editFooter.active ? editFooter.height + 21 : 16
         // Keep editing, dragging and incoming notifications from moving
         // the footer. Overflow is scrollable even on a short display.
@@ -347,7 +348,7 @@ Window {
         height: {
             if (Look.liquid) {
                 const extraRows = Math.max(0, 6 - (restingGrid.rows || 1))
-                const base = (restingGrid.height || Layout.glassCell) + extraRows * Layout.glassStep
+                const base = (restingGrid.height || Layout.cell(Look.golden)) + extraRows * Layout.step(Look.golden)
                 // Fit complete cards when there is space. A long list still scrolls.
                 const page = !Look.golden ? 0 : cc.tab === "audio" ? audioPage.item?.pageHeight ?? 0
                     : cc.tab === "overview" ? overviewLoader.implicitHeight : 0
@@ -471,7 +472,7 @@ Window {
         // reads these same clipping bounds from the QQuickItem hierarchy.
         Item {
             id: pageClip
-            readonly property real pad: Look.golden ? Layout.glassGap : 0
+            readonly property real pad: Look.golden ? Layout.gap(Look.golden) : 0
             x: -pad; y: -pad
             width: panel.width + 2 * pad
             height: panel.height - panel.footerSpace + 2 * pad
@@ -486,7 +487,7 @@ Window {
             height: panel.height - panel.footerSpace
             readonly property bool showEdges: Look.golden
             clip: cc.compactNav && !showEdges
-            readonly property real stride: width + Layout.glassGap
+            readonly property real stride: width + Layout.gap(Look.golden)
             property int destination: 0
             property real phase: 1
             property real indicatorStart: 0
@@ -542,7 +543,7 @@ Window {
                 Flickable {
                     id: historyView
                     x: -pageClip.pad
-                    y: (notificationHeader.visible ? notificationHeader.height + Layout.glassGap : 0) - pageClip.pad
+                    y: (notificationHeader.visible ? notificationHeader.height + Layout.gap(Look.golden) : 0) - pageClip.pad
                     width: parent.width + 2 * pageClip.pad
                     height: Math.max(0, parent.height - y + pageClip.pad)
                     contentHeight: historyContent.implicitHeight + 2 * pageClip.pad
@@ -700,8 +701,8 @@ Window {
                                     width: grp.width; n: modelData; nf: cc.nf
                                     historyPalette: cc.compactNav ? pal : null
                                     // Keep offscreen rows in the layout without allocating a lens per message.
-                                    inViewport: grp.y + y + height >= historyView.contentY - Layout.glassGap
-                                        && grp.y + y <= historyView.contentY + historyView.height + Layout.glassGap
+                                    inViewport: grp.y + y + height >= historyView.contentY - Layout.gap(Look.golden)
+                                        && grp.y + y <= historyView.contentY + historyView.height + Layout.gap(Look.golden)
                                     onClosed: cc.nf.dismiss(modelData)
                                 }
                             }
@@ -850,7 +851,7 @@ Window {
             visible: cc.compactNav
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            width: Math.min(Layout.glassWidth, parent.width)
+            width: Math.min(Layout.width(Look.golden), parent.width)
             height: 44
             property real editProgress: controls.editing ? 1 : 0
             Behavior on editProgress {
@@ -862,7 +863,7 @@ Window {
                 opacity: 1 - nav.editProgress
                 visible: opacity > 0
                 enabled: !controls.editing
-                width: parent.width - actions.width - Layout.glassGap
+                width: parent.width - actions.width - Layout.gap(Look.golden)
                 height: parent.height; radius: height / 2
                 readonly property real step: (width - 12) / 4
                 Rectangle {
@@ -1016,7 +1017,7 @@ Window {
                     readonly property var colors: pal
                     x: cc.compactNav ? 0 : 4; y: x
                     width: audioView.width - (cc.compactNav ? 0 : 12)
-                    spacing: cc.compactNav ? Layout.glassGap : 8
+                    spacing: cc.compactNav ? Layout.gap(Look.golden) : 8
                     Rectangle {
                         visible: Player.has
                         width: parent.width; height: music.implicitHeight + 2 * music.x

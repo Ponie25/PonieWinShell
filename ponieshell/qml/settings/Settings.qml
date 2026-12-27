@@ -527,8 +527,9 @@ Window {
                             Behavior on color { ColorAnimation { duration: 200 } }
                         }
                         Icon {
-                            anchors.horizontalCenter: win.labeledRail ? undefined : parent.horizontalCenter
-                            x: win.labeledRail ? 24 : 0
+                            // Use a single positioning binding when toggling the rail at runtime.
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.horizontalCenterOffset: win.labeledRail ? 24 + (width - parent.width) / 2 : 0
                             y: 4; height: ri.on ? 44 : 40
                             name: modelData.sym
                             glyph: modelData.icon

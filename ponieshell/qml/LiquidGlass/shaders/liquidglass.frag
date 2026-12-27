@@ -97,6 +97,9 @@ layout(std140, binding = 0) uniform buf {
     float uEndpointAlpha;
     float uEdgeFold;
     float uGlassFill; // PonieShell: independent interior coverage.
+    vec4 uGateLight;
+    vec4 uGateLens;
+    vec4 uGateEdge;
 };
 
 layout(binding = 1) uniform sampler2D source;  // the live backdrop under the padded layer
@@ -887,6 +890,54 @@ float outerContourAlpha(vec2 n, float band) {
     return clamp(band * abs(uOuterContour.x) * mix(uOuterContour.y, 1.0, side), 0.0, 1.0);
 }
 
+// Golden Gate, adapted from RustyMacOS 1b5ebe5 smooth-compose/lens.hlsl.
+// The analytic panel still owns its outline. Only wallpaper/Qt scenes have a
+// texture to sample. A Windows host backdrop already supplies the blurred light.
+vec3 gateSoft(vec2 at, float wide) {
+    vec3 c = vec3(0.0);
+    float total = 0.0;
+    for (int i = 0; i < 24; ++i) {
+        float r = sqrt((float(i) + 0.5) / 24.0) * 2.0;
+        float w = exp(-r * r / 2.0);
+        float turn = float(i) * 2.399963;
+        c += w * backdropAt(at + vec2(cos(turn), sin(turn)) * r * wide);
+        total += w;
+    }
+    return c / total;
+}
+
+vec4 gateMaterial(vec2 coord, vec2 p, vec2 halfSize, float depth) {
+    float unit = uGateLens.x;
+    if (depth <= -0.5 * unit - 0.5) return vec4(0.0);
+    vec2 normal = gradRoundRect(p, halfSize, uRadii, 2.0, 1.0);
+    float down = clamp((p.y + halfSize.y) / uSize.y, 0.0, 1.0);
+    float light = mix(uGateLight.x, uGateLight.y, down);
+    float own = mix(uGateLight.z, uGateLight.w, down);
+    bool host = uGateEdge.w > 0.0;
+    bool explicitTint = abs(uGateEdge.w) == 2.0;
+    float alpha = 1.0 - light;
+    vec3 c = explicitTint ? uTint.rgb * alpha : vec3(own);
+    if (!host) {
+        float bezel = min(14.0 * unit, min(halfSize.x, halfSize.y));
+        float t = clamp(1.0 - depth / max(bezel, 0.001), 0.0, 1.0);
+        vec3 bg = gateSoft(coord - normal * 78.0 * unit * (1.0 - sqrt(1.0 - t*t)), uGateLens.y);
+        float grey = dot(bg, vec3(0.299, 0.587, 0.114));
+        c += light * (grey + uGateEdge.z * (bg - grey));
+        alpha = 1.0;
+    }
+    float inside = clamp(depth + 0.5, 0.0, 1.0);
+    float up = normal.y * normal.y;
+    float rim = up * (uGateLens.w * exp(-max(depth, 0.0) / (2.0 * unit)) +
+                uGateLens.z * inside * clamp(unit - depth + 0.5, 0.0, 1.0));
+    c += vec3(rim);
+    // Source-over a DWM window. Reserve enough coverage for white highlights.
+    alpha = clamp(max(alpha, max(c.r, max(c.g, c.b))), 0.0, 1.0);
+    float side = 1.0 - abs(normal.y);
+    float line = (1.0 - inside) * clamp(depth + 0.5 * unit + 0.5, 0.0, 1.0);
+    float black = (1.0 - inside) * line * clamp(uGateEdge.x + uGateEdge.y * side * sqrt(side), 0.0, 1.0);
+    return vec4(clamp(c, vec3(0.0), vec3(1.0)) * inside, alpha * inside + black);
+}
+
 vec4 glassMain(vec2 coord) {
     // The panel is inset inside the padded backdrop.
     vec2 local = coord - vec2(uPad);
@@ -894,6 +945,7 @@ vec4 glassMain(vec2 coord) {
     vec2 p = local - halfSize;
 
     float d = sdShape(p, halfSize);
+    if (uGateLens.x > 0.0) return gateMaterial(coord, p, halfSize, -d);
     // A one-pixel box ramp across the outline: iOS 27 covers its outermost pixel fully and its AA spans 1.00 px
     // (Safari lab circles and capsules, m202c, 0.017 rms). The earlier 1.5 px smoothstep let 2/27 of the backdrop
     // into the outermost pixel, dimming the rim there and tying it to the backdrop.

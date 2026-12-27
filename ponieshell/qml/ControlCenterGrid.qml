@@ -138,7 +138,7 @@ Column {
                 continue
             }
             const x = (tile.x + tile.w / 2) - (current.x + current.w / 2)
-            const y = ((tile.top + tile.height / 2) - (current.top + current.height / 2)) / (Look.liquid ? Layout.glassStep : 78)
+            const y = ((tile.top + tile.height / 2) - (current.top + current.height / 2)) / (Look.liquid ? Layout.step(Look.golden) : 78)
             const along = x * dx + y * dy
             const across = x * dy + y * dx
             if (along <= 0) continue
@@ -163,8 +163,8 @@ Column {
         }
         const target = board.mapFromItem(gallerySpace, point.x, point.y)
         const shape = Layout.previewTile(galleryItem.key, galleryItem.size)
-        const halfHeight = Layout.compactAudio(shape, Look.golden) ? Layout.audioHeight / 2
-            : shape.h * (Look.liquid ? Layout.glassStep / 2 : 39)
+        const halfHeight = Look.golden ? (shape.h * Layout.step(true) - Layout.gap(true)) / 2
+            : shape.h * (Look.liquid ? Layout.step(false) / 2 : 39)
         const arranged = Layout.placeNear(visibleDraft.concat(galleryItem), galleryItem.key,
             target.x / board.stepX - shape.w / 2, target.y - halfHeight, Look.liquid, Look.golden)
         preview = Layout.mergeVisible(draft, arranged, hiddenWhileEditing)
@@ -439,7 +439,7 @@ Column {
 
     Item {
         id: board
-        readonly property real gap: Look.liquid ? Layout.glassGap : 8
+        readonly property real gap: Look.liquid ? Layout.gap(Look.golden) : 8
         readonly property real cellWidth: Math.max(0, (width - (Layout.columns - 1) * gap) / Layout.columns)
         readonly property real stepX: cellWidth + gap
         width: parent.width
@@ -564,7 +564,7 @@ Column {
                     return
                 }
                 if (resizing) {
-                    const size = Layout.snapSize(origin, dx / board.stepX, dy / (Look.liquid ? Layout.glassStep : 78))
+                    const size = Layout.snapSize(origin, dx / board.stepX, dy / (Look.liquid ? Layout.step(Look.golden) : 78))
                     grid.preview = Layout.resize(grid.draft, origin.key, size)
                 } else {
                     const inView = grid.inViewport(mapToItem(grid.scrollHost, pointer.x, pointer.y))

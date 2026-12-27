@@ -198,6 +198,12 @@ Item {
     GlassEffect {
         id: effect
         uGlassFill: root.fillAlpha
+        readonly property var gate: root.clearLens && !root.reducedTransparency
+            ? Material.gateLook(root.materialRole, root.dark, root.tintAmount / 100, root.dpr) : null
+        uGateLight: gate ? Qt.vector4d(gate.light[0], gate.light[1], gate.light[2], gate.light[3]) : Qt.vector4d(0,0,0,0)
+        uGateLens: gate ? Qt.vector4d(gate.lens[0], gate.lens[1], gate.lens[2], gate.lens[3]) : Qt.vector4d(0,0,0,0)
+        uGateEdge: gate ? Qt.vector4d(gate.edge[0], gate.edge[1], gate.edge[2],
+                      (root.hostBackdrop ? 1 : -1) * (root.tint ? 2 : 1)) : Qt.vector4d(0,0,0,0)
         // Use the existing shader's light-side step and inner bevel.
         uEdgeShadow: root.clearLens && !root.dark && root.materialRole !== "control" ? 0.12 : 0
         uInnerShadow: root.clearLens && !root.dark && root.materialRole !== "control" ? 0.12 : 0

@@ -192,9 +192,8 @@ Rectangle {
                     border.width: 1
                     border.color: gallery.selection === modelData ? gallery.colors.primary : gallery.colors.track
                     ControlCenterTile {
-                        width: Look.liquid ? card.shape.w * Layout.glassStep - Layout.glassGap : card.shape.w * 86 + (card.shape.w - 1) * 8
-                        height: Layout.compactAudio(card.shape, Look.golden) ? Layout.audioHeight
-                            : Look.liquid ? card.shape.h * Layout.glassStep - Layout.glassGap : card.shape.h === 2 ? 134 : 64
+                        width: Look.liquid ? card.shape.w * Layout.step(Look.golden) - Layout.gap(Look.golden) : card.shape.w * 86 + (card.shape.w - 1) * 8
+                        height: Look.liquid ? card.shape.h * Layout.step(Look.golden) - Layout.gap(Look.golden) : card.shape.h === 2 ? 134 : 64
                         scale: Math.min(0.65, (parent.width - 28) / width, 71 / height)
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: (83 - height) / 2
@@ -292,7 +291,7 @@ Rectangle {
         readonly property var shape: gallery.dragShape
         x: gallery.pointer.x - width / 2; y: gallery.pointer.y - height / 2
         width: shape ? Math.min(152, shape.w * 54 + (shape.w - 1) * 5) : 0
-        height: !shape ? 0 : Layout.compactAudio(shape, Look.golden) ? Layout.audioHeight : shape.h === 2 ? 90 : 49
+        height: !shape ? 0 : shape.h === 2 ? 90 : 49
         opacity: 0.83
         sourceComponent: ControlCenterTile {
             placement: parent.shape

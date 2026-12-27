@@ -88,12 +88,12 @@ Item {
         id: card
         ShellGlass {
             id: searchGlass
-            sampleInk: true
+            materialRole: Look.golden ? "night" : "regular"
+            sampleInk: !Look.golden
             dark: !m3.pal.light
             on: Look.liquid && ln.rs.transparency !== false
             opacity: Look.golden ? m3.pal.a : Look.glassOpacity
         }
-        Binding { target: m3.pal; property: "backgroundTone"; value: searchGlass.backgroundTone; when: Look.golden && !!m3.pal }
         Frame { }      // V4.98 Minimal mode
         readonly property real fullH: m3.chromeH + Math.min(m3.availableH, m3.bodyShown)
         width: m3.cw
@@ -105,7 +105,7 @@ Item {
         readonly property real y0: ln.where === "top" ? 64 : (ln.where === "bottom" ? m3.height - fullH - 64 : (m3.height - placeH) / 2)
         x: m3.side ? 12 - (m3.cw + 40) * (1 - m3.p) : (m3.width - width) / 2
         y: m3.side ? 12 : (ln.where === "bottom" ? y0 + fullH - height : y0) + (1 - m3.p) * (ln.where === "bottom" ? 14 : -14)
-        radius: Look.sq ? 0 : (34)
+        radius: Look.golden ? 35.3 : Look.sq ? 0 : (34)
         clip: true
         color: m3.pal.surface
         border.width: Look.golden && searchGlass.painted ? 0 : 1; border.color: m3.pal.line
@@ -114,34 +114,40 @@ Item {
         transformOrigin: ln.where === "bottom" ? Item.Bottom : Item.Top
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton; onClicked: { ln.ctx = null; ln.qs = false } }
 
+        // RustyMacOS pops.rs draw_head, joined field and list on one Night lens.
+        Rectangle {
+            visible: Look.golden && m3.bodyH > 0
+            x: 12; y: 86; width: parent.width - 24; height: 1
+            color: Qt.rgba(1, 1, 1, 0.12)
+        }
         // ---------- the search bar ----------
         Rectangle {
             id: bar
-            readonly property real full: parent.width - 28
-            x: 14 + (full - width) / 2
+            readonly property real full: Look.golden ? parent.width : parent.width - 28
+            x: (parent.width - width) / 2
             // a card that grows up from the bottom keeps its bar at the top all the same
-            y: 14
+            y: Look.golden ? 0 : 14
             width: full * (0.9 + 0.1 * m3.p)
-            height: 60; radius: Look.sq ? 0 : (30)
-            color: input.activeFocus ? m3.pal.cardHi : m3.pal.card
+            height: Look.golden ? 86.5 : 60; radius: Look.sq ? 0 : (30)
+            color: Look.golden ? "transparent" : input.activeFocus ? m3.pal.cardHi : m3.pal.card
             Behavior on color { ColorAnimation { duration: m3.itemDuration(200) } }
-            MIcon { id: lead; x: 20; anchors.verticalCenter: parent.verticalCenter; size: 22; name: "search"; glyph: ""; color: m3.pal.primary
-                rotation: m3.home ? 0 : -12; Behavior on rotation { NumberAnimation { duration: m3.itemDuration(300); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } } }
+            MIcon { id: lead; x: Look.golden ? 32 : 20; anchors.verticalCenter: parent.verticalCenter; size: Look.golden ? 24 : 22; name: "search"; glyph: ""; color: Look.golden ? m3.pal.fg : m3.pal.primary
+                rotation: Look.golden || m3.home ? 0 : -12; Behavior on rotation { NumberAnimation { duration: m3.itemDuration(300); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } } }
             TextInput {
                 id: input
-                x: 56; width: parent.width - x - tools.width - 14; anchors.verticalCenter: parent.verticalCenter
+                x: Look.golden ? 74 : 56; width: parent.width - x - tools.width - (Look.golden ? 32 : 14); anchors.verticalCenter: parent.verticalCenter
                 text: ln.query
                 color: m3.pal.fg; selectionColor: m3.pal.primary; selectedTextColor: m3.pal.inkPrimary
-                font.family: Fonts.main; font.pixelSize: 17
+                font.family: Fonts.main; font.pixelSize: Look.golden ? 22 : 17; font.weight: Look.golden ? 440 : Font.Normal
                 clip: true
                 onTextChanged: { if (text !== ln.query) { ln.query = text; if (activeFocus) Sfx.play("type") } }
                 Keys.onPressed: function(e) { ln.keyNav(e, input) }
                 Text { visible: input.text.length === 0; anchors.verticalCenter: parent.verticalCenter
-                    text: Tr.t("Search apps, files, sums and the web  ·  : for emoji"); font: input.font; color: m3.pal.dim }
+                    text: Look.golden ? Tr.t("Search") : Tr.t("Search apps, files, sums and the web  ·  : for emoji"); font: input.font; color: Look.golden ? Qt.rgba(1, 1, 1, 0.60) : m3.pal.dim }
             }
             Row {
                 id: tools
-                anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right; anchors.rightMargin: Look.golden ? 24 : 8; anchors.verticalCenter: parent.verticalCenter
                 spacing: 4
                 RoundBtn { visible: !m3.home; sym: "close"; glyph: ""; onPicked: { ln.query = ""; input.forceActiveFocus() } }
                 RoundBtn { sym: "tune"; glyph: ""; on: ln.qs; spin: ln.qs; onPicked: { ln.ctx = null; ln.qs = !ln.qs } }
@@ -306,7 +312,7 @@ Item {
         // ---------- while you type ----------
         ListView {
             id: listV
-            x: 14; y: 84 + (1 - m3.cp) * 18; width: parent.width - 28; height: m3.listH
+            x: Look.golden ? 12 : 14; y: (Look.golden ? 86.5 : 84) + (1 - m3.cp) * 18; width: parent.width - 2 * x; height: m3.listH
             visible: opacity > 0.01
             opacity: (m3.home && m3.drawer ? 0 : 1) * m3.cp
             Behavior on opacity { enabled: m3.p > 0.99; NumberAnimation { duration: m3.itemDuration(160) } }
@@ -334,17 +340,17 @@ Item {
                     font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.DemiBold }
                 // the chosen one: a tonal pill that comes in from its middle
                 Rectangle {
-                    y: row.head + 2; height: parent.height - row.head - 4
+                    y: row.head + (Look.golden ? 1 : 2); height: parent.height - row.head - (Look.golden ? 2 : 4)
                     width: row.sel ? parent.width : parent.width * 0.6
                     x: (parent.width - width) / 2
-                    radius: Look.sq ? 0 : (height / 2 > 28 ? 28 : height / 2)
-                    color: m3.pal.container
+                    radius: Look.golden ? 25 : Look.sq ? 0 : (height / 2 > 28 ? 28 : height / 2)
+                    color: Look.golden ? Qt.rgba(1, 1, 1, 0.10) : m3.pal.container
                     opacity: row.sel ? 1 : 0
                     Behavior on width { NumberAnimation { duration: m3.itemDuration(260); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack); easing.overshoot: 1.2 } }
                     Behavior on opacity { NumberAnimation { duration: m3.itemDuration(140) } }
                 }
-                Rectangle { y: row.head + 2; height: parent.height - row.head - 4; width: parent.width; radius: Look.sq ? 0 : (28)
-                    color: rowM.containsMouse && !row.sel ? m3.pal.card : "transparent" }
+                Rectangle { y: row.head + (Look.golden ? 1 : 2); height: parent.height - row.head - (Look.golden ? 2 : 4); width: parent.width; radius: Look.golden ? 25 : Look.sq ? 0 : (28)
+                    color: rowM.containsMouse && !row.sel ? (Look.golden ? Qt.rgba(1, 1, 1, 0.10) : m3.pal.card) : "transparent" }
                 opacity: 0
                 property real slide: 16
                 transform: Translate { y: row.slide }
@@ -359,8 +365,8 @@ Item {
                 Item {
                     id: lead2
                     // V5.05: one column for every row (the chosen one no longer steps 4 px to the right)
-                    x: 12; y: row.head + (parent.height - row.head - height) / 2
-                    width: 52; height: row.sum ? 52 : 40
+                    x: Look.golden ? 25.5 - listV.x : 12; y: row.head + (parent.height - row.head - height) / 2
+                    width: Look.golden ? 36 : 52; height: Look.golden ? 36 : row.sum ? 52 : 40
                     // an emoji: itself, large, on a tonal circle
                     Rectangle {
                         visible: row.emo
@@ -371,7 +377,7 @@ Item {
                     AppIcon {
                         visible: !row.sum && !row.emo && ln.icons
                         anchors.centerIn: parent
-                        size: 40
+                        size: Look.golden ? 36 : 40
                         scale: row.modelData.kind === "app" ? m3.iconScale : 1
                         name: row.modelData.kind === "app" ? (row.modelData.entry ? (row.modelData.entry.icon || "") : "")
                               : (row.modelData.kind === "web" ? "web-browser" : (row.modelData.dir ? "folder" : ln.fileIcon(row.modelData)))
@@ -383,22 +389,22 @@ Item {
                     }
                     Rectangle {
                         visible: row.sum
-                        anchors.fill: parent; radius: Look.sq ? 0 : (18)
+                        anchors.fill: parent; radius: Look.golden ? 8.5 : Look.sq ? 0 : (18)
                         color: m3.pal.primary
-                        Text { anchors.centerIn: parent; text: "="; color: m3.pal.inkPrimary; font.family: Fonts.main; font.pixelSize: 26; font.weight: Font.Bold }
+                        Text { anchors.centerIn: parent; text: "="; color: Look.golden ? "white" : m3.pal.inkPrimary; font.family: Fonts.main; font.pixelSize: Look.golden ? 18 : 26; font.weight: Font.Bold }
                     }
                 }
                 Column {
-                    x: lead2.x + lead2.width + 16
+                    x: Look.golden ? 79.5 - listV.x : lead2.x + lead2.width + 16
                     width: parent.width - x - acts.width - 18
                     y: row.head + (parent.height - row.head - height) / 2
                     spacing: 1
                     Text { width: parent.width; elide: Text.ElideRight; text: row.modelData.name
-                        color: row.sel ? m3.pal.inkContainer : m3.pal.fg
-                        font.family: Fonts.main; font.pixelSize: row.sum ? 24 : 15; font.weight: row.sum ? Font.DemiBold : (row.sel ? Font.DemiBold : Font.Medium) }
+                        color: !Look.golden && row.sel ? m3.pal.inkContainer : m3.pal.fg
+                        font.family: Fonts.main; font.pixelSize: row.sum ? 24 : Look.golden ? Math.round(16.3) : 15; font.weight: Look.golden ? 520 : row.sum ? Font.DemiBold : (row.sel ? Font.DemiBold : Font.Medium) }
                     Text { visible: text !== ""; width: parent.width; elide: Text.ElideMiddle; text: row.modelData.sub || ""
-                        color: row.sel ? Qt.rgba(m3.pal.inkContainer.r, m3.pal.inkContainer.g, m3.pal.inkContainer.b, 0.75) : m3.pal.dim
-                        font.family: Fonts.main; font.pixelSize: 12 }
+                        color: !Look.golden && row.sel ? Qt.rgba(m3.pal.inkContainer.r, m3.pal.inkContainer.g, m3.pal.inkContainer.b, 0.75) : m3.pal.dim
+                        font.family: Fonts.main; font.pixelSize: Look.golden ? Math.round(14.4) : 12; font.weight: Look.golden ? 440 : Font.Normal }
                 }
                 // the chosen one's buttons (or a star for a favorite)
                 Row {

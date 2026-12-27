@@ -57,6 +57,7 @@ Window {
     NPal {
         id: lpal
         theme: "shell"
+        backgroundTone: -1  // RustyMacOS Spotlight uses Theme::night on both desktops.
         alpha: Look.golden ? (ln.rs.transparency === false ? 1 : ln.alpha * Look.glassOpacity) : Math.max(0.6, ln.alpha)
     }
     // the menus' colors (col() turns them into colors with their own see-through)

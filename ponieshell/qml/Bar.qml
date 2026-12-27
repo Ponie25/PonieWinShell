@@ -133,7 +133,7 @@ Window {
         return "blackhole"
     }
 
-    readonly property color fg: goo || Look.golden ? gpal.fg : "#F6F5F4"
+    readonly property color fg: Look.golden ? (gpal.light ? Qt.rgba(0, 0, 0, 0.88) : "white") : goo ? gpal.fg : "#F6F5F4"
     readonly property color dim: Look.liquid ? fg : goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
     readonly property color line: goo || Look.golden ? "transparent" : Qt.rgba(1, 1, 1, 0.09)
     readonly property real alpha: Look.flat ? 1 : (bc.opacity !== undefined ? Number(bc.opacity) : 0.72)
@@ -255,6 +255,26 @@ Window {
     readonly property string dateText: days.substr(now.getDay() * 3, 3) + " " + now.getDate() + " " + months.substr(now.getMonth() * 3, 3)
 
     // ---------- Modules ----------
+    // RustyMacOS pops.rs draw_bar: the selected mark belongs to the open
+    // menu, including keyboard opens and pointer moves into its popup.
+    function menuOpen(n) {
+        switch (n) {
+        case "launcher": return !!launcherPanel.item?.open
+        case "volume": return !!volumeMenu.item?.open
+        case "network": return !!wifiMenu.item?.open
+        case "bluetooth": return !!bluetoothMenu.item?.open
+        case "power": return !!powerPanel.item?.open
+        case "notifications": return nf.history
+        case "date": return popOpen && popLoader.item.popup.kind === "calendar"
+        case "sysmon": return popOpen && popLoader.item.popup.kind === "system"
+        case "weather": case "music": return popOpen && popLoader.item.popup.kind === n
+        default: return false
+        }
+    }
+    function menuHover(n) {
+        return ["launcher", "volume", "network", "bluetooth", "power", "notifications",
+                "date", "sysmon", "weather", "music", "media", "clock"].includes(n)
+    }
     function compFor(n) {
         switch (n) {
         case "launcher": return mLauncher
@@ -375,9 +395,10 @@ Window {
                 width: Math.min(implicitWidth, Math.max(120, bar.width * 0.2))
                 elide: Text.ElideRight
                 text: tt.title
-                color: bar.dim
+                color: Look.golden ? bar.fg : bar.dim
                 font.family: Fonts.main
-                font.pixelSize: 12
+                font.pixelSize: Look.golden ? Math.round(12.5) : 12
+                font.weight: Look.golden ? 700 : Font.Normal
             }
             Image {
                 id: ic
@@ -417,20 +438,20 @@ Window {
             width: bar.goo ? gRow.width + 8 : Math.max(ct.implicitWidth, cd.implicitWidth) + 12
             Row {
                 id: gRow; visible: bar.goo; anchors.centerIn: parent; spacing: 8
-                Text { anchors.verticalCenter: parent.verticalCenter; text: bar.timeText; color: gp.inkContainer
-                    font.family: Fonts.main; font.pixelSize: 15; font.weight: Font.DemiBold }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: bar.timeText; color: Look.golden ? bar.fg : gp.inkContainer
+                    font.family: Fonts.main; font.pixelSize: Look.golden ? Math.round(12.5) : 15; font.weight: Look.golden ? 520 : Font.DemiBold }
                 Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 4; height: 4; radius: Look.sq ? 0 : 2; color: gp.inkContainer; opacity: 0.5 }
-                Text { anchors.verticalCenter: parent.verticalCenter; text: bar.dateText; color: gp.inkContainer; opacity: 0.8
-                    font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.Medium }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: bar.dateText; color: Look.golden ? bar.fg : gp.inkContainer; opacity: Look.golden ? 1 : 0.8
+                    font.family: Fonts.main; font.pixelSize: 13; font.weight: Look.golden ? 520 : Font.Medium }
             }
             Text {
-                id: ct; visible: !bar.goo; anchors.centerIn: parent; text: bar.timeText; color: bar.fg; font.family: Fonts.main; font.pixelSize: 14; font.weight: Font.Medium
+                id: ct; visible: !bar.goo; anchors.centerIn: parent; text: bar.timeText; color: bar.fg; font.family: Fonts.main; font.pixelSize: Look.golden ? Math.round(12.5) : 14; font.weight: Look.golden ? 520 : Font.Medium
                 opacity: cm.containsMouse ? 0 : 1; scale: cm.containsMouse ? 0.9 : 1
                 Behavior on opacity { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160) } }
                 Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(200); easing.type: Easing.OutCubic } }
             }
             Text {
-                id: cd; visible: !bar.goo; anchors.centerIn: parent; text: bar.dateText; color: bar.fg; font.family: Fonts.main; font.pixelSize: 14; font.weight: Font.Medium
+                id: cd; visible: !bar.goo; anchors.centerIn: parent; text: bar.dateText; color: bar.fg; font.family: Fonts.main; font.pixelSize: Look.golden ? Math.round(12.5) : 14; font.weight: Look.golden ? 520 : Font.Medium
                 opacity: cm.containsMouse ? 1 : 0; scale: cm.containsMouse ? 1 : 1.1
                 Behavior on opacity { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160) } }
                 Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(200); easing.type: Easing.OutCubic } }
@@ -582,6 +603,13 @@ Window {
                 Accessible.role: Accessible.Button
                 Accessible.name: Tr.t("Tray")
                 Accessible.onPressAction: toggle()
+                HoverHandler { id: trayHover; enabled: Look.golden }
+                Rectangle {
+                    visible: Look.golden; anchors.centerIn: parent
+                    width: parent.width + 8; height: parent.height - 6; radius: 12
+                    color: bar.gpal.light ? "black" : "white"
+                    opacity: trayFlyout.item?.opened ? 0.12 : trayHover.hovered ? 0.10 : 0
+                }
                 MIcon {
                     anchors.centerIn: parent; size: 20; name: "expand_more"; glyph: "\uf078"; color: bar.fg
                     rotation: bar.atBottom !== trayFlyout.active ? 180 : 0
@@ -616,7 +644,7 @@ Window {
                 }
                 onWheel: function(e) { Vol.nudge(null, Look.notches(e) * 0.04) }
             }
-            HoverLine { on: vm.containsMouse; full: 16 * Math.min(1, bar.vol); color: bar.fg }
+            HoverLine { on: !Look.golden && vm.containsMouse; full: 16 * Math.min(1, bar.vol); color: bar.fg }
         }
     }
 
@@ -626,11 +654,11 @@ Window {
             property bool shown: true; width: 22; height: bar.barH
             Component.onCompleted: PowerBackend.refreshControls()
             readonly property bool connected: PowerBackend.controls.wifi === true
-            MIcon { anchors.centerIn: parent; size: 18; color: parent.connected ? bar.fg : bar.dim
+            MIcon { anchors.centerIn: parent; size: Look.golden && !parent.connected ? 15 : 18; color: parent.connected ? bar.fg : Look.golden ? Qt.alpha(bar.fg, 0.6) : bar.dim
                 name: parent.connected ? "wifi" : "wifi_off"
                 glyph: String.fromCodePoint(parent.connected ? 0xF05A9 : 0xF05AA) }
             MouseArea { id: nm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton; onClicked: function(m) { if (m.button === Qt.LeftButton) bar.showWireless("wifi", mapToItem(null, width / 2, 0).x); else Qt.openUrlExternally("ms-settings:network-wifi") } }
-            HoverLine { on: nm.containsMouse; color: bar.fg }
+            HoverLine { on: !Look.golden && nm.containsMouse; color: bar.fg }
         }
     }
 
@@ -640,11 +668,11 @@ Window {
             property bool shown: true; width: 22; height: bar.barH
             Component.onCompleted: PowerBackend.refreshControls()
             readonly property bool connected: PowerBackend.controls.bluetooth === true
-            MIcon { anchors.centerIn: parent; size: 18; color: parent.connected ? bar.fg : bar.dim
+            MIcon { anchors.centerIn: parent; size: Look.golden && !parent.connected ? 15 : 18; color: parent.connected ? bar.fg : Look.golden ? Qt.alpha(bar.fg, 0.6) : bar.dim
                 name: parent.connected ? "bluetooth" : "bluetooth_disabled"
                 glyph: String.fromCodePoint(parent.connected ? 0xF00AF : 0xF00B2) }
             MouseArea { id: bm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton; onClicked: function(m) { if (m.button === Qt.LeftButton) bar.showWireless("bluetooth", mapToItem(null, width / 2, 0).x); else Qt.openUrlExternally("ms-settings:bluetooth") } }
-            HoverLine { on: bm.containsMouse; color: bar.fg }
+            HoverLine { on: !Look.golden && bm.containsMouse; color: bar.fg }
         }
     }
 
@@ -657,7 +685,7 @@ Window {
                 id: bt; anchors.centerIn: parent; spacing: 5
                 MIcon {
                     size: 16; anchors.verticalCenter: parent.verticalCenter
-                    color: !bar.charging && bar.battPct <= 15 ? "#ff6b6b" : bar.fg
+                    color: !bar.charging && bar.battPct <= (Look.golden ? 20 : 15) ? (Look.golden ? "#ff3b30" : "#ff6b6b") : bar.fg
                     name: bar.charging ? "battery_charging_full" : "battery_full"
                     glyph: String.fromCodePoint(bar.charging ? 0xF0084 : 0xF0079)
                 }
@@ -676,7 +704,7 @@ Window {
                     if (m.button === Qt.RightButton) ConfigBackend.setDnd(!nf.dnd)
                     else bar.panel("notifications")
                 } }
-            HoverLine { on: dm.containsMouse; color: bar.fg }
+            HoverLine { on: !Look.golden && dm.containsMouse; color: bar.fg }
         }
 
     }
@@ -718,12 +746,12 @@ Window {
                 readonly property bool playing: bar.player !== null
                 width: playing ? 46 : 24; height: bar.barH - 12; radius: Look.sq ? 0 : (height / 2)
                 Behavior on width { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(320); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
-                color: playing ? (bar.goo ? gp.primary : Qt.rgba(1, 1, 1, mum.containsMouse ? 0.16 : 0.08))
+                color: Look.golden ? "transparent" : playing ? (bar.goo ? gp.primary : Qt.rgba(1, 1, 1, mum.containsMouse ? 0.16 : 0.08))
                                : (mum.containsMouse ? Qt.rgba(1, 1, 1, 0.1) : "transparent")
                 Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(200) } }
                 scale: mum.pressed ? 0.92 : (mum.containsMouse ? 1.05 : 1)
                 Behavior on scale { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160); easing.type: (Look.liquid ? Easing.OutCubic : Easing.OutBack) } }
-                readonly property color ic: bar.goo && playing ? gp.inkPrimary : bar.fg
+                readonly property color ic: !Look.golden && bar.goo && playing ? gp.inkPrimary : bar.fg
                 Row {
                     anchors.centerIn: parent; spacing: 3
                     MIcon { anchors.verticalCenter: parent.verticalCenter; size: 16; name: "music_note"; glyph: String.fromCodePoint(0xF075A); color: mu.ic }
@@ -755,14 +783,14 @@ Window {
             property bool shown: true; width: 22; height: bar.barH
             MIcon {
                 anchors.centerIn: parent; name: "power_settings_new"; glyph: String.fromCodePoint(0xF0425); size: 18
-                color: pm.containsMouse ? "#ff6b6b" : bar.dim
+                color: Look.golden ? bar.fg : pm.containsMouse ? "#ff6b6b" : bar.dim
                 Behavior on color { enabled: Look.motionEnabled; ColorAnimation { duration: Look.motionDuration(150) } }
             }
             MouseArea {
                 id: pm; objectName: "powerMouse"; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                 onClicked: { Sfx.play("click"); bar.panel("power", pm.mapToItem(null, pm.width / 2, 0).x) }
             }
-            HoverLine { on: pm.containsMouse; color: "#ff6b6b" }
+            HoverLine { on: !Look.golden && pm.containsMouse; color: "#ff6b6b" }
         }
     }
 
@@ -998,7 +1026,7 @@ Window {
                 Text { anchors.verticalCenter: parent.verticalCenter; text: bar.wx ? bar.wx.temp + "°" : "--"; color: bar.fg; font.family: Fonts.main; font.pixelSize: 13; font.weight: Font.Medium }
             }
             MouseArea { id: wm2; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("click"); bar.popAt(parent, "weather") } }
-            HoverLine { on: wm2.containsMouse; color: bar.fg }
+            HoverLine { on: !Look.golden && wm2.containsMouse; color: bar.fg }
         }
     }
     // Bar.qml V6.60. Keep advancing an active session even if its module
@@ -1106,7 +1134,7 @@ Window {
                 }
             }
             MouseArea { id: sm2; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("click"); bar.popAt(parent, "system") } }
-            HoverLine { on: sm2.containsMouse; color: bar.fg }
+            HoverLine { on: !Look.golden && sm2.containsMouse; color: bar.fg }
         }
     }
 
@@ -1180,11 +1208,15 @@ Window {
                             clip: k < 0.995
                             opacity: Math.min(1, k * 1.4)
                             scale: 0.7 + 0.3 * k
-                            HoverHandler { id: sh; enabled: slot.hoverable }
+                            readonly property bool highlighted: Look.golden && bar.menuOpen(modelData)
+                            HoverHandler { id: sh; enabled: Look.golden ? bar.menuHover(modelData) : slot.hoverable }
                             Rectangle {
-                                visible: slot.hoverable; anchors.centerIn: parent
-                                width: slot.full; height: bar.barH - 8; radius: Look.sq ? 0 : height / 2
-                                color: bar.fg; opacity: sh.hovered ? 0.1 : 0
+                                visible: sh.enabled || slot.highlighted; anchors.centerIn: parent
+                                width: Look.golden ? Math.min(slot.width, ld.width + 8) : slot.full
+                                height: bar.barH - (Look.golden ? 6 : 8)
+                                radius: Look.golden ? 12 : Look.sq ? 0 : height / 2
+                                color: Look.golden ? (bar.gpal.light ? "black" : "white") : bar.fg
+                                opacity: slot.highlighted ? 0.12 : sh.hovered ? 0.10 : 0
                                 Behavior on opacity { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160) } }
                             }
                             Loader {

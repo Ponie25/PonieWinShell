@@ -7,6 +7,7 @@ Item {
     required property real position
     required property color ink
     required property color track
+    property color trackInk: Look.golden ? Qt.rgba(ink.r, ink.g, ink.b, 0.25) : track
     property bool engaged: false
     property bool muted: false
     property real trackHeight: 4 * Look.sliderThick
@@ -17,7 +18,7 @@ Item {
         width: parent.width
         height: rail.trackHeight
         radius: height / 2
-        color: Look.golden ? Qt.rgba(rail.ink.r, rail.ink.g, rail.ink.b, 0.25) : rail.track
+        color: rail.trackInk
         Rectangle {
             x: 0; height: parent.height
             width: rail.fraction * parent.width

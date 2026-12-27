@@ -7,8 +7,8 @@ import "../LiquidGlass/material.js" as Material
 // (the accent of Theme / your wallpaper). Every part of Settings reads them from here.
 QtObject {
     id: m
-    readonly property bool golden: ShellConfig.settingsAppConfig.shellTheme === "golden"
-    readonly property bool glassChosen: golden || ShellConfig.settingsAppConfig.shellTheme === "liquid"
+    readonly property bool golden: ["golden", "liquid"].includes(ShellConfig.settingsAppConfig.shellTheme)
+    readonly property bool glassChosen: golden
     readonly property real glassTint: Material.glassTint(ShellConfig.settingsAppConfig.glassTint)
     readonly property bool glassSprings: golden && ShellConfig.settingsAppConfig.glassSprings !== false
     readonly property bool liquid: glassChosen && !sq && !ShellConfig.effectsConfig.lite && !ShellConfig.gaming
@@ -57,21 +57,22 @@ QtObject {
     readonly property color tertiary: lift(mix(seed, "#e8a87c", 0.55), 0.6)
 
     // surfaces: near black with a hint of the key color, each container a step lighter
-    readonly property color surface: lightGlass ? "#FAFBFF" : mix("#111213", seed, 0.035)
+    // RustyMacOS ui.rs Theme::new, using the existing backdrop classifier.
+    readonly property color surface: mac ? (lightGlass ? "#f6f6f8" : "#1e1e20") : mix("#111213", seed, 0.035)
     readonly property color surfaceLow: lightGlass ? "#F6F5F4" : mix("#17181a", seed, 0.04)
     readonly property color surfaceC: lightGlass ? "#ECEDEE" : mix("#1f2023", seed, 0.055)
     readonly property color surfaceHigh: lightGlass ? "#E5E3E3" : mix("#292a2e", seed, 0.065)
     readonly property color surfaceHighest: lightGlass ? "#D7DBE2" : mix("#333539", seed, 0.075)
-    readonly property color ink: lightGlass ? "#13151A" : liquid ? "#FAFBFF" : "#E5E3E3"
-    readonly property color inkDim: lightGlass ? "#414650" : liquid ? "#D7DBE2" : "#B6B8BA"
+    readonly property color ink: mac ? alpha(lightGlass ? "#000000" : "#ffffff", 0.90) : "#E5E3E3"
+    readonly property color inkDim: mac ? alpha(ink, 0.72) : "#B6B8BA"
     readonly property color outline: "#8C8F92"
     readonly property color outlineVariant: lightGlass ? "#B6B8BA" : "#3B3E42"
     readonly property color error: lightGlass ? "#93000A" : "#FFB4AB"
     // The window owns one backdrop. Inset controls share its colour
     // and never start a separate DWM blur for each settings row.
-    readonly property color inset: reduceGlass ? surfaceC : alpha(lightGlass ? "#ffffff" : ink, lightGlass ? 0.55 : 0.06)
+    readonly property color inset: reduceGlass ? surfaceC : mac ? alpha("#ffffff", lightGlass ? 0.50 : 0.10) : alpha(ink, 0.06)
     readonly property color insetHover: reduceGlass ? surfaceHigh : alpha(lightGlass ? "#ffffff" : ink, lightGlass ? 0.75 : 0.12)
-    readonly property color hairline: alpha(ink, 0.10)
+    readonly property color hairline: alpha(ink, mac ? 0.12 : 0.10)
     readonly property color track: alpha(ink, 0.25)
     // more roles for Appearance > Colors
     readonly property color secondary: mix(primary, "#c8c8c8", 0.45)

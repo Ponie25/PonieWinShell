@@ -8,6 +8,49 @@
 // PonieShell: share the GlassStyle.systemBackdrop coefficient between
 // optical colour transfer and the initial shell opacity control.
 var systemBackdropOpacity = 0.639;
+
+// Golden Gate. Port of ndhuy05/RustyMacOS 1b5ebe5, smooth-compose/live.rs
+// Make::look. Both ends of the vertical gradient have separate transmission
+// and reflected light. The centre of the slider is the reference material.
+function gateLook(role, dark, solid, unit) {
+    var tile = role === "control" || role === "tile";
+    var dock = role === "dock", switcher = role === "switcher";
+    var field = role === "field", night = role === "night";
+    var label = role === "label", note = role === "note";
+    var top = dark ? 0.47 : 0.56, bottom = top, own = dark ? 0.07 : 0.41, end = own;
+    var blur = 6, shine = 0.25, glow = 0.10, black = 0.1, side = 0.35;
+    if (dock || switcher) {
+        top = bottom = dark ? 0.62 : 0.73;
+        own = end = dark ? 0.10 : 0.156;
+        blur = dock ? 4 : 5; shine = dock ? 0 : 0.25; glow = 0.05;
+        black = 0; side = dock ? 0 : 0.45;
+    } else if (tile) {
+        top = bottom = 0.61; own = end = 0.127;
+        blur = 4; shine = 0.42; glow = 0.148; black = 0; side = 0.45;
+    } else if (field || night) {
+        top = field ? 0.42 : 0.46; bottom = 0.52;
+        own = field ? 0.02 : 0.04; end = 0.05; blur = 5;
+    } else if (label) {
+        blur = 4; shine = 0.20; glow = 0.05;
+    } else if (note) {
+        blur = 5;
+    }
+    var clear = solid < 0.5;
+    var light = 0.08, lift = tile ? 0.17 : (field || night) ? 0.10
+            : dark ? 0.13 : (dock || switcher) ? 0.70 : 0.90;
+    if (clear) {
+        light = dock ? 0.94 : tile ? 0.72 : switcher ? (dark ? 0.74 : 0.85)
+                : (field || night) ? 0.56 : dark ? 0.50 : 0.61;
+        lift = dock ? 0.01 : tile ? 0.015 : switcher ? (dark ? 0.03 : 0.10)
+                : (field || night) ? 0 : dark ? 0.03 : 0.37;
+    }
+    var far = Math.min(1, Math.abs(2 * solid - 1));
+    function to(a, b) { return a + (b - a) * far; }
+    return { light: [to(top, light), to(bottom, light), to(own, lift), to(end, lift)],
+             lens: [unit, blur * unit * to(1, clear ? (dock || tile ? 0.1 : 0.5) : 1), shine, glow],
+             edge: [black, side, to(1.25, clear ? 1 : 1.25)] };
+}
+
 // Golden Gate has an independent Clear-to-Tinted control. Zero is intentional.
 function glassTint(value) {
     return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) / 100 : 0;

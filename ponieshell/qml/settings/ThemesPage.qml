@@ -13,13 +13,13 @@ Item {
 
     component ThemeTile: Rectangle {
         id: tile
-        required property bool glass
-        property bool golden: false
+        required property bool golden
+        readonly property bool glass: golden
         required property string label
         readonly property real reserved: 0 // Indexed by the Settings row search.
         required property string desc
         readonly property bool selected: glass === M3.glassChosen && golden === M3.golden
-        objectName: golden ? "goldenTheme" : glass ? "liquidTheme" : "classicTheme"
+        objectName: golden ? "goldenTheme" : "classicTheme"
         width: (tiles.width - (tiles.columns - 1) * tiles.spacing) / tiles.columns
         height: details.y + details.implicitHeight + 16
         radius: M3.sq ? 0 : M3.rL
@@ -33,7 +33,7 @@ Item {
         Accessible.onPressAction: choose()
         Keys.onSpacePressed: choose()
         Keys.onReturnPressed: choose()
-        function choose() { page.apply("shellTheme", golden ? "golden" : glass ? "liquid" : "classic") }
+        function choose() { page.apply("shellTheme", golden ? "golden" : "classic") }
 
         Item {
             id: miniature
@@ -105,11 +105,10 @@ Item {
         Grid {
             id: tiles
             width: parent.width
-            columns: width >= 720 ? 3 : width >= 480 ? 2 : 1
+            columns: width >= 480 ? 2 : 1
             spacing: 12
-            ThemeTile { glass: false; label: "DarkShadow"; desc: I18n.t("Solid tonal surfaces") }
-            ThemeTile { glass: true; label: "Liquid Glass"; desc: I18n.t("Regular glass") }
-            ThemeTile { glass: true; golden: true; label: "Golden Gate"; desc: I18n.t("Clear glass and spring motion") }
+            ThemeTile { golden: false; label: "DarkShadow"; desc: I18n.t("Solid tonal surfaces") }
+            ThemeTile { golden: true; label: "Golden Gate"; desc: I18n.t("Clear glass and spring motion") }
         }
         T {
             width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13; color: M3.inkDim

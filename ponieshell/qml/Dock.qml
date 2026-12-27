@@ -1,5 +1,6 @@
 import PonieShell.Backend 1.0
 import QtQuick
+import "LiquidGlass/Motion.js" as DockMotion
 import "DockLayout.js" as DockLayout
 
 // The dock (Settings > Dock), rebuilt in V3.22. Two layer windows:
@@ -72,20 +73,32 @@ Item {
     readonly property string shape: {
         const s = ic && ic.shape !== undefined ? ic.shape : "auto"
         if (s !== "auto") return s === "none" ? "" : s
-        return config.iconShape || (style === "pills" ? "squircle" : "")
+        return config.iconShape || (style === "pills" || golden ? "squircle" : "")
     }
-    readonly property int icon: Math.max(24, Math.min(64, config.iconSize || 34))     // app icon size
+    // RustyMacOS 1b5ebe5, core/config.rs and app/dock.rs. QML already uses logical pixels.
+    readonly property bool golden: Look.golden
+    readonly property real floorGap: golden ? 5.2 : 10
+    readonly property real sidePad: golden ? 7.5 : 10
+    readonly property real pad: golden ? 9.75 : 13
+    readonly property int icon: Math.max(24, Math.min(64, config.iconSize || (golden ? 48 : 34)))     // app icon size
     // V4.89: the shape takes the icon's own room (it made the dock bigger before; now the picture sits inside it)
     readonly property int tile: icon
-    readonly property int gap: config.gap !== undefined ? Math.max(0, Math.min(24, config.gap)) : 6
-    readonly property int cell: tile + 12   // room for one app along the dock
-    readonly property int thick: tile + 26  // the dock's width across
-    readonly property int groupThickness: thick - 8
+    readonly property real gap: config.gap !== undefined ? Math.max(0, Math.min(24, config.gap)) : golden ? 3.7 : 6
+    readonly property real cell: tile + (golden ? gap : 12)   // room for one app along the dock
+    readonly property real thick: tile + 2 * pad  // the dock's width across
+    readonly property real groupThickness: golden ? thick : thick - 8
     property bool editing: false
 
     // 0 = hidden, 1 = shown; the window stays until the slide is over
     property real t: reveal ? 1 : 0
-    Behavior on t { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(260); easing.type: Easing.OutCubic } }
+    Behavior on t {
+        enabled: Look.motionEnabled
+        NumberAnimation {
+            duration: Look.motionDuration(dock.golden ? Math.round(2000 * Math.PI / 12) : 260)
+            easing.type: Look.glassSprings ? Easing.BezierSpline : Easing.OutCubic
+            easing.bezierCurve: DockMotion.curve
+        }
+    }
 
     property bool initDone: false
     // Settings > Dock > Pinned at startup: at the start, and at once when you switch it (V4.95; before, it waited for the
@@ -165,19 +178,48 @@ Item {
 
     // V4.92: magnify under the pointer, like the dock of macOS (Edit mode > Dock: 0 = off .. 100 = twice as big).
     // The apps near the pointer grow out of the dock, the closer the bigger, on a soft curve over about 2.5 apps.
-    readonly property real mag: Math.max(0, Math.min(1, (config.magnify !== undefined ? Number(config.magnify) : 0) / 100))
+    readonly property real mag: Math.max(0, Math.min(1, (config.magnify !== undefined ? Number(config.magnify) : (golden ? 70 : 0)) / 100))
     property real px: -100000              // the pointer along the dock, in the window
     property bool over: false               // the pointer is on the dock
     property real hovK: over && mag > 0 ? 1 : 0
-    Behavior on hovK { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(260); easing.type: Easing.OutCubic } }
-    readonly property real range: 2.6 * cell
+    Behavior on hovK {
+        enabled: Look.motionEnabled
+        NumberAnimation {
+            duration: Look.motionDuration(dock.golden ? Math.round(2000 * Math.PI / 26) : 260)
+            easing.type: Look.glassSprings ? Easing.BezierSpline : Easing.OutCubic
+            easing.bezierCurve: DockMotion.curve
+        }
+    }
+    // core/lens.rs: keep every hit slot at rest. Only its artwork and the
+    // glass endpoints move. The pointer and the native window never chase the lens.
+    readonly property real range: golden ? 3 * tile : 2.6 * cell
+    readonly property real swell: golden && !dragging ? mag * hovK : 0
+    function distance(slot, at) {
+        let d = at - px
+        for (let node = slot; node && node !== dockWin.contentItem; node = node.parent)
+            d += vert ? node.y : node.x
+        return Math.max(-range, Math.min(range, d))
+    }
+    function lensSize(slot) {
+        if (swell === 0) return 1
+        const u = distance(slot, (vert ? slot.height : slot.width) / 2)
+        return 1 + swell * (0.5 + 0.5 * Math.cos(Math.PI * u / range))
+    }
+    function displacement(slot, at) {
+        if (swell === 0) return 0
+        const u = distance(slot, at)
+        return swell * (u / 2 + range / (2 * Math.PI) * Math.sin(Math.PI * u / range))
+    }
+    function offset(slot) {
+        return displacement(slot, (vert ? slot.height : slot.width) / 2)
+    }
     property var mf: []                     // how much each app grows (0 .. 1)
-    readonly property real extraSum: { let s = 0; for (let i = 0; i < mf.length; i++) s += mf[i]; return s * cell * mag * hovK }
+    readonly property real extraSum: { if (golden) return 0; let s = 0; for (let i = 0; i < mf.length; i++) s += mf[i]; return s * cell * mag * hovK }
     function magnifyAt(p) {
         // HoverHandler also fires when magnification moves the panel under a still pointer.
-        if (Look.golden && (dragging || (p === px && mf.length === items.length))) return
+        if (golden && (dragging || p === px)) return
         px = p
-        if (mag <= 0) return
+        if (golden || mag <= 0) return
         const n = items.length
         if (grouped) {
             const out = Array(n).fill(0)
@@ -252,7 +294,7 @@ Item {
         if (!panel.contains(p)) return null
         const slots = grouped ? DockLayout.flatten(panel.pillItems.map(pill => pill.cells))
                               : appsBlock?.item?.children || []
-        const margin = (grouped ? groupSpacing : gap) / 2
+        const margin = golden ? 0 : (grouped ? groupSpacing : gap) / 2
         for (const slot of slots) {
             if (!(slot.appIndex >= 0) || !slot.item || slot === source) continue
             if (!grouped && slot.appData.pin !== source.appData.pin) continue
@@ -299,19 +341,21 @@ Item {
             readonly property var appData: parent ? parent.appData : ({ tl: null })
             readonly property int appIndex: parent ? parent.appIndex : 0
             // magnified: it takes more room along the dock and its icon grows out of the dock's far side
-            readonly property real k0: dock.mag * dock.hovK * (appIndex >= 0 && appIndex < dock.mf.length ? dock.mf[appIndex] : 0)
+            readonly property real k0: dock.golden ? dock.lensSize(app) - 1 : dock.mag * dock.hovK * (appIndex >= 0 && appIndex < dock.mf.length ? dock.mf[appIndex] : 0)
             property real k: k0
             Behavior on k {
-                enabled: Look.motionEnabled
+                enabled: Look.motionEnabled && !dock.golden
                 NumberAnimation {
                     duration: Look.motionDuration(110)
                     easing.type: Look.glassSprings ? Easing.BezierSpline : Easing.OutQuad
                     easing.bezierCurve: Look.smooth
                 }
             }
-            readonly property real len: dock.cell * (1 + k)
-            width: dock.vert ? dock.thick - 12 : len
-            height: dock.vert ? len : dock.thick - 12
+            readonly property real len: dock.golden ? dock.cell : dock.cell * (1 + k)
+            readonly property real travel: dock.golden ? dock.offset(app) : 0
+            readonly property real cross: dock.golden ? dock.thick : dock.thick - 12
+            width: dock.vert ? cross : len
+            height: dock.vert ? len : cross
             readonly property bool lifted: dock.dragging !== null && dock.dragging === parent
             z: lifted ? 3 : k > 0.01 ? 2 : 1
             // Preview the gap without mutating the model until the button is released.
@@ -345,37 +389,60 @@ Item {
             AppIcon {
                 id: ico
                 readonly property real s: dock.tile * (1 + app.k)
-                x: dock.edge === "left" ? (app.width - dock.tile) / 2 + 2 : (dock.edge === "right" ? (app.width + dock.tile) / 2 - s - 2 : (app.width - s) / 2)
-                y: dock.vert ? (app.height - s) / 2 : (app.height + dock.tile) / 2 - s - 2
-                size: s
+                // The 0.8 tile occupies the middle of its canvas. Scale from the foot.
+                readonly property real foot: dock.pad + 0.1 * s
+                x: dock.golden ? (dock.vert ? (dock.edge === "left" ? foot : app.width - foot - size)
+                                           : (app.width - size) / 2 + app.travel)
+                   : dock.edge === "left" ? (app.width - dock.tile) / 2 + 2 : (dock.edge === "right" ? (app.width + dock.tile) / 2 - s - 2 : (app.width - s) / 2)
+                y: dock.golden ? (dock.vert ? (app.height - size) / 2 + app.travel : app.height - foot - size)
+                   : dock.vert ? (app.height - s) / 2 : (app.height + dock.tile) / 2 - s - 2
+                size: dock.golden ? 0.8 * s : s
+                opacity: dock.golden && appM.pressed ? 0.6 : 1
                 name: appData.entry ? (appData.entry.icon || "") : (appData.tl ? dock.tid(appData.tl) : (appData.key || ""))
                 keys: [appData.key, appData.entry ? appData.entry.id : "", appData.entry ? appData.entry.name : "", appData.tl ? dock.tid(appData.tl) : ""]
                 look: dock.look
                 cropCircle: dock.cropCircle
                 shape: dock.minimal ? "" : dock.shape
                 colors: pal
-                hover: appM.containsMouse && dock.mag === 0
-                pressed: appM.pressed
+                hover: !dock.golden && appM.containsMouse && dock.mag === 0
+                pressed: !dock.golden && appM.pressed
                 active: app.act
             }
             // open: a dot, the focused one a longer line
             Rectangle {
-                visible: app.running
-                readonly property real thickness: dock.minimal ? 3 : 4
-                readonly property real length: app.act ? (dock.minimal ? 10 : 14) : (dock.minimal ? 3 : 5)
-                radius: Look.sq ? 0 : (2)
-                color: app.act ? pal.primary : pal.fg
-                opacity: app.act ? 1 : 0.5
+                visible: app.running && (!dock.golden || !app.lifted)
+                readonly property real thickness: dock.golden ? 4.3 : dock.minimal ? 3 : 4
+                readonly property real length: dock.golden ? thickness : app.act ? (dock.minimal ? 10 : 14) : (dock.minimal ? 3 : 5)
+                radius: dock.golden ? thickness / 2 : Look.sq ? 0 : 2
+                color: dock.golden ? (pal.light ? "black" : "white") : app.act ? pal.primary : pal.fg
+                opacity: dock.golden ? 0.85 : app.act ? 1 : 0.5
                 width: dock.vert ? thickness : length
                 height: dock.vert ? length : thickness
-                x: dock.edge === "left" ? 0 : (dock.edge === "right" ? parent.width - width : (parent.width - width) / 2)
-                y: dock.vert ? (parent.height - height) / 2 : parent.height - height
+                x: dock.golden ? (dock.vert ? (dock.edge === "left" ? 5.8 : parent.width - 5.8) : parent.width / 2 + app.travel) - width / 2
+                   : dock.edge === "left" ? 0 : (dock.edge === "right" ? parent.width - width : (parent.width - width) / 2)
+                y: dock.golden ? (dock.vert ? parent.height / 2 + app.travel : parent.height - 5.8) - height / 2
+                   : dock.vert ? (parent.height - height) / 2 : parent.height - height
                 Behavior on width { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160) } }
                 Behavior on height { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(160) } }
             }
             MouseArea {
                 id: appM
-                anchors.fill: parent
+                // Elevated pixels sit outside the Grid's event bounds. Keep
+                // one mouse target per resting slot at the window level.
+                parent: dock.golden ? dockWin.contentItem : app
+                z: dock.golden ? 3 : 0
+                visible: app.visible
+                function origin(vertical) {
+                    let n = 0
+                    for (let p = app; p && p !== parent; p = p.parent)
+                        n += vertical ? p.y : p.x
+                    return n
+                }
+                readonly property real up: dock.golden ? hoverSurface.up : 0
+                x: origin(false) - (dock.edge === "right" ? up : 0)
+                y: origin(true) - (dock.vert ? 0 : up)
+                width: app.width + (dock.vert ? up : 0)
+                height: app.height + (dock.vert ? 0 : up)
                 hoverEnabled: true
                 cursorShape: app.lifted ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -451,8 +518,8 @@ Item {
             hideTimer.stop()
             dock.hovering = true
         }
-        width: dock.vert ? 3 : Math.max(200, panel.width)
-        height: dock.vert ? Math.max(200, panel.height) : 3
+        width: dock.vert ? (dock.golden ? 2 : 3) : (dock.golden ? panel.width : Math.max(200, panel.width))
+        height: dock.vert ? (dock.golden ? panel.height : Math.max(200, panel.height)) : (dock.golden ? 2 : 3)
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true
@@ -475,17 +542,21 @@ Item {
             if (visible) Qt.callLater(dock.stackDock)
             else dock.cancelDrag()
         }
-        readonly property real depth: dock.reserve ? dock.thick + (dock.style === "full" ? 0 : 10) : 0
+        readonly property real depth: dock.reserve ? dock.thick + (dock.style === "full" ? 0 : Math.ceil(dock.floorGap)) : 0
         function sync() { AppBarBackend.reserveWindow("dock", dockWin, dock.edge, depth) }
         Component.onCompleted: sync()
         onDepthChanged: Qt.callLater(sync)
         Connections { target: dock; function onEdgeChanged() { Qt.callLater(dockWin.sync) } }
         readonly property real popOut: dock.mag > 0 ? Math.ceil(dock.tile * dock.mag) + 8 : 0
-        readonly property real grow: dock.mag > 0 ? Math.ceil(2.2 * dock.cell * dock.mag) : 0
+        readonly property real grow: dock.mag > 0 ? Math.ceil((dock.golden ? dock.range : 2.2 * dock.cell) * dock.mag) : 0
         width: dock.style === "full" ? (dock.vert ? panel.width + popOut : host.screenW) : (dock.vert ? panel.width + 18 + popOut : panel.width - dock.extraSum + 24 + grow)
         height: dock.style === "full" ? (dock.vert ? host.screenH : panel.height + popOut) : (dock.vert ? panel.height - dock.extraSum + 24 + grow : panel.height + 18 + popOut)
         readonly property rect inputRect: {
-            const area = dock.hoverOnly ? hoverSurface : panel
+            // dockMask is a Win32 window region and crops painting too. Keep
+            // the whole possible lens visible until the exit spring settles.
+            if (dock.golden && dock.mag > 0 && (dock.over || dock.hovK > 0))
+                return Qt.rect(0, 0, 0, 0)
+            const area = dock.golden || dock.hoverOnly ? hoverSurface : panel
             return dock.hoverOnly || dock.mag > 0 ? Qt.rect(area.x, area.y, area.width, area.height) : Qt.rect(0, 0, 0, 0)
         }
         onInputRectChanged: Qt.callLater(syncMask)
@@ -495,11 +566,12 @@ Item {
         }
         Item {
             id: hoverSurface
-            x: dock.edge === "left" ? 0 : panel.x
-            y: panel.y
-            width: dock.edge === "left" ? panel.x + panel.width
-                : dock.edge === "right" ? parent.width - panel.x : panel.width
-            height: dock.vert ? panel.height : parent.height - panel.y
+            readonly property real up: dock.golden && dock.over ? dock.tile * dock.mag : 0
+            x: dock.edge === "left" ? 0 : dock.vert ? panel.x - up : panel.x
+            y: dock.vert ? panel.y : panel.y - up
+            width: dock.edge === "left" ? panel.x + panel.width + up
+                : dock.edge === "right" ? parent.width - panel.x + up : panel.width
+            height: dock.vert ? panel.height : parent.height - panel.y + up
         }
         MouseArea {
             id: dockMouse
@@ -511,8 +583,9 @@ Item {
             onEntered: { hideTimer.stop(); if (dock.reveal) dock.hovering = true }
             onPositionChanged: function(m) {
                 hideTimer.stop(); dock.hovering = true
-                const q = mapToItem(panel, m.x, m.y)
-                dock.over = q.x >= 0 && q.y >= 0 && q.x <= panel.width && q.y <= panel.height
+                const bounds = dock.golden ? hoverSurface : panel
+                const q = mapToItem(bounds, m.x, m.y)
+                dock.over = bounds.contains(q)
                 dock.magnifyAt(dock.vert ? m.y : m.x)
             }
             onExited: { dock.over = dock.overPanelItems; if (dock.autoHide && !edit.open) hideTimer.restart() }
@@ -522,6 +595,10 @@ Item {
             id: panel
             ShellGlass {
                 id: dockGlass
+                anchors.leftMargin: !dock.vert && dock.golden && !panel.full ? dock.displacement(panel, 0) : 0
+                anchors.rightMargin: !dock.vert && dock.golden && !panel.full ? -dock.displacement(panel, panel.width) : 0
+                anchors.topMargin: dock.vert && dock.golden && !panel.full ? dock.displacement(panel, 0) : 0
+                anchors.bottomMargin: dock.vert && dock.golden && !panel.full ? -dock.displacement(panel, panel.height) : 0
                 opacity: dock.glassAlpha
                 on: Look.liquid && (!panel.bare || Look.golden)
                 sampleInk: Look.golden && (dock.t === 1 || !dock.reveal)
@@ -534,6 +611,7 @@ Item {
             Frame { }      // V4.98 Minimal mode
             HoverHandler {
                 id: panelHover
+                parent: dock.golden ? dockWin.contentItem : panel
                 onHoveredChanged: {
                     dock.overPanelItems = hovered
                     dock.over = hovered
@@ -541,13 +619,21 @@ Item {
                     else if (dock.autoHide && !edit.open && !dockMouse.containsMouse) hideTimer.restart()
                 }
                 // the magnifying follows the pointer over the icons and modules too
-                onPointChanged: if (hovered && dock.mag > 0) { const q = panel.mapToItem(dockMouse, point.position.x, point.position.y); dock.magnifyAt(dock.vert ? q.y : q.x) }
+                onPointChanged: if (hovered && dock.mag > 0) {
+                    const q = parent.mapToItem(dockMouse, point.position.x, point.position.y)
+                    if (dock.golden) {
+                        dock.over = hoverSurface.contains(hoverSurface.mapFromItem(dockMouse, q.x, q.y))
+                        dock.overPanelItems = dock.over
+                        if (!dock.over) return
+                    }
+                    dock.magnifyAt(dock.vert ? q.y : q.x)
+                }
             }
             Component.onCompleted: dock.panelItem = panel
             // sits 10 px from its edge; hidden = slid out over that edge
-            readonly property real away: (dock.vert ? width : height) + 14
+            readonly property real away: (dock.vert ? width : height) + (dock.golden ? m + 40 : 14)
             readonly property bool full: dock.style === "full"
-            readonly property real m: full ? 0 : 10
+            readonly property real m: full ? 0 : dock.floorGap
             x: dock.vert ? (dock.edge === "left" ? m : parent.width - width - m) : (full ? 0 : (parent.width - width) / 2)
             y: dock.vert ? (full ? 0 : (parent.height - height) / 2) : parent.height - height - m
             transform: Translate {
@@ -555,9 +641,9 @@ Item {
                 y: dock.edge === "bottom" ? panel.away * (1 - dock.t) : 0
             }
             opacity: 0.4 + 0.6 * dock.t
-            width: dock.vert ? dock.thick : (full ? parent.width : list.implicitWidth + 20)
-            height: dock.vert ? (full ? parent.height : list.implicitHeight + 20) : dock.thick
-            radius: Look.sq ? 0 : (full ? 0 : Math.min(dock.thick / 2, 26))
+            width: dock.vert ? dock.thick : (full ? parent.width : list.implicitWidth + 2 * dock.sidePad)
+            height: dock.vert ? (full ? parent.height : list.implicitHeight + 2 * dock.sidePad) : dock.thick
+            radius: Look.sq || full ? 0 : dock.golden ? dock.thick * 0.31 : Math.min(dock.thick / 2, 26)
             readonly property bool bare: !dock.backgroundOn || dock.style === "pills" || dock.grouped
             readonly property var pillItems: list.children.filter(part => part.dockPill && part.visible && part.width > 0 && part.height > 0)
             color: bare ? "transparent" : pal.surface
@@ -601,6 +687,8 @@ Item {
                         active: modelData !== "music" || dock.showMedia
                         visible: active
                         property string kind: modelData
+                        readonly property real travel: dock.golden && kind !== "apps" ? dock.offset(part) : 0
+                        transform: Translate { x: dock.vert ? 0 : part.travel; y: dock.vert ? part.travel : 0 }
                     }
                 }
                 Repeater {
@@ -617,12 +705,16 @@ Item {
                         visible: pillRow.implicitWidth > 0 && pillRow.implicitHeight > 0
                         width: visible ? Math.max(dock.groupThickness, pillRow.implicitWidth + (dock.vert ? 0 : 2 * inset)) : 0
                         height: visible ? Math.max(dock.groupThickness, pillRow.implicitHeight + (dock.vert ? 2 * inset : 0)) : 0
-                        radius: Look.sq ? 0 : Math.min(width, height) / 2
+                        radius: Look.sq ? 0 : Math.min(width, height) * (dock.golden ? 0.31 : 0.5)
                         color: dock.groupBackground ? dock.groupFill : "transparent"
-                        border.width: dock.groupBackground && (!Look.golden || dock.glassAlpha > 0) ? 1 : 0
+                        border.width: dock.groupBackground && !dock.golden ? 1 : 0
                         border.color: dock.barLine
                         ShellGlass {
                             on: Look.liquid && dock.groupBackground
+                            anchors.leftMargin: !dock.vert && dock.golden ? dock.displacement(pill, 0) : 0
+                            anchors.rightMargin: !dock.vert && dock.golden ? -dock.displacement(pill, pill.width) : 0
+                            anchors.topMargin: dock.vert && dock.golden ? dock.displacement(pill, 0) : 0
+                            anchors.bottomMargin: dock.vert && dock.golden ? -dock.displacement(pill, pill.height) : 0
                             opacity: dock.glassAlpha
                             materialRole: "dock"; dark: !pal.light; textPanel: false
                         }
@@ -633,14 +725,17 @@ Item {
                             onPositioningComplete: if (!dockWin.visible) Qt.callLater(list.forceLayout)
                             anchors.centerIn: parent
                             columns: dock.vert ? 1 : Math.max(1, pill.names.length)
-                            spacing: dock.gap
+                            spacing: dock.golden ? 0 : dock.gap
                             horizontalItemAlignment: Grid.AlignHCenter
                             verticalItemAlignment: Grid.AlignVCenter
                             Repeater {
                                 model: pill.names.length
                                 delegate: Loader {
                                     required property int index
+                                    id: slot
                                     readonly property bool dockCell: true
+                                    readonly property real travel: dock.golden && !dataForApp ? dock.offset(slot) : 0
+                                    transform: Translate { x: dock.vert ? 0 : slot.travel; y: dock.vert ? slot.travel : 0 }
                                     readonly property string key: pill.names[index] || ""
                                     readonly property string kind: key.startsWith("mod:") ? key.slice(4) : ""
                                     readonly property var dataForApp: dock.appMap.get(key)
@@ -737,14 +832,24 @@ Item {
                     id: appsRow
                     onChildrenChanged: if (!dockWin.visible) Qt.callLater(forceLayout)
                     onPositioningComplete: if (!dockWin.visible) Qt.callLater(list.forceLayout)
-                    spacing: dock.grouped ? dock.groupSpacing : dock.gap
+                    spacing: dock.golden ? 0 : dock.grouped ? dock.groupSpacing : dock.gap
                     columns: dock.vert ? 1 : 1000
                     horizontalItemAlignment: Grid.AlignHCenter
                     verticalItemAlignment: Grid.AlignVCenter
                     readonly property int at: dock.layout.indexOf("apps")
 
                     Rectangle { visible: dock.separateApps && appsRow.at > 0
-                        width: dock.vert ? 30 : 1; height: dock.vert ? 1 : 30; color: pal.track }
+                        width: dock.golden ? (dock.vert ? dock.tile : dock.tile / 2) : (dock.vert ? 30 : 1)
+                        height: dock.golden ? (dock.vert ? dock.tile / 2 : dock.tile) : (dock.vert ? 1 : 30)
+                        color: dock.golden ? "transparent" : pal.track
+                        Rectangle {
+                            visible: dock.golden
+                            width: dock.vert ? dock.tile : 1; height: dock.vert ? 1 : dock.tile
+                            x: (parent.width - width) / 2 + (dock.vert ? 0 : dock.offset(parent))
+                            y: (parent.height - height) / 2 + (dock.vert ? dock.offset(parent) : 0)
+                            color: pal.light ? "black" : "white"; opacity: 0.42
+                        }
+                    }
                     Repeater {
                         model: dock.items.length
                         delegate: Loader {
@@ -756,7 +861,17 @@ Item {
                         }
                     }
                     Rectangle { visible: dock.separateApps && appsRow.at >= 0 && appsRow.at < dock.layout.length - 1
-                        width: dock.vert ? 30 : 1; height: dock.vert ? 1 : 30; color: pal.track }
+                        width: dock.golden ? (dock.vert ? dock.tile : dock.tile / 2) : (dock.vert ? 30 : 1)
+                        height: dock.golden ? (dock.vert ? dock.tile / 2 : dock.tile) : (dock.vert ? 1 : 30)
+                        color: dock.golden ? "transparent" : pal.track
+                        Rectangle {
+                            visible: dock.golden
+                            width: dock.vert ? dock.tile : 1; height: dock.vert ? 1 : dock.tile
+                            x: (parent.width - width) / 2 + (dock.vert ? 0 : dock.offset(parent))
+                            y: (parent.height - height) / 2 + (dock.vert ? dock.offset(parent) : 0)
+                            color: pal.light ? "black" : "white"; opacity: 0.42
+                        }
+                    }
                 }
             }
         }

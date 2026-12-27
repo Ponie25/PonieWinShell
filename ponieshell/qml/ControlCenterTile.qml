@@ -1,4 +1,5 @@
 import QtQuick
+import "ControlCenterLayout.js" as Layout
 import QtQuick.Controls as Controls
 import QtQuick.Controls.Basic as Basic
 
@@ -17,7 +18,7 @@ Item {
     signal details()
     signal levelChanged(real value)
 
-    readonly property bool glass: Look.liquid && (!sample || width >= 62) && !(slider && compact)
+    readonly property bool glass: Look.liquid && (!sample || width >= Layout.cell(Look.golden)) && !(slider && compact)
         && !(control.kind === "media" && placement.w === 4 && stacked && Player.has && !sample)
     readonly property bool compact: placement.w === 1
     readonly property bool stacked: placement.h === 2
@@ -32,6 +33,10 @@ Item {
     readonly property color ink: on ? colors.inkPrimary : colors.fg
     readonly property color dim: on ? colors.inkPrimary : colors.dim
     readonly property real corner: Look.sq ? 0 : (compact && !stacked ? (on ? 22 : height / 2) : 24)
+    // Use the same silhouette for the tile and the edit focus ring.
+    readonly property real glassRadius: slider ? (Look.golden ? 25 : 24)
+        : Look.golden && control.kind === "media" && stacked ? 32.9
+        : Math.min(Look.golden ? 32 : 31, width / 2, height / 2)
     readonly property bool shortEditTile: height < 58
     readonly property rect removeRect: Qt.rect(slider ? width - 22 : 0, 0, 22, 22)
     readonly property rect resizeRect: Qt.rect(width - 28 - (glass && slider && shortEditTile ? removeRect.width : 0),
@@ -243,7 +248,7 @@ Item {
         color: "transparent"
         border.width: tile.dropPreview ? 2 : 1
         border.color: tile.on ? Qt.rgba(tile.ink.r, tile.ink.g, tile.ink.b, 0.6) : tile.colors.primary
-        radius: tile.glass ? (tile.slider ? 24 : Math.min(31, width / 2, height / 2)) : tile.slider ? (Look.sq ? 0 : Math.min(pill.width, pill.height) / 2) : tile.corner
+        radius: tile.glass ? tile.glassRadius : tile.slider ? (Look.sq ? 0 : Math.min(pill.width, pill.height) / 2) : tile.corner
     }
     Rectangle {
         visible: Look.liquid && !tile.sample && opacity > 0

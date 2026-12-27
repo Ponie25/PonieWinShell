@@ -98,6 +98,9 @@ layout(std140, binding = 0) uniform buf {
     float uEndpointAlpha;
     float uEdgeFold;
     float uGlassFill; // PonieShell: independent interior coverage.
+    vec4 uGateLight;
+    vec4 uGateLens;
+    vec4 uGateEdge;
 };
 
 void main() {

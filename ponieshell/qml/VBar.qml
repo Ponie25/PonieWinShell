@@ -83,7 +83,7 @@ Window {
         alpha: Look.golden ? vb.lensOpacity : Math.min(1, vb.alpha + 0.14)
     }
     readonly property var gpal: gp
-    readonly property color fg: goo || Look.golden ? gp.fg : "#F6F5F4"
+    readonly property color fg: Look.golden ? (gp.light ? Qt.rgba(0, 0, 0, 0.88) : "white") : goo ? gp.fg : "#F6F5F4"
     readonly property color dim: Look.liquid ? fg : goo ? gp.dim : Qt.rgba(0.965, 0.961, 0.957, 0.66)
     readonly property color bg: Look.sq ? gp.minSurface : (goo ? gp.surface : Qt.rgba(0.05, 0.05, 0.05, alpha))
     readonly property color line: goo || Look.golden ? "transparent" : Qt.rgba(1, 1, 1, 0.07)
@@ -198,6 +198,14 @@ Window {
                             visible: shows
                             width: vb.barW
                             height: !shows ? 0 : group.legacyPill ? Math.max(vb.barW, ld.item.height + 12) : ld.item.height
+                            HoverHandler { id: menuHover; enabled: Look.golden && vb.host.menuHover(modelData) }
+                            Rectangle {
+                                visible: Look.golden; anchors.centerIn: parent
+                                width: parent.width - 6; height: parent.height + 6; radius: 12
+                                color: gp.light ? "black" : "white"
+                                opacity: Look.golden && vb.host.menuOpen(modelData) ? 0.12 : menuHover.hovered ? 0.10 : 0
+                                Behavior on opacity { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(140) } }
+                            }
                             Loader { id: ld; anchors.centerIn: parent; sourceComponent: vb.compFor(modelData) }
                         }
                     }
@@ -321,7 +329,7 @@ Window {
         signal hit(var mouse)
         signal wheel(var e)
         width: vb.barW - 10; height: width
-        Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (width / 2); color: vb.fg; opacity: bm.containsMouse ? 0.1 : 0
+        Rectangle { anchors.fill: parent; radius: Look.sq ? 0 : (width / 2); color: vb.fg; opacity: !Look.golden && bm.containsMouse ? 0.1 : 0
             Behavior on opacity { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(140) } } }
         MIcon { anchors.centerIn: parent; size: b.isz; name: b.icon; glyph: b.glyph; color: b.tint }
         MouseArea { id: bm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -437,18 +445,20 @@ Window {
             onWheel: function(e) { Vol.nudge(null, Look.notches(e) * 0.04) } }
     }
     Component { id: cNet
-        Btn { id: nbtn; icon: vb.svc.wifi ? "wifi" : "wifi_off"; glyph: String.fromCodePoint(vb.svc.wifi ? 0xF05A9 : 0xF05AA); tint: vb.svc.wifi ? vb.fg : vb.dim
+        Btn { id: nbtn; icon: vb.svc.wifi ? "wifi" : "wifi_off"; glyph: String.fromCodePoint(vb.svc.wifi ? 0xF05A9 : 0xF05AA); tint: vb.svc.wifi ? vb.fg : Look.golden ? Qt.alpha(vb.fg, 0.6) : vb.dim
+            isz: Look.golden && !vb.svc.wifi ? 15 : 19
             Component.onCompleted: PowerBackend.refreshControls()
             onHit: function(m) { if (m.button === Qt.LeftButton) vb.host.showWireless("wifi", 0, vb.menuY(nbtn)); else Qt.openUrlExternally("ms-settings:network-wifi") } }
     }
     Component { id: cBt
-        Btn { id: bbtn; icon: vb.svc.bluetooth ? "bluetooth" : "bluetooth_disabled"; glyph: String.fromCodePoint(vb.svc.bluetooth ? 0xF00AF : 0xF00B2); tint: vb.svc.bluetooth ? vb.fg : vb.dim
+        Btn { id: bbtn; icon: vb.svc.bluetooth ? "bluetooth" : "bluetooth_disabled"; glyph: String.fromCodePoint(vb.svc.bluetooth ? 0xF00AF : 0xF00B2); tint: vb.svc.bluetooth ? vb.fg : Look.golden ? Qt.alpha(vb.fg, 0.6) : vb.dim
+            isz: Look.golden && !vb.svc.bluetooth ? 15 : 19
             Component.onCompleted: PowerBackend.refreshControls()
             onHit: function(m) { if (m.button === Qt.LeftButton) vb.host.showWireless("bluetooth", 0, vb.menuY(bbtn)); else Qt.openUrlExternally("ms-settings:bluetooth") } }
     }
     Component { id: cBatt
         Column { visible: vb.hasBatt; spacing: 1
-            MIcon { anchors.horizontalCenter: parent.horizontalCenter; size: 17; color: !vb.charging && vb.battPct <= 15 ? "#ff6b6b" : vb.fg
+            MIcon { anchors.horizontalCenter: parent.horizontalCenter; size: 17; color: !vb.charging && vb.battPct <= (Look.golden ? 20 : 15) ? (Look.golden ? "#ff3b30" : "#ff6b6b") : vb.fg
                 name: vb.charging ? "battery_charging_full" : "battery_full"; glyph: String.fromCodePoint(vb.charging ? 0xF0084 : 0xF0079) }
             Text { anchors.horizontalCenter: parent.horizontalCenter; text: vb.battPct; color: vb.dim; font.family: Fonts.main; font.pixelSize: 10 }
         }
@@ -458,7 +468,7 @@ Window {
             onHit: function(m) { if (m.button === Qt.RightButton) ConfigBackend.setDnd(!vb.host.notifications.dnd); else vb.host.panel("notifications") } }
     }
     Component { id: cPower
-        Btn { id: pbtn; icon: "power_settings_new"; glyph: String.fromCodePoint(0xF0425); tint: "#ff8a80"
+        Btn { id: pbtn; icon: "power_settings_new"; glyph: String.fromCodePoint(0xF0425); tint: Look.golden ? vb.fg : "#ff8a80"
             onHit: function(m) { vb.host.panel("power", 0, vb.menuY(pbtn)) } }
     }
     // Weather, System, Date: their cards open at the top of the screen, beside this bar (Bar.qml shows them)
