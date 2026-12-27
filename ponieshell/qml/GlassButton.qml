@@ -8,6 +8,7 @@ Controls.AbstractButton {
     required property color ink
     required property color highlight
     property int iconSize: 19
+    property bool solid: false
     property bool selected: false
     Accessible.name: text
     hoverEnabled: true
@@ -28,6 +29,8 @@ Controls.AbstractButton {
     }
     contentItem: MIcon {
         size: button.iconSize
+        font.variableAxes: button.solid && DashFont.symbols ? ({ "FILL": 1 }) : ({})
+        renderType: button.solid ? Text.CurveRendering : Text.QtRendering
         name: button.symbol
         glyph: button.fallback
         color: button.ink

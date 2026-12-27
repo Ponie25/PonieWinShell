@@ -82,7 +82,17 @@ Item {
             // source selects uBase in backdropAt(). Keep the analytic rim.
             const a = values.uTint[3]
             // Reserve headroom for the directional rim on a light host.
-            if (clearLens && !dark) {
+            if (clearLens && materialRole === "control") {
+                // IMG_3120: the resting surface is 60 over a 10/255 ground.
+                // Solve at the existing default opacity, leaving user alpha independent.
+                const mix = Math.round(Material.systemBackdropOpacity * 100) / 100 * Material.measuredOpacity(true, 0)
+                const grey = dark ? (10 + (60 - 10) / mix) / 255 : 60 / 255
+                const base = dark ? 0 : 241 / 255
+                const tone = Material.nodes3(grey, base, base, tintAmount)
+                values.uTint = [tone, tone, tone, a]
+                const lift = dark ? values.uLift[0] : 0
+                values.uLift = [Material.nodes3(0, lift, lift, tintAmount)]
+            } else if (clearLens && !dark) {
                 const grey = 241 / 255
                 values.uTint = [grey, grey, grey, a]
                 values.uLift = [0]
@@ -107,12 +117,12 @@ Item {
         v.uOuterContour = [0, 0]
         if (reducedTransparency || tint) return
         const role = materialRole
-        if (role === "tile") {
+        if (role === "tile" || role === "control") {
             v.uBevel = [(clearLens ? 2 : 1.25) * dpr]
             v.uBevelPeak = [0.3]
             v.uSpecular = [0.3]
             v.uSpecularPow = [4]
-            v.uCounterLight = [clearLens ? 0.35 : 1]
+            v.uCounterLight = [clearLens && role !== "control" ? 0.35 : 1]
             v.uEdgeLight = [1.5]
             // No extra outside stroke. A tile can sit over an unrelated
             // light window, where an opaque contour becomes a black ring.
@@ -191,8 +201,8 @@ Item {
         id: effect
         uGlassFill: root.fillAlpha
         // Use the existing shader's light-side step and inner bevel.
-        uEdgeShadow: root.clearLens && !root.dark ? 0.12 : 0
-        uInnerShadow: root.clearLens && !root.dark ? 0.12 : 0
+        uEdgeShadow: root.clearLens && !root.dark && root.materialRole !== "control" ? 0.12 : 0
+        uInnerShadow: root.clearLens && !root.dark && root.materialRole !== "control" ? 0.12 : 0
         uTouch: Qt.point(root.contact.x * root.dpr, root.contact.y * root.dpr)
         uTouchAmt: root.pressure
         x: -root.padUnits

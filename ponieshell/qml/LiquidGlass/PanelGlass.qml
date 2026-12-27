@@ -24,7 +24,7 @@ Loader {
     property url wallpaper
     property Item scene: null
     property bool sourceOnly: false
-    property bool fineEdges: materialRole === "tile" || materialRole === "dock"
+    property bool fineEdges: materialRole === "tile" || materialRole === "control" || materialRole === "dock"
     readonly property bool painted: item?.painted ?? false
     property bool reduce: false
     // Negative leaves the existing Regular material untouched.

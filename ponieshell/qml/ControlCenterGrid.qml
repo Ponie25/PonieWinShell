@@ -490,7 +490,8 @@ Column {
                 Behavior on width { enabled: tile.settled && grid.editing && grid.motionEnabled && !Look.lite; NumberAnimation { duration: Look.motionDuration(130); easing.type: Easing.OutCubic } }
                 Behavior on height { enabled: tile.settled && grid.editing && grid.motionEnabled && !Look.lite; NumberAnimation { duration: Look.motionDuration(130); easing.type: Easing.OutCubic } }
                 onActivated: placement.key === "profile" ? grid.showOutputs(tile, true) : control.kind === "output" ? grid.showOutputs(tile) : grid.controlActivated(placement.key)
-                onDetails: placement.key === "volume" ? grid.showOutputs(tile) : grid.controlDetails(placement.key)
+                onDetails: placement.key === "volume" || placement.key === "media"
+                    ? grid.showOutputs(tile) : grid.controlDetails(placement.key)
                 onLevelChanged: level => grid.controlAdjusted(placement.key, level)
             }
         }
