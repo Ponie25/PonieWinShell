@@ -408,6 +408,10 @@ Window {
         radius: M3.liquid ? M3.rXL : 0
         PanelGlass {
             id: sheet
+            // The static Qt tint and rim can be reused while decorations move.
+            // DWM still composites the live desktop underneath this layer.
+            layer.enabled: M3.mac && sheet.painted && Prefs.animate && (win.stars || Prefs.accentShape !== "circle")
+            layer.smooth: true
             sampleInk: true
             dark: !M3.lightGlass
             Binding { target: M3; property: "backgroundTone"; value: sheet.backgroundTone }
@@ -467,7 +471,8 @@ Window {
                 anchors.fill: parent
                 kind: Prefs.accentShape
                 color: M3.primaryContainer
-                RotationAnimation on rotation { from: 0; to: 360; duration: 40000; loops: Animation.Infinite; running: Prefs.animate && win.visible }
+                RotationAnimation on rotation { from: 0; to: 360; duration: 40000; loops: Animation.Infinite
+                    running: Prefs.animate && win.visible && (!M3.mac || (win.active && Prefs.accentShape !== "circle")) }
             }
             T { anchors.centerIn: parent; text: win.userName.length ? win.userName[0].toUpperCase() : "?"; font.pixelSize: 20; font.bold: true; color: M3.inkPrimaryC }
         }
