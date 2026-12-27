@@ -171,8 +171,10 @@ Item {
     property var mf: []                     // how much each app grows (0 .. 1)
     readonly property real extraSum: { let s = 0; for (let i = 0; i < mf.length; i++) s += mf[i]; return s * cell * mag * hovK }
     function magnifyAt(p) {
+        // HoverHandler also fires when magnification moves the panel under a still pointer.
+        if (Look.golden && (dragging || (p === px && mf.length === items.length))) return
         px = p
-        if (mag <= 0 || dragging) return
+        if (mag <= 0) return
         const n = items.length
         if (grouped) {
             const out = Array(n).fill(0)
