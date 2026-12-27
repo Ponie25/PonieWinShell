@@ -2,8 +2,8 @@ import QtQuick
 import PonieShell.Glass 1.0
 import LiquidGlass
 
-// Windows composes the live window patches and blur below Qt. Use a neutral
-// shader input there so an unrelated wallpaper does not bleed into the lens.
+// Windows supplies the live backdrop throughout motion and at rest.
+// A late change in DWM edge mapping must never replace the panel material.
 Loader {
     id: plate
     anchors.fill: parent
@@ -12,7 +12,8 @@ Loader {
     property bool nativeBlur: false
     GlassAnchor {
         id: optics
-        readonly property bool liveScene: visible && overWindow
+        readonly property bool liveScene: backdropAvailable && plate.nativeBlur &&
+                                          !plate.reduce && !plate.sourceOnly
         visible: plate.nativeBlur && plate.painted && !plate.reduce && !plate.sourceOnly
     }
     property bool on: true
@@ -59,12 +60,12 @@ Loader {
             id: neutral
             anchors.fill: parent
             visible: false
-            color: plate.dark ? "black" : "white"
+            color: "transparent"
         }
         Image {
             id: wall
             visible: false
-            source: plate.gpu && !plate.scene ? plate.wallpaper : ""
+            source: plate.gpu && !plate.scene && !optics.liveScene ? plate.wallpaper : ""
             asynchronous: true
             sourceSize.width: 1280
             fillMode: Image.PreserveAspectCrop
@@ -76,12 +77,14 @@ Loader {
         Loader {
             id: lens
             anchors.fill: parent
-            active: !plate.sourceOnly && plate.gpu && (!!plate.scene || wall.status === Image.Ready)
+            active: !plate.sourceOnly && plate.gpu &&
+                    (optics.liveScene || !!plate.scene || wall.status === Image.Ready)
             sourceComponent: GlassSurface {
                 // Nested grid cells move in the Flickable's coordinate system.
                 // Only re-map on geometry changes, never on a per-frame timer.
-                readonly property point origin: plate.scene ? layerRoot.offset : Qt.point(0, 0)
+                readonly property point origin: !optics.liveScene && plate.scene ? layerRoot.offset : Qt.point(0, 0)
                 onOriginChanged: if (effectReady) updateSourceRect()
+                hostBackdrop: optics.liveScene
                 backdrop: optics.liveScene ? neutral : (plate.scene ?? wall)
                 radius: plate.corner
                 dark: plate.dark
@@ -93,7 +96,9 @@ Loader {
                 // Interpolate the port's measured standard and high-tint
                 // nodes by the local backdrop brightness opposing the ink.
                 readonly property real opposingTone: {
-                    if (optics.liveScene) return 1
+                    // Use the measured standard node for the live material.
+                    // Tiles retain their existing bright-background contrast budget.
+                    if (optics.liveScene) return plate.materialRole === "tile" ? 1 : 0
                     if (!plate.textPanel) return 0
                     if (!plate.backdropTone || !plate.win?.screen || plate.reduce) return 1
                     const screen = plate.win.screen

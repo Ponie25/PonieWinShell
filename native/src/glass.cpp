@@ -108,6 +108,9 @@ public:
     }
     void add(GlassAnchor *lens) {
         if (!lenses.contains(lens)) lenses.push_back(lens);
+        // Material selection must precede the first frame. Thumbnail mapping
+        // happens later and can be absent even with a working host brush.
+        lens->setBackdropAvailable(shared && !failed);
         owner->update();
     }
     void hide() {
@@ -159,6 +162,9 @@ public:
         } catch (const winrt::hresult_error &e) {
             host.reset();
             failed = true;
+            const auto registered = lenses;
+            for (const auto &lens : registered)
+                if (lens && lens->window() == owner) lens->setBackdropAvailable(false);
             qWarning() << "Glass: native backdrop unavailable" << Qt::hex << int(e.code());
         }
     }
@@ -168,7 +174,7 @@ public:
 GlassAnchor::GlassAnchor(QQuickItem *parent) : QQuickItem(parent) {
     if (!supported) return;
     connect(this, &QQuickItem::windowChanged, this, [this](QQuickWindow *w) {
-        if (!w) return;
+        if (!w) { setBackdropAvailable(false); return; }
         const char key[] = "_ponieBackdrop";
         auto *surface = static_cast<Surface *>(w->property(key).value<QObject *>());
         if (!surface) {

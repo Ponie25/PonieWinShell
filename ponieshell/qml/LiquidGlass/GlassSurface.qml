@@ -35,6 +35,8 @@ Item {
     // coordinates are local logical pixels; the shader takes device pixels.
     property real windowAlpha: 1
     onWindowAlphaChanged: updateUniforms()
+    property bool hostBackdrop: false
+    onHostBackdropChanged: updateUniforms()
     property string materialRole: "regular"
     onMaterialRoleChanged: updateUniforms()
     property point contact: Qt.point(width / 2, height / 2)
@@ -70,6 +72,21 @@ Item {
         }, width * dpr, height * dpr, dpr)
         values.uBase = [backdropColor.r, backdropColor.g, backdropColor.b]
         applyRole(values)
+        if (hostBackdrop && !reducedTransparency && !tint) {
+            // DWM supplies the background term of mix(bg, tint, a) + lift.
+            // The Qt layer needs the straight tint (tint + lift/a), since
+            // its opacity is applied by the window compositor. A transparent
+            // source selects uBase in backdropAt(). Keep the analytic rim.
+            const a = values.uTint[3]
+            values.uBase = values.uTint.slice(0, 3)
+            if (a > 0 && materialRole !== "tile") values.uLift = [values.uLift[0] / a]
+            // No spatial detail in the tint. DWM already blurs the real scene.
+            values.uBlur = [0]
+            values.uWideKernel = [0]
+            values.uWideStrip = [0]
+            values.uDetailCross = [0]
+            values.uFineShare = [1]
+        }
         delete values.uTouch
         effect.setUniforms(values)
     }
@@ -155,7 +172,8 @@ Item {
         hideSource: false
         visible: false
         smooth: true
-        textureSize: Qt.size(Math.ceil(effect.width * root.dpr), Math.ceil(effect.height * root.dpr))
+        textureSize: root.hostBackdrop ? Qt.size(1, 1)
+                     : Qt.size(Math.ceil(effect.width * root.dpr), Math.ceil(effect.height * root.dpr))
     }
 
     GlassEffect {
