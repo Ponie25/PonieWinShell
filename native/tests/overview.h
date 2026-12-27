@@ -92,6 +92,8 @@ static int testOverview(const QString &qml,Config &config) {
     int changes=0;
     bool reject=qEnvironmentVariableIsSet("PONIE_TEST_REJECT_SELECTION");
     bool simultaneous=false,moved=false;
+    const bool dropCloseSwap=qEnvironmentVariableIsSet("PONIE_TEST_DROP_CLOSE_SWAP");
+    bool suppressed=false;
     const bool helpers=qEnvironmentVariableIsSet("PONIE_TEST_HELPERS");
     int searchFrames=0,hoverFrames=0;
     auto checkHelpers=[&]{
@@ -125,6 +127,14 @@ static int testOverview(const QString &qml,Config &config) {
     QObject::connect(w,&QQuickWindow::afterAnimating,w,[&,first=true]() mutable {
         fprintf(stderr,"gui %lld\n",static_cast<long long>(timer.nsecsElapsed()));
         const auto p=w->property("progress").toDouble(),pan=w->property("pan").toDouble();
+        // Suppress only the first close's acknowledgement, after QML has
+        // submitted the final geometry. Leave the next open/close untouched.
+        if(dropCloseSwap && stage==4 && w->property("closingFrame").toBool()){
+            if(p!=0 || w->property("opened").toBool()){qApp->exit(120);return;}
+            w->setProperty("readyFrame",false);
+            if(!suppressed)fprintf(stderr,"Suppressing final swap acknowledgement %lld\n",timer.nsecsElapsed());
+            suppressed=true;
+        }
         if(helpers && !checkHelpers()){qApp->exit(117);return;}
         if (first && p>0) {
             first=false;
@@ -176,7 +186,8 @@ static int testOverview(const QString &qml,Config &config) {
                     mouse(QEvent::MouseButtonRelease,to,Qt::LeftButton);
                     break;
                 }
-                QMetaObject::invokeMethod(w,"moveNow",Q_ARG(QVariant,QVariant::fromValue(wins.property(0))),Q_ARG(QVariant,1));
+                QMetaObject::invokeMethod(w,"moveNow",Q_ARG(QVariant,QVariant::fromValue(wins.property(0))),
+                                          Q_ARG(QVariant,1),Q_ARG(QVariant,w->property("dataSet")));
                 break;
             }
             if (selected()!=0 || wm.getFocusedId()!=1 || w->property("zoom").toReal()!=0.5 ||
@@ -214,6 +225,13 @@ static int testOverview(const QString &qml,Config &config) {
         }
         case 4:
             if (w->isVisible()) return;
+            if(dropCloseSwap){
+                if(!suppressed || w->property("closingFrame").toBool() ||
+                   w->property("wins").value<QJSValue>().property("length").toInt()!=0){
+                    qApp->exit(121);return;
+                }
+                fprintf(stderr,"Closed without final swap acknowledgement PASS\n");
+            }
             if(reject){
                 if(w->property("selecting").toBool() || simultaneous){qApp->exit(116);return;}
                 fprintf(stderr,"Rejected selection closed without waiting for a lost callback PASS\n");

@@ -317,6 +317,15 @@ Window {
         closingFrame = true
         update()
     }
+    // A final update can be coalesced without a swap. Never leave the
+    // full-screen input window over the desktop waiting for another repaint.
+    // Arm only after the springs and focus handoff have finished. A normal
+    // swap cancels this one-shot via finishClose(), as does a new present.
+    Timer {
+        running: view.closingFrame
+        interval: 100 // Three frames at the lowest Windows frame cap (30 Hz).
+        onTriggered: view.finishClose()
+    }
     function finishClose() {
         if (!closingFrame) return
         closingFrame = false

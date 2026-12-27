@@ -823,6 +823,54 @@ impl WindowsApi {
         }
     }
 
+    /// Convert the application's outer tracking minimum to the same painted
+    /// width used by window_rect and position_window. Only probe foreign
+    /// windows: Windows marshals WM_GETMINMAXINFO across process boundaries.
+    pub(crate) fn minimum_frame_width(hwnd: isize) -> Option<i32> {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetSystemMetrics, MINMAXINFO, SM_CXMAXIMIZED, SM_CXMAXTRACK, SM_CXMINTRACK,
+            SM_CYMAXIMIZED, SM_CYMAXTRACK, SM_CYMINTRACK, SMTO_ABORTIFHUNG, SMTO_BLOCK,
+            SMTO_ERRORONEXIT, SendMessageTimeoutW, WM_GETMINMAXINFO,
+        };
+
+        let (_, pid) = Self::window_thread_process_id(hwnd);
+        if pid == 0 || pid == Self::current_process_id() {
+            return None;
+        }
+        let hwnd = HWND(as_ptr!(hwnd));
+        let metrics = |x, y| unsafe {
+            POINT {
+                x: GetSystemMetrics(x),
+                y: GetSystemMetrics(y),
+            }
+        };
+        let mut info = MINMAXINFO {
+            ptMaxSize: metrics(SM_CXMAXIMIZED, SM_CYMAXIMIZED),
+            ptMinTrackSize: metrics(SM_CXMINTRACK, SM_CYMINTRACK),
+            ptMaxTrackSize: metrics(SM_CXMAXTRACK, SM_CYMAXTRACK),
+            ..Default::default()
+        };
+        // Called under the WM lock. Never wait for a busy application to
+        // finish starting, and do not dispatch incoming sent messages here.
+        let sent = unsafe {
+            SendMessageTimeoutW(
+                hwnd,
+                WM_GETMINMAXINFO,
+                WPARAM(0),
+                LPARAM(std::ptr::addr_of_mut!(info) as isize),
+                SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT,
+                8,
+                None,
+            )
+        };
+        if sent.0 == 0 {
+            return None;
+        }
+        let shadow = Self::shadow_rect(hwnd).ok()?.right;
+        let width = info.ptMinTrackSize.x.checked_sub(shadow)?;
+        (shadow >= 0 && width > 0).then_some(width)
+    }
+
     /// shadow_rect computes the offset of the shadow position of the window to
     /// the window painted region. The four values in the returned Rect can be
     /// added to a position rect to compute a size for set_window_pos that will
