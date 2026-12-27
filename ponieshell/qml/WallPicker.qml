@@ -19,7 +19,15 @@ Window {
     id: wp
     property bool open: false
     property real t: 0
-    Behavior on t { enabled: Look.motionEnabled; NumberAnimation { duration: Look.motionDuration(wp.open ? (Look.lite ? 320 : 620) : 220); easing.type: Easing.Linear } }
+    Behavior on t {
+        id: reveal
+        enabled: Look.motionEnabled
+        NumberAnimation {
+            // openChanged can run before bindings to open have updated on a cached panel.
+            duration: Look.motionDuration(reveal.targetValue === 1 ? (Look.lite ? 320 : 620) : 220)
+            easing.type: Easing.Linear
+        }
+    }
     function ease(p) { return 1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 4) }
     function clamp01(p) { return Math.max(0, Math.min(1, p)) }
     readonly property real et: Look.liquid ? Look.settle(t) : ease(t)
