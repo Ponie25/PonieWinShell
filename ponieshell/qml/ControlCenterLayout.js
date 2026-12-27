@@ -34,6 +34,13 @@ var glassGap = 11
 var glassStep = glassCell + glassGap
 var glassWidth = columns * glassStep - glassGap
 
+// Match the horizontal slider's existing 32-point interaction height.
+var audioHeight = 32
+
+function compactAudio(tile, golden) {
+    return golden && tile.w === columns && tile.h === 1 && (tile.key === "volume" || tile.key === "mic")
+}
+
 function glassDefaults(golden) {
     const order = ["wifi", "media", "bluetooth", "profile", "screenshot", "record",
                    "terminal", "awake", "dnd", "brightness", "volume", "mic"]
@@ -87,7 +94,7 @@ function read(text) {
     }
 }
 
-function pack(items, glass) {
+function pack(items, glass, golden) {
     const rows = []
     const tiles = []
     for (const item of items) {
@@ -104,19 +111,16 @@ function pack(items, glass) {
             break
         }
     }
-    if (glass) {
-        for (const tile of tiles) {
-            tile.top = tile.y * glassStep
-            tile.height = tile.h * glassStep - glassGap
-        }
-        return { rows: rows.length, tiles, height: Math.max(0, rows.length * glassStep - glassGap) }
-    }
-    const heights = Array(rows.length).fill(0)
+    const heights = Array(rows.length).fill(glass ? glassCell : 0)
     for (const tile of tiles) {
-        if (tile.h === 1) heights[tile.y] = Math.max(heights[tile.y], singleRowHeight(tile))
+        if (glass) {
+            // A full-width row has no neighboring tile or second row to resize.
+            if (compactAudio(tile, golden))
+                heights[tile.y] = audioHeight
+        } else if (tile.h === 1) heights[tile.y] = Math.max(heights[tile.y], singleRowHeight(tile))
     }
     for (const tile of tiles) {
-        if (tile.h === 1) continue
+        if (glass || tile.h === 1) continue
         const kind = controls[tile.key].kind
         const minimum = kind === "media" && tile.w === 4 ? 176 : (kind === "slider" ? 132 : 148)
         const row = tile.y
@@ -128,7 +132,7 @@ function pack(items, glass) {
     }
     const offsets = [0]
     for (let row = 0; row < heights.length - 1; row++) {
-        const gap = heights[row] === 70 && heights[row + 1] === 70 ? 8 : 10
+        const gap = glass ? glassGap : heights[row] === 70 && heights[row + 1] === 70 ? 8 : 10
         offsets.push(offsets[row] + heights[row] + gap)
     }
     for (const tile of tiles) {
@@ -175,16 +179,16 @@ function mergeVisible(items, arranged, hidden) {
     return merged.concat(arranged.slice(index))
 }
 
-function placeNear(items, key, x, y, glass) {
+function placeNear(items, key, x, y, glass, golden) {
     const step = glass ? glassStep : 78
     const from = items.findIndex(item => item.key === key)
     if (from < 0) return items
-    const origin = pack(items, glass).tiles[from]
+    const origin = pack(items, glass, golden).tiles[from]
     let best = items, distance = Math.pow(origin.x - x, 2) + Math.pow((origin.top - y) / step, 2)
     for (let to = 0; to < items.length; to++) {
         if (to === from) continue
         const candidate = move(items, from, to)
-        const tile = pack(candidate, glass).tiles[to]
+        const tile = pack(candidate, glass, golden).tiles[to]
         const score = Math.pow(tile.x - x, 2) + Math.pow((tile.top - y) / step, 2)
         if (score < distance) {
             best = candidate

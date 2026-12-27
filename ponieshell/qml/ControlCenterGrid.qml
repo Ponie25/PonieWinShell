@@ -41,7 +41,7 @@ Column {
     readonly property var rendered: editing
         ? (preview ? preview.filter(item => item.key === galleryItem?.key || !hiddenWhileEditing.includes(item.key)) : visibleDraft)
         : layout.filter(item => !unavailable.split(" ").includes(item.key))
-    readonly property var geometry: Layout.pack(rendered, Look.liquid)
+    readonly property var geometry: Layout.pack(rendered, Look.liquid, Look.golden)
     readonly property var controlKeys: Object.keys(Layout.controls)
     readonly property var availableControls: editing ? Object.keys(Layout.controls).filter(key => states[key]?.available !== false && !draft.some(item => item.key === key)) : []
 
@@ -162,8 +162,10 @@ Column {
         }
         const target = board.mapFromItem(gallerySpace, point.x, point.y)
         const shape = Layout.previewTile(galleryItem.key, galleryItem.size)
+        const halfHeight = Layout.compactAudio(shape, Look.golden) ? Layout.audioHeight / 2
+            : shape.h * (Look.liquid ? Layout.glassStep / 2 : 39)
         const arranged = Layout.placeNear(visibleDraft.concat(galleryItem), galleryItem.key,
-            target.x / board.stepX - shape.w / 2, target.y - shape.h * (Look.liquid ? Layout.glassStep / 2 : 39), Look.liquid)
+            target.x / board.stepX - shape.w / 2, target.y - halfHeight, Look.liquid, Look.golden)
         preview = Layout.mergeVisible(draft, arranged, hiddenWhileEditing)
     }
     function finishGalleryDrag(drop) {
@@ -553,7 +555,7 @@ Column {
                 } else {
                     const inView = grid.inViewport(mapToItem(grid.scrollHost, pointer.x, pointer.y))
                     if (inView) {
-                        const arranged = Layout.placeNear(grid.visibleDraft, origin.key, origin.x + dx / board.stepX, origin.top + dy, Look.liquid)
+                        const arranged = Layout.placeNear(grid.visibleDraft, origin.key, origin.x + dx / board.stepX, origin.top + dy, Look.liquid, Look.golden)
                         grid.preview = Layout.mergeVisible(grid.draft, arranged, grid.hiddenWhileEditing)
                     } else grid.preview = null
                 }

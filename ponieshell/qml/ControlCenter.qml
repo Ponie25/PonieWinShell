@@ -340,11 +340,13 @@ Window {
             : editFooter.active ? editFooter.height + 21 : 16
         // Keep editing, dragging and incoming notifications from moving
         // the footer. Overflow is scrollable even on a short display.
-        readonly property real restingHeight: Layout.pack(controls.layout.filter(item =>
-            !controls.unavailable.split(" ").includes(item.key)), true).height
+        readonly property var restingGrid: Layout.pack(controls.layout.filter(item =>
+            !controls.unavailable.split(" ").includes(item.key)), true, Look.golden)
         height: {
-            if (Look.liquid) return Math.min(availableHeight, Math.max(restingHeight,
-                Layout.glassStep * 6 - Layout.glassGap) + nav.height + Layout.glassGap)
+            if (Look.liquid) {
+                const extraRows = Math.max(0, 6 - (restingGrid.rows || 1))
+                return Math.min(availableHeight, (restingGrid.height || Layout.glassCell) + extraRows * Layout.glassStep + footerSpace)
+            }
             if (controls.editing) return Math.min(availableHeight, Math.max(320, fl.y + controls.implicitHeight + editFooter.height + 37))
             if (cc.tab === "audio") return Math.min(availableHeight, Math.max(224, fl.y + audioPage.contentHeight + footerSpace + 4))
             return availableHeight

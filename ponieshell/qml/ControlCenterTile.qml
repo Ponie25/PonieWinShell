@@ -34,7 +34,7 @@ Item {
     readonly property real corner: Look.sq ? 0 : (compact && !stacked ? (on ? 22 : height / 2) : 24)
     readonly property bool shortEditTile: height < 58
     readonly property rect removeRect: Qt.rect(slider ? width - 22 : 0, 0, 22, 22)
-    readonly property rect resizeRect: Qt.rect(width - 28,
+    readonly property rect resizeRect: Qt.rect(width - 28 - (glass && slider && shortEditTile ? removeRect.width : 0),
         shortEditTile ? (height - 24) / 2 : height - 28, 24, 24)
 
     Rectangle {

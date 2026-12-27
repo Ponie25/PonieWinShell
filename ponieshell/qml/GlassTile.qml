@@ -16,7 +16,7 @@ Rectangle {
     // the supplied iPhone controls. A Focus tile keeps its own badge.
     readonly property bool phone: Look.golden
     readonly property bool selected: phone && modelTile.on && !modelTile.slider && key !== "dnd"
-    readonly property color paper: "#f9f9f9"
+    readonly property color paper: phone && pal.light ? "white" : "#f9f9f9"
     readonly property color ink: selected ? "black" : phone && !pal.light ? "white" : pal.fg
     readonly property color secondary: selected ? "#88888c" : phone ? Qt.alpha(ink, 0.5) : ink
     readonly property string title: key === "dnd" ? Tr.t("Focus") : key === "profile" ? Tr.t("Power")
@@ -156,15 +156,16 @@ Rectangle {
             }
             GlassButton {
                 id: low
-                x: lens.phone ? 9 : 7; y: lens.phone ? (parent.height - height) / 2 : 24
-                width: lens.phone ? 44 : 32; height: width
+                x: lens.phone ? (parent.height < 44 ? 4 : 9) : 7
+                y: lens.phone ? (parent.height - height) / 2 : 24
+                width: lens.phone ? Math.min(44, parent.height) : 32; height: width
                 solid: lens.phone
                 z: lens.phone ? 1 : 0
                 enabled: !!lens.info.canMute
                 symbol: lens.phone ? lens.icon : lens.key === "brightness" ? "brightness_low" : lens.sound && !lens.info.muted ? "volume_down" : lens.icon
                 fallback: lens.fallback
                 text: Tr.t(lens.info.muted ? "Unmute" : "Mute") + " · " + lens.title
-                iconSize: lens.phone ? 32 : 16
+                iconSize: lens.phone ? (parent.height < 44 ? 19 : 32) : 16
                 readonly property real center: (x + width / 2) / gauge.width
                 ink: lens.phone && level.position >= (level.mirrored ? 1 - center : center) ? gauge.accent : lens.pal.fg
                 highlight: lens.pal.track
@@ -223,7 +224,7 @@ Rectangle {
                 x: 13; y: lens.tall ? 13 : (parent.height - height) / 2
                 width: lens.phone && lens.tall ? 46 : 38; height: width
                 radius: lens.phone ? 12 : 8
-                color: lens.phone && !lens.pal.light ? Qt.rgba(1, 1, 1, 0.10) : lens.pal.track
+                color: !lens.phone ? lens.pal.track : Qt.alpha(lens.paper, lens.pal.light ? 0.5 : 0.10)
                 ShapeImage {
                     anchors.fill: parent
                     source: Player.art; kind: "square"
@@ -236,7 +237,7 @@ Rectangle {
                 anchors.right: parent.right; anchors.rightMargin: 13
                 y: cover.y; width: 36; height: width
                 selected: true
-                highlight: lens.pal.track
+                highlight: lens.pal.light ? Qt.alpha(lens.paper, 0.5) : lens.pal.track
                 symbol: "airplay"; fallback: "\uf028"
                 iconSize: 17; ink: lens.ink
                 text: Tr.t("Audio output")

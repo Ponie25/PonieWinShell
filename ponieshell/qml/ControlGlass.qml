@@ -21,9 +21,11 @@ Item {
         radius: plate.parent.radius
         blur: Math.min(Look.shadowSize, Layout.glassGap)
         offset: Qt.vector2d(0, Math.round(blur * 0.25))
-        // Sum the six weights of Shadow.qml into one soft Qt shadow.
-        // DWM clips the blur to the lens, so no Hyprland alpha cap is needed.
-        color: Qt.rgba(0, 0, 0, Look.shadowStrength * 0.16 * (6 - 0.8 * 3.5))
+        // Shadow.qml's blur cap prevents the shadow showing through pale glass.
+        readonly property real strength: Look.shadowStrength * 0.16
+        readonly property real amp: plate.controlTile && plate.colors.light && height > Layout.audioHeight
+            ? Math.min(strength, 0.026) : strength
+        color: Qt.rgba(0, 0, 0, amp * (6 - 0.8 * 3.5))
         opacity: glass.opacity
     }
     ShellGlass {
