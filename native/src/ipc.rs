@@ -162,6 +162,9 @@ pub fn request(v: &Value, reply: bool, ms: i32) -> Option<Value> {
     #[cfg(feature = "ui-tests")]
     if std::env::var_os("PONIE_TEST_OUTPUT").is_some() {
         eprintln!("Fixture IPC {}", v["type"]);
+        if v["type"] == "FocusWorkspacePreviewChecked" && v["content"][1] == 0 {
+            return Some(json!({}));
+        }
         if v["type"] == "FocusWorkspacePreview" {
             return Some(json!({(v["content"][1].to_string()):20}));
         }

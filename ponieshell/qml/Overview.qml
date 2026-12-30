@@ -127,6 +127,7 @@ Window {
             if (rejected) view.advance(WmBackend.overviewTimeMs())
             else view.syncPreviews()
     }
+    readonly property int previewTimeout: 1200 // Komorebi IPC timeout
     property double focusDeadline: 0
     property var opening: null
     property var switching: null
@@ -165,6 +166,8 @@ Window {
         }
     }
     function presentData() {
+        closeGuard.stop()
+        selecting = false
         const next = Wm.projectOverview(WmBackend.beginOverview(view))
         if (!next.spaces?.length) { Qt.callLater(finished); return }
         preparing = true
@@ -231,6 +234,7 @@ Window {
         if (dataSet.workspaceIds?.length || hwnd || WmBackend.focusedId !== slot + 1) {
             clock.running = false
             selecting = true
+            closeGuard.arm(previewTimeout)
             WmBackend.selectPreview(slot, hwnd)
         } else closeToTarget()
     }
@@ -247,23 +251,27 @@ Window {
             reload.restart()
         }
         function onPreviewSelected(positions) {
-            if (!view.selecting) return
-            view.selecting = false
-            if (positions.stale) {
-                view.refreshRejectedAction()
-                return
-            }
-            if (positions.unavailable) {
-                view.targetWindow = 0
-                view.selected = view.dataSet.active
-            }
-            view.targets = positions
-            view.closeToTarget()
+            view.completeSelection(positions)
         }
+    }
+    function completeSelection(positions) {
+        if (!selecting) return
+        closeGuard.stop()
+        selecting = false
+        if (positions.stale) {
+            refreshRejectedAction()
+            return
+        }
+        if (positions.unavailable) {
+            targetWindow = 0
+            selected = dataSet.active
+        }
+        targets = positions
+        closeToTarget()
     }
     function closeToTarget() {
         const now = WmBackend.overviewTimeMs()
-        focusDeadline = now + 1200 // Komorebi IPC timeout
+        focusDeadline = now + previewTimeout
         switching = position !== selected ? spring(position, selected, cfg.ov, now) : null
         opening = spring(progress, 0, cfg.ov, now)
         if (dataSet.spaces[selected].some(tile => (targets[tile.hwnd] ?? tile.x) !== tile.x))
@@ -309,7 +317,11 @@ Window {
         const waiting = !moving && !opened && targetWindow !== 0 && now < focusDeadline &&
             (WmBackend.focusedId !== dataSet.slots[selected] + 1 || !WmBackend.focusPreview(targetWindow))
         clock.running = moving || waiting
-        if (clock.running || opened) return
+        if (opened) return
+        // Cover gaps before the last frame too. Normal samples postpone the
+        // guard, so it never drives the zoom alongside afterAnimating.
+        closeGuard.arm(100) // Three frames at the lowest Windows cap (30 Hz).
+        if (clock.running) return
         // The last spring sample restores the exact physical desktop rects.
         // A swap from the previous frame can still be queued on the GUI thread.
         // Arm the close only after Qt processes the final geometry.
@@ -317,17 +329,23 @@ Window {
         closingFrame = true
         update()
     }
-    // A final update can be coalesced without a swap. Never leave the
-    // full-screen input window over the desktop waiting for another repaint.
-    // Arm only after the springs and focus handoff have finished. A normal
-    // swap cancels this one-shot via finishClose(), as does a new present.
     Timer {
-        running: view.closingFrame
-        interval: 100 // Three frames at the lowest Windows frame cap (30 Hz).
-        onTriggered: view.finishClose()
+        id: closeGuard
+        function arm(ms) {
+            interval = ms
+            restart()
+        }
+        onTriggered: {
+            if (view.opened || !view.visible) return
+            // A lost reply may already have changed focus. Never resend it.
+            if (view.selecting) view.completeSelection({unavailable: true})
+            else if (view.closingFrame) view.finishClose()
+            else view.advance(WmBackend.overviewTimeMs())
+        }
     }
     function finishClose() {
         if (!closingFrame) return
+        closeGuard.stop()
         closingFrame = false
         hide()
         WmBackend.releaseOverview()

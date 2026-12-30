@@ -27,9 +27,37 @@ static int testOverview(const QString &qml,Config &config) {
     const QJsonObject empty{{"containers",ring({})}};
     const QJsonObject mon{{"size",QJsonObject{{"left",0},{"top",0},{"right",3840},{"bottom",2160}}},
                           {"workspaces",ring({populated,empty,empty,empty})}};
+    const auto emptyClose=qEnvironmentVariable("PONIE_TEST_EMPTY_CLOSE");
+    HWND other=nullptr;
+    const auto destroyOther=qScopeGuard([&]{if (other) DestroyWindow(other);});
+    QJsonObject fixture{{"monitors",ring({mon})}};
+    if (!emptyClose.isEmpty()) {
+        // Physical slot 2 is focused and empty. Slot 1 is a hidden gap.
+        other=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,L"STATIC",L"Other",WS_POPUP,
+            0,0,1280,720,nullptr,nullptr,nullptr,nullptr);
+        if (!other) return 21;
+        if (QGuiApplication::platformName()=="windows") ShowWindow(other,SW_SHOWNOACTIVATE);
+        auto screen=mon;
+        screen["id"]=17;
+        QJsonArray spaces;
+        for (int i=0;i<5;++i) {
+            auto space=empty;
+            if (i==0 || i==3) {
+                auto window=win;
+                window["hwnd"]=i==0 ? id : int(reinterpret_cast<quintptr>(other));
+                window["rect"]=QJsonObject{{"left",540},{"top",250},{"right",1280},{"bottom",720}};
+                space["containers"]=ring({QJsonObject{{"windows",ring({window})}}});
+            }
+            space["workspace_id"]=QString::number(i+1);
+            space["reserved"]=i<3;
+            spaces.append(space);
+        }
+        screen["workspaces"]=QJsonObject{{"elements",spaces},{"focused",2}};
+        fixture={{"ponie_protocol",1},{"monitors",ring({screen})}};
+    }
     QFile state(out+"/state.json");
     if (!state.open(QIODevice::NewOnly|QIODevice::WriteOnly)) return 22;
-    state.write(QJsonDocument(QJsonObject{{"monitors",ring({mon})}}).toJson());
+    state.write(QJsonDocument(fixture).toJson());
     state.close();
 
     Wm wm;
@@ -88,6 +116,7 @@ static int testOverview(const QString &qml,Config &config) {
         QCoreApplication::sendEvent(w,&event);
     };
     int stage=0;
+    qint64 closeStart=0;
     const bool changeRate=qEnvironmentVariableIsSet("PONIE_TEST_CHANGE_FPS");
     int changes=0;
     bool reject=qEnvironmentVariableIsSet("PONIE_TEST_REJECT_SELECTION");
@@ -146,6 +175,45 @@ static int testOverview(const QString &qml,Config &config) {
     QObject::connect(&check,&QTimer::timeout,w,[&]{
         if (timer.elapsed()>15000) {qWarning()<<"Timeout"<<stage<<w->property("opened")<<w->property("progress");qApp->exit(24);return;}
         auto selected=[&]{return w->property("selected").toInt();};
+        if (!emptyClose.isEmpty()) {
+            if (stage%2==0) {
+                if (!w->property("opened").toBool() || w->property("progress").toReal()!=1) return;
+                if (!w->activeFocusItem()) { w->requestActivate(); return; }
+                if (wm.getFocusedId()!=3 || selected()!=1 ||
+                    w->property("wins").value<QJSValue>().property("length").toInt()!=2) { qApp->exit(122); return; }
+                if (stage==0 && (emptyClose=="reply" || emptyClose=="both")) wm.blockSignals(true);
+                closeStart=timer.elapsed();
+                if (stage==0) {
+                    const QPointF center(w->width()/2.,w->height()/2.);
+                    mouse(QEvent::MouseButtonPress,center,Qt::LeftButton);
+                    mouse(QEvent::MouseButtonRelease,center,Qt::LeftButton);
+                    if (!w->property("selecting").toBool()) { qApp->exit(125); return; }
+                    if (emptyClose=="frame" || emptyClose=="both") w->blockSignals(true);
+                } else press(Qt::Key_Escape,Qt::NoModifier);
+                ++stage;
+                return;
+            }
+            if (w->isVisible()) {
+                // Restore property notifications before dataSet is cleared.
+                if (w->property("closingFrame").toBool()) w->blockSignals(false);
+                if (timer.elapsed()-closeStart>4000) {
+                    qWarning()<<"Stuck Overview"<<stage<<w->property("selecting")
+                        <<w->property("progress")<<w->property("closingFrame");
+                    qApp->exit(123);
+                }
+                return;
+            }
+            wm.blockSignals(false);
+            w->blockSignals(false);
+            if (w->property("progress").toReal()!=0 || w->property("selecting").toBool() || w->property("closingFrame").toBool()
+                || w->property("wins").value<QJSValue>().property("length").toInt()!=0) {
+                qApp->exit(124);return;
+            }
+            qInfo()<<"Empty workspace closed"<<stage<<timer.elapsed()-closeStart<<"ms";
+            if (++stage==4) { qInfo()<<"Empty workspace close and reopen PASS"; qApp->quit(); }
+            else present();
+            return;
+        }
         if(changeRate && stage>=1 && stage<=4 && stage!=changes){
             const auto progress=w->property(stage==4?"progress":"position").toDouble();
             if(progress>0. && progress<1.){
