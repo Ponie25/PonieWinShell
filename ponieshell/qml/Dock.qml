@@ -287,8 +287,9 @@ Item {
     property Item destination: null
     property real dragOffset: 0
     function cancelDrag() {
-        dragging = null
-        destination = null
+        // Hiding the window can call this while reveal is evaluating dragging.
+        if (dragging !== null) dragging = null
+        if (destination !== null) destination = null
     }
     function dragOver(source, pos) {
         const p = dockMouse.mapToItem(panel, pos.x, pos.y)
@@ -433,6 +434,7 @@ Item {
                 parent: dock.golden ? dockWin.contentItem : app
                 z: dock.golden ? 3 : 0
                 visible: app.visible
+                enabled: !dock.golden || dockWin.presented
                 function origin(vertical) {
                     let n = 0
                     for (let p = app; p && p !== parent; p = p.parent)
@@ -440,8 +442,8 @@ Item {
                     return n
                 }
                 readonly property real up: dock.golden ? hoverSurface.up : 0
-                x: origin(false) - (dock.edge === "right" ? up : 0)
-                y: origin(true) - (dock.vert ? 0 : up)
+                x: origin(false) - (dock.edge === "right" ? up : 0) + (dock.golden ? slide.x : 0)
+                y: origin(true) - (dock.vert ? 0 : up) + (dock.golden ? slide.y : 0)
                 width: app.width + (dock.vert ? up : 0)
                 height: app.height + (dock.vert ? 0 : up)
                 hoverEnabled: true
@@ -507,12 +509,21 @@ Item {
         function arm() {
             if (!visible) return
             dock.stackDock()
-            // Windows may deliver the last move to the closing dock and no
-            // enter to the strip if the pointer is already resting on it.
+            checkPointer()
+        }
+        // Windows can send the last move to the closing dock or another
+        // topmost window. Check the same strip without raising it on each tick.
+        function checkPointer() {
             if (!visible || typeof ConfigBackend.cursorPosition !== "function") return
             const p = ConfigBackend.cursorPosition()
             if (p.x >= x && p.x < x + width && p.y >= y && p.y < y + height)
                 enterEdge()
+        }
+        Timer {
+            interval: 60
+            repeat: true
+            running: strip.visible && typeof ConfigBackend.cursorPosition === "function"
+            onTriggered: strip.checkPointer()
         }
         function enterEdge() {
             if (!visible) return
@@ -540,14 +551,44 @@ Item {
         color: "transparent"
         objectName: "dockWindow"
         onVisibleChanged: {
-            if (visible) Qt.callLater(dock.stackDock)
-            else dock.cancelDrag()
+            if (visible) {
+                Qt.callLater(dock.stackDock)
+                paint.arm()
+            } else {
+                paint.stop()
+                submitted = presented = false
+                dock.cancelDrag()
+            }
+        }
+        // A visible tool HWND can keep accepting clicks while Qt is still
+        // showing its last transparent frame. Only recover missed updates.
+        property bool submitted: false
+        property bool presented: false
+        onAfterAnimating: {
+            paint.stop()
+            submitted = visible && dock.t > 0
+        }
+        onFrameSwapped: if (visible && submitted) presented = true
+        Timer {
+            id: paint
+            interval: Math.ceil(1000 / (Look.fps || ConfigBackend.primaryDisplay?.refreshRate || 60))
+            function arm() {
+                if (dockWin.visible && !running && typeof AppBarBackend.repaintDock === "function")
+                    start()
+            }
+            onTriggered: if (dockWin.visible) AppBarBackend.repaintDock(dockWin)
         }
         readonly property real depth: dock.reserve ? dock.thick + (dock.style === "full" ? 0 : Math.ceil(dock.floorGap)) : 0
         function sync() { AppBarBackend.reserveWindow("dock", dockWin, dock.edge, depth) }
         Component.onCompleted: sync()
         onDepthChanged: Qt.callLater(sync)
-        Connections { target: dock; function onEdgeChanged() { Qt.callLater(dockWin.sync) } }
+        Connections {
+            target: dock
+            function onEdgeChanged() { Qt.callLater(dockWin.sync) }
+            function onTChanged() { paint.arm() }
+            function onHovKChanged() { paint.arm() }
+            function onPxChanged() { if (dock.mag > 0) paint.arm() }
+        }
         readonly property real popOut: dock.mag > 0 ? Math.ceil(dock.tile * dock.mag) + 8 : 0
         readonly property real grow: dock.mag > 0 ? Math.ceil((dock.golden ? dock.range : 2.2 * dock.cell) * dock.mag) : 0
         width: dock.style === "full" ? (dock.vert ? panel.width + popOut : host.screenW) : (dock.vert ? panel.width + 18 + popOut : panel.width - dock.extraSum + 24 + grow)
@@ -638,6 +679,7 @@ Item {
             x: dock.vert ? (dock.edge === "left" ? m : parent.width - width - m) : (full ? 0 : (parent.width - width) / 2)
             y: dock.vert ? (full ? 0 : (parent.height - height) / 2) : parent.height - height - m
             transform: Translate {
+                id: slide
                 x: dock.edge === "left" ? -panel.away * (1 - dock.t) : (dock.edge === "right" ? panel.away * (1 - dock.t) : 0)
                 y: dock.edge === "bottom" ? panel.away * (1 - dock.t) : 0
             }

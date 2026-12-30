@@ -50,6 +50,9 @@ pub mod ffi {
         #[cxx_name = "dockMask"]
         fn dock_mask(self: &AppBar, w: &QVariant, x: f64, y: f64, width: f64, height: f64);
         #[qinvokable]
+        #[cxx_name = "repaintDock"]
+        fn repaint_dock(self: &AppBar, w: &QVariant);
+        #[qinvokable]
         #[cxx_name = "frameEdges"]
         fn frame_edges(self: Pin<&mut AppBar>, window: &QVariant, bottom: bool, depth: f64);
         #[qinvokable]
@@ -372,6 +375,14 @@ impl ffi::AppBar {
     fn dock_mask(&self, w: &QVariant, x: f64, y: f64, width: f64, height: f64) {
         let [x, y, width, height] = [x, y, width, height].map(|v| v.round_ties_even() as i32);
         ffi::setMask(w, x, y, width, height)
+    }
+    fn repaint_dock(&self, w: &QVariant) {
+        // Queue WM_PAINT without erasing, activating or synchronously reentering Qt.
+        // A null HWND would invalidate every window on the desktop.
+        let id = ffi::windowHandle(w);
+        if id != 0 && self.bars.iter().any(|b| b.name == "dock" && b.id == id) {
+            unsafe { InvalidateRect(id as _, std::ptr::null(), 0) };
+        }
     }
     fn frame_edges(mut self: Pin<&mut Self>, w: &QVariant, bottom: bool, depth: f64) {
         let edges = self.frame_sides(bottom);
