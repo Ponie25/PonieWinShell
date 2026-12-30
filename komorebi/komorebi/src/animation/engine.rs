@@ -122,35 +122,56 @@ impl AnimationEngine {
         }
         ANIMATION_CHANGED.notify_all();
         std::thread::spawn(move || {
-            // Preparing an animation can take a while (a ghost takes a picture
-            // of its window), and they are all prepared at once so that the
-            // time it takes is that of the slowest rather than of all of them.
-            let pending = std::thread::scope(|scope| {
-                animations
-                    .into_iter()
-                    .map(|(key, request, mut animation)| {
-                        scope.spawn(move || {
-                            if !Self::claim(&key, request) {
-                                return None;
-                            }
-                            animation.owned_key = Some(key.clone());
-                            if !animation.dispatcher.refresh_start() {
-                                return None;
-                            }
-                            if let Err(error) = animation.dispatcher.pre_render() {
-                                tracing::warn!("animation {key} could not be prepared: {error}");
-                                return None;
-                            }
-
-                            Some((key, animation))
-                        })
-                    })
-                    .collect::<Vec<_>>()
-                    .into_iter()
-                    .filter_map(|prepared| prepared.join().ok().flatten())
-                    .collect::<Vec<_>>()
-            });
-            let mut pending = pending;
+            // A scoped join here can pin every already-visible thumbnail if
+            // one window stops answering PrintWindow. Preserve submission
+            // order and a common first frame, but bound the whole barrier.
+            let deadline = Instant::now() + LANDING_DEADLINE;
+            let mut ready: Vec<_> = (0..animations.len()).map(|_| None).collect();
+            // No buffering: either the batch takes ownership or the worker
+            // gets its animation back, even at the deadline.
+            let (tx, rx) = crossbeam_channel::bounded(0);
+            for (index, (key, request, mut animation)) in animations.into_iter().enumerate() {
+                let tx = tx.clone();
+                std::thread::spawn(move || {
+                    if !Self::claim(&key, request) {
+                        return;
+                    }
+                    animation.owned_key = Some(key.clone());
+                    if !animation.dispatcher.refresh_start() {
+                        return;
+                    }
+                    if let Err(error) = animation.dispatcher.pre_render() {
+                        tracing::warn!("animation {key} could not be prepared: {error}");
+                        return;
+                    }
+                    if let Err(crossbeam_channel::SendError((_, key, animation))) =
+                        tx.send((index, key, animation))
+                    {
+                        // Never replay an old movement after the batch finished.
+                        // Keep the key until the source is restored or handed off.
+                        if ANIMATION_MANAGER.lock().is_cancelled(&key) {
+                            animation.dispatcher.cleanup_on_cancel();
+                        } else {
+                            Self::finish(vec![(key, animation)], false);
+                        }
+                    }
+                });
+            }
+            drop(tx);
+            loop {
+                match rx.recv_deadline(deadline) {
+                    Ok((index, key, animation)) => ready[index] = Some((key, animation)),
+                    Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
+                    Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
+                        tracing::warn!(
+                            "animation preparation timed out, continuing with ready windows"
+                        );
+                        break;
+                    }
+                }
+            }
+            drop(rx);
+            let mut pending = ready.into_iter().flatten().collect::<Vec<_>>();
 
             let target_frame_time =
                 Duration::from_secs_f64(1.0 / ANIMATION_FPS.load(Ordering::Relaxed).max(1) as f64);
@@ -160,16 +181,6 @@ impl AnimationEngine {
             let mut previous_frame_start: Option<Instant> = None;
 
             while !pending.is_empty() {
-                // check if any animation is cancelled
-                pending.retain(|(key, animation)| {
-                    if ANIMATION_MANAGER.lock().is_cancelled(key.as_str()) {
-                        animation.dispatcher.cleanup_on_cancel();
-                        false
-                    } else {
-                        true
-                    }
-                });
-
                 let frame_start = Instant::now();
                 let elapsed = animation_start.elapsed().as_secs_f64();
                 let interval = previous_frame_start.map(|previous| frame_start - previous);
@@ -178,6 +189,15 @@ impl AnimationEngine {
                 let mut finished = Vec::new();
                 let mut remaining = Vec::with_capacity(pending.len());
                 for (key, animation) in pending {
+                    if ANIMATION_MANAGER.lock().is_cancelled(&key) {
+                        // As with landing, snapping a cancelled HWND back can
+                        // block. Only its replacement must wait for cleanup.
+                        std::thread::spawn(move || {
+                            animation.dispatcher.cleanup_on_cancel();
+                            drop(animation);
+                        });
+                        continue;
+                    }
                     let progress = elapsed / animation.duration.as_secs_f64();
                     if progress.is_nan() || progress >= 1.0 {
                         finished.push((key, animation));
@@ -282,8 +302,8 @@ impl AnimationEngine {
     }
 }
 
-/// How long a batch of animations is waited for to land
-const LANDING_DEADLINE: Duration = Duration::from_secs(2);
+/// Bound preparation, landing and thumbnail inactivity, not animation duration.
+pub(super) const LANDING_DEADLINE: Duration = Duration::from_secs(2);
 
 /// What the frames of a group of animations cost, to see whether they keep up
 #[derive(Default)]
@@ -406,6 +426,8 @@ mod tests {
     struct Recorder {
         name: &'static str,
         events: Arc<Mutex<Vec<String>>>,
+        block_pre: Option<crossbeam_channel::Receiver<()>>,
+        block_cancel: Option<crossbeam_channel::Receiver<()>>,
     }
 
     impl RenderDispatcher for Recorder {
@@ -415,6 +437,9 @@ mod tests {
 
         fn pre_render(&self) -> eyre::Result<()> {
             self.events.lock().push(format!("pre {}", self.name));
+            if let Some(blocked) = &self.block_pre {
+                let _ = blocked.recv();
+            }
             Ok(())
         }
 
@@ -430,6 +455,9 @@ mod tests {
 
         fn cleanup_on_cancel(&self) {
             self.events.lock().push(format!("cancel {}", self.name));
+            if let Some(blocked) = &self.block_cancel {
+                let _ = blocked.recv();
+            }
         }
     }
 
@@ -437,6 +465,8 @@ mod tests {
         Recorder {
             name,
             events: events.clone(),
+            block_pre: None,
+            block_cancel: None,
         }
     }
 
@@ -450,6 +480,62 @@ mod tests {
             );
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[test]
+    fn stalled_preparation_does_not_hold_a_reversal_or_its_neighbours() {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let (resume, blocked) = crossbeam_channel::bounded(0);
+        {
+            let _batch = AnimationBatch::begin();
+            let mut slow = recorder("slow-prep", &events);
+            slow.block_pre = Some(blocked);
+            AnimationEngine::animate(slow, Duration::ZERO).unwrap();
+            AnimationEngine::animate(recorder("reverse", &events), Duration::from_secs(30))
+                .unwrap();
+            AnimationEngine::animate(recorder("neighbour", &events), Duration::ZERO).unwrap();
+        }
+        wait_for(&events, "pre slow-prep");
+        wait_for(&events, "pre reverse");
+        AnimationEngine::animate(recorder("reverse", &events), Duration::ZERO).unwrap();
+
+        // The blocked window hasn't returned. Its siblings must be able to
+        // release their keys and the replacement must get its last frame.
+        wait_for(&events, "post reverse");
+        wait_for(&events, "post neighbour");
+        assert!(!events.lock().iter().any(|e| e == "post slow-prep"));
+        resume.send(()).unwrap();
+        wait_for(&events, "post slow-prep");
+        let events = events.lock();
+        for event in [
+            "cancel reverse",
+            "post reverse",
+            "post neighbour",
+            "post slow-prep",
+        ] {
+            assert_eq!(events.iter().filter(|e| *e == event).count(), 1, "{event}");
+        }
+    }
+
+    #[test]
+    fn stalled_cancellation_does_not_freeze_other_windows() {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let (resume, blocked) = crossbeam_channel::bounded(0);
+        {
+            let _batch = AnimationBatch::begin();
+            let mut slow = recorder("slow-cancel", &events);
+            slow.block_cancel = Some(blocked);
+            AnimationEngine::animate(slow, Duration::from_secs(30)).unwrap();
+            AnimationEngine::animate(recorder("peer", &events), Duration::from_secs(30)).unwrap();
+        }
+        wait_for(&events, "render peer");
+        AnimationEngine::animate(recorder("slow-cancel", &events), Duration::ZERO).unwrap();
+        wait_for(&events, "cancel slow-cancel");
+        AnimationEngine::animate(recorder("peer", &events), Duration::ZERO).unwrap();
+        wait_for(&events, "post peer");
+        assert!(!events.lock().iter().any(|e| e == "post slow-cancel"));
+        resume.send(()).unwrap();
+        wait_for(&events, "post slow-cancel");
     }
 
     #[test]

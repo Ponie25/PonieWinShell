@@ -21,10 +21,12 @@ use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::OnceLock;
 use std::sync::atomic::AtomicI64;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
+use std::time::Instant;
 use windows::Win32::Foundation::COLORREF;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Foundation::LPARAM;
@@ -87,6 +89,7 @@ use windows::core::PCWSTR;
 use windows_core::BOOL;
 
 use crate::WindowsApi;
+use crate::animation::engine::LANDING_DEADLINE;
 use crate::animation::snapshot::REMEMBERED_MAX;
 use crate::animation::snapshot::REMEMBERED_MAX_BYTES;
 use crate::animation::snapshot::Snapshot;
@@ -122,10 +125,15 @@ pub fn registered_thumbnails() -> i64 {
     REGISTERED_THUMBNAILS.load(Ordering::SeqCst)
 }
 
+// None means the owner or the dispatcher has already claimed disposal.
+// Each registration has its own lifetime, even if DWM reuses a handle.
+type LastFrame = Arc<Mutex<Option<Instant>>>;
+
 /// What registering a thumbnail comes to
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 struct Registered {
     hthumb: isize,
+    last_frame: LastFrame,
     /// Where the client area of the host starts, in the host's own units
     origin: (i32, i32),
     /// How many pixels of the screen there are to a unit of the host's coordinates
@@ -273,7 +281,7 @@ struct GhostHost {
     scale: f64,
     /// The thumbnails registered against the host, and the window each one
     /// shows, which is kept for as long as the thumbnail is. The host is only on top of other windows while there are any.
-    thumbnails: HashMap<isize, Option<Rc<SnapshotWindow>>>,
+    thumbnails: HashMap<isize, (Option<Rc<SnapshotWindow>>, LastFrame)>,
     // Most recently used last. A single entry would thrash every time the
     // two workspaces have different column widths. No app pixels are cached.
     borders: Vec<(i32, i32, BorderLook, Rc<SnapshotWindow>)>,
@@ -453,7 +461,9 @@ impl GhostHost {
 
         match registered {
             Ok((hthumb, source_scale)) => {
-                self.thumbnails.insert(hthumb, owned);
+                let last_frame = Arc::new(Mutex::new(Some(Instant::now())));
+                self.thumbnails
+                    .insert(hthumb, (owned, Arc::clone(&last_frame)));
                 REGISTERED_THUMBNAILS.fetch_add(1, Ordering::SeqCst);
                 tracing::trace!(
                     "ghost owner: registered thumbnail {hthumb}, {} registered",
@@ -461,6 +471,7 @@ impl GhostHost {
                 );
                 Ok(Registered {
                     hthumb,
+                    last_frame,
                     origin,
                     scale,
                     source_scale,
@@ -472,6 +483,22 @@ impl GhostHost {
                 }
                 Err(error)
             }
+        }
+    }
+
+    // A worker can stall inside a foreign window call even during cancellation
+    // or landing. Retire only its stale thumbnail, never the whole batch.
+    fn expire_stalled(&mut self, now: Instant) {
+        while let Some(handle) = self.thumbnails.iter().find_map(|(&handle, (_, frame))| {
+            let mut frame = frame.try_lock()?;
+            if now.saturating_duration_since((*frame)?) < LANDING_DEADLINE {
+                return None;
+            }
+            *frame = None;
+            Some(handle)
+        }) {
+            tracing::warn!("ghost owner: retiring stalled thumbnail {handle}");
+            self.unregister(handle);
         }
     }
 
@@ -593,6 +620,9 @@ fn run_owner_loop(cmd_rx: crossbeam_channel::Receiver<GhostCmd>) {
             }
         }
 
+        if let Some(host) = host.as_mut().filter(|host| !host.is_idle()) {
+            host.expire_stalled(Instant::now());
+        }
         match cmd_rx.recv_timeout(poll_interval(host.as_ref().is_some_and(GhostHost::is_idle))) {
             Ok(GhostCmd::Create {
                 source,
@@ -604,7 +634,11 @@ fn run_owner_loop(cmd_rx: crossbeam_channel::Receiver<GhostCmd>) {
                     Some(host) => host.register(source, start_rect, clip),
                     None => Err(eyre::eyre!("the ghost host window could not be created")),
                 };
-                let _ = reply.send(result);
+                if let Err(crossbeam_channel::SendError(Ok(entry))) = reply.send(result)
+                    && let Some(host) = host.as_mut()
+                {
+                    host.unregister(entry.hthumb);
+                }
             }
             Ok(GhostCmd::Destroy { hthumb }) => {
                 if let Some(host) = host.as_mut() {
@@ -689,7 +723,7 @@ pub struct GhostWindow {
     margin: i32,
     /// What the ghost was last made to show
     shown: Mutex<Option<Shown>>,
-    disposed: bool,
+    last_frame: LastFrame,
 }
 
 /// What a ghost shows: where it is drawn and which part of its picture goes
@@ -794,6 +828,7 @@ impl GhostWindow {
             .map_err(|e| eyre::eyre!("ghost owner channel send failed: {e}"))?;
         let Registered {
             hthumb,
+            last_frame,
             origin,
             scale,
             source_scale,
@@ -819,7 +854,7 @@ impl GhostWindow {
                 drawn: drawn_part(start_rect, source_size, clip),
                 opacity: 255,
             })),
-            disposed: false,
+            last_frame,
         })
     }
 
@@ -844,6 +879,13 @@ impl GhostWindow {
         rect.add_margin(self.margin);
         let drawn = drawn_part(rect, self.source_size, clip);
 
+        // Even an identical frame proves progress. Hold the registration
+        // through the DWM call so expiry cannot race a recycled handle.
+        let mut frame = self.last_frame.lock();
+        let Some(last) = frame.as_mut() else {
+            eyre::bail!("ghost thumbnail {} has expired", self.hthumb);
+        };
+        *last = Instant::now();
         if !needs_update(&mut self.shown.lock(), Shown { drawn, opacity }) {
             return Ok(());
         }
@@ -888,10 +930,9 @@ impl GhostWindow {
     }
 
     fn dispose_inner(&mut self) -> eyre::Result<()> {
-        if self.disposed {
+        if self.last_frame.lock().take().is_none() {
             return Ok(());
         }
-        self.disposed = true;
         ghost_owner()
             .cmd_tx
             .send(GhostCmd::Destroy {
@@ -1048,6 +1089,46 @@ pub fn nudge_swap_chain_window(hwnd: isize, rect: &Rect, top: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "needs an interactive desktop"]
+    fn stalled_ghost_expires_without_disturbing_an_active_peer() {
+        // Keep both thumbnails completely clipped, even on a live desktop.
+        let rect = Rect {
+            left: 0,
+            top: -80,
+            right: 32,
+            bottom: 32,
+        };
+        let clip = Rect { top: 0, ..rect };
+        let create = || {
+            GhostWindow::create_from(
+                Snapshot::solid(32, 32, 0),
+                0,
+                rect,
+                Some(clip),
+                Instant::now(),
+            )
+            .unwrap()
+        };
+        let stalled = create();
+        let active = create();
+        let start = Instant::now();
+        while start.elapsed() < LANDING_DEADLINE * 2 && registered_thumbnails() > 1 {
+            active.update_clipped(rect, 255, Some(clip)).unwrap();
+            std::thread::sleep(BUSY_POLL_INTERVAL);
+        }
+        assert_eq!(registered_thumbnails(), 1);
+        assert!(stalled.update_clipped(rect, 255, Some(clip)).is_err());
+        drop(stalled);
+        active.update_clipped(rect, 255, Some(clip)).unwrap();
+        drop(active);
+        let start = Instant::now();
+        while registered_thumbnails() != 0 && start.elapsed() < LANDING_DEADLINE {
+            std::thread::sleep(BUSY_POLL_INTERVAL);
+        }
+        assert_eq!(registered_thumbnails(), 0);
+    }
 
     #[test]
     #[ignore = "needs an interactive desktop"]
